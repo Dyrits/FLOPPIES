@@ -79,6 +79,7 @@ export async function startFake() {
     { id: 120, gcd: null, name: 'Harbour Lights Annual', year: 2010, count: 2, type: 'Annual Series' }, { id: 121, gcd: null, name: 'Harbour Lights', year: 2024, count: 1, type: 'Single Issue' },
     { id: 122, gcd: null, name: 'Harbour Lights: Dawn', year: 2011, count: 1, type: 'One-Shot' }, { id: 123, gcd: null, name: 'Harbour Lights', year: 2011, count: 9, type: 'Trade Paperback' },
     // From the timeline. Amazing Spider-Man went back to its old numbers after #58 of 1999.
+    { id: 140, gcd: null, name: 'Rann/Thanagar War', year: 2005, count: 6, type: 'Limited Series' },
     { id: 130, gcd: null, name: 'Siege', year: 2010, count: 4, type: 'Limited Series' }, { id: 131, gcd: null, name: 'Siege', year: 2015, count: 4, type: 'Limited Series' },
     { id: 132, gcd: null, name: 'The Amazing Spider-Man', year: 1999, count: 58, type: 'Single Issue' }, { id: 133, gcd: null, name: 'The Amazing Spider-Man', year: 1963, count: 700, type: 'Single Issue' },
   ];

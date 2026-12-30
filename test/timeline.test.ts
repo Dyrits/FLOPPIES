@@ -269,3 +269,9 @@ test('a story and the library share one status for each series', async () => {
   await box.call('POST', '/api/reads/undo', one);
   await box.call('DELETE', `/api/timeline/story/${id}`);
 });
+
+test('a title filed under another spelling is found', async () => {
+  const part = TIMELINE.dc.entries.find((e) => e.id === 'dc-ic')!.parts.findIndex((p) => p[0] === 'Rann-Thanagar War');
+  assert.deepEqual(await match('dc-ic', part), { missing: 0 });
+  assert.equal((await get('/api/timeline/story/dc-ic')).parts[part].series.name, 'Rann/Thanagar War');
+});

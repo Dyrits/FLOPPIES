@@ -108,8 +108,11 @@ export function createComics(db: Db, gcd: Source, metron: Source | null) {
       const away = (s: Found) => (year ? Math.min(2, Math.abs(s.year - year)) : 0);
       return (exact.length ? exact : possible.filter((s) => plain(s.name).startsWith(plain(name)) && s.year >= from - 1)).sort((a, b) => away(a) - away(b) || b.year - a.year).slice(0, 3);
     };
-    const { best, more } = await main.search(words, main === metron ? '' : 'en', begun ? { year: begun } : { far: true });
-    return fits([...best, ...more]);
+    const look = async (q: string) => { const { best, more } = await main.search(q, main === metron ? '' : 'en', begun ? { year: begun } : { far: true }); return fits([...best, ...more]); };
+    const found = await look(words);
+    // "Rann-Thanagar War" can be filed as "Rann/Thanagar War", and "&" as "and".
+    const apart = words.replace(/[-–/]/g, ' ').replace(/(^|\s)(&|and)(?=\s)/gi, ' ').replace(/\s+/g, ' ').trim();
+    return found.length || apart === words ? found : look(apart);
   }
 
   return { getSeries, renewCovers, search, named, issueDetails: (id: number) => sourceOf(id).details(id), released: main.released,

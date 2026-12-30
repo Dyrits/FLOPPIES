@@ -616,6 +616,12 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     setNote('synced', 1);
   });
 
+  // Once: what was not found before the search knew other spellings is looked for again.
+  if (note<number>('synced') === 1) db.transaction(() => {
+    for (const { key, value } of db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]) if (!(JSON.parse(value) as Link).series) setNote(key, null);
+    setNote('synced', 2);
+  });
+
   return {
     page, story, match, correct, save, change, reset, redo, remove, restore, publisherOf,
     pass: (id: string, on: boolean) => { entry(id); setNote(`passed:${id}`, on ? 1 : null); },
