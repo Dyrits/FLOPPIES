@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "floppies", // Keep it. Another name starts a second app, with an empty log: the reading log lives with this worker.
+  "main": "server/cloudflare.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true // The password comes before everything.
+  },
+  "durable_objects": { "bindings": [{ "name": "LONGBOX", "class_name": "Longbox" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Longbox"] }],
+  "observability": { "enabled": true }
+}

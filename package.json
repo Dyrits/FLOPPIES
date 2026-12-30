@@ -1,0 +1,40 @@
+{
+  "name": "floppies",
+  "version": "0.18.4",
+  "private": true,
+  "description": "A reading log for comics, issue by issue. Never by edition.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n api,web \"node --env-file-if-exists=.env --watch server/index.ts\" \"vite\"",
+    "build": "vite build",
+    "start": "vite build && node --env-file-if-exists=.env server/index.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/*.test.ts\"",
+    "dev:cloudflare": "vite build && wrangler dev",
+    "deploy": "vite build && wrangler deploy",
+    "test:cloudflare": "LONGBOX_ON=cloudflare node --test --test-concurrency=1 \"test/*.test.ts\""
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "^6.0.1",
+    "@fontsource/fredoka": "^6.0.0",
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "wouter": "^3.13.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261225.1",
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "wrangler": "^4.177.0"
+  }
+}

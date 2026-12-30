@@ -1,0 +1,413 @@
+import { DAY } from './client.ts';
+import type { createComics } from './comics.ts';
+import type { Db } from './db.ts';
+import { HttpError } from './errors.ts';
+import { fromMetron } from './metron.ts';
+import { plain } from './ranking.ts';
+import { ranges } from './ranges.ts';
+import { TIMELINE } from './timeline-data.ts';
+
+/** `parts` are [series, first year if it's needed to tell it apart, first year to show until the series is known, writers]. `runs` are [part, issue numbers], in reading order. */
+export interface TimelineEntry {
+  id: string; section: number; lane: string; also?: string[]; title: string; when: string; years: number[]; by: string; about: string; how?: string; main?: number;
+  parts: (string | number | null)[][]; runs: (string | number)[][]; open?: number; out?: string; next?: string[];
+}
+export interface TimelineData {
+  name: string; lanes: { key: string; name: string; color: string; x: number }[]; map: unknown; sections: { title: string; lead: string; lanes: string[] }[]; entries: TimelineEntry[]; sources: string[][];
+}
+export type Publisher = keyof typeof TIMELINE;
+/** One of your own entries, as stored. A part is [series name, year, series id, issue numbers, 1 when new issues join it, writers]. */
+type OwnPart = [name: string, year: number | null, series: number, numbers: string, open: 0 | 1, writers?: string];
+interface OwnRow { id: number; publisher: Publisher; after: string; lane: string; title: string; main: number; about: string; parts: string }
+
+interface Part { name: string; year: number | null; began?: number; writers?: string; series: number | null; numbers?: string }
+interface Entry extends Omit<TimelineEntry, 'parts' | 'runs'> { parts: Part[]; list: { part: number; number: string }[]; own?: { id: number; after: string } }
+interface Known { id: number; number: string; hasCover: boolean; date: string | null; store: string | null }
+interface SeriesRow { id: number; name: string; year: number | null; mine: number; hold: string | null; syncedAt: number }
+interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
+/** `series` is null while nothing is found. `lost` means looked for in vain, though the rest of the story was found. */
+interface Placed extends Item { /** When it went on sale, or else its cover date. */ sold: string | null; series: SeriesRow | null; lost: boolean }
+
+/** One way of writing each number: GCD has "30 [471]", others "1/2" and "1,000,000". */
+const clean = (n: string) => {
+  const t = n.trim().toLowerCase().replace(/(?<=.)\s*[[(].*$/, '').replace(/,/g, '').replace(/^0+(?=\d)/, '');
+  return t === '1/2' || t === '0.5' || t === '.5' ? '½' : t;
+};
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** The reading order of two universes. It holds issues, never editions, and what you have read of it follows from your log. */
+export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) {
+  const shipped = Object.fromEntries(Object.entries(TIMELINE).map(([key, t]) => [key, t.entries.map((e): Entry => ({
+    ...e, parts: e.parts.map(([name, year, began, writers]) => ({ name: String(name), year: year as number | null, ...(began && { began: Number(began) }), ...(writers && { writers: String(writers) }), series: null })),
+    list: e.runs.flatMap(([part, numbers]) => String(numbers).split(' ').map((number) => ({ part: Number(part), number }))),
+  }))])) as Record<Publisher, Entry[]>;
+
+  // ---- what is stored
+  const note = <T,>(key: string) => { const row = db.prepare('SELECT value FROM timeline_notes WHERE key = ?').get(key); return row ? (JSON.parse(String(row.value)) as T) : null; };
+  const setNote = (key: string, value: unknown) => void (value === null ? db.prepare('DELETE FROM timeline_notes WHERE key = ?').run(key) : db.prepare('INSERT OR REPLACE INTO timeline_notes (key, value) VALUES (?, ?)').run(key, JSON.stringify(value)));
+  /** Which series a part stands for. A year makes the name exact, so a correction then holds everywhere. */
+  const seriesKey = (e: Entry, p: Part) => `series:${p.year ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
+  interface Link { series: number | null; tried: number }
+
+  /** Your entries, each right after the one it follows. */
+  function entriesOf(publisher: Publisher): Entry[] {
+    const list = [...shipped[publisher]];
+    for (const row of db.prepare('SELECT * FROM timeline_added WHERE publisher = ? ORDER BY id').all(publisher) as unknown as OwnRow[]) {
+      const parts = JSON.parse(row.parts) as OwnPart[];
+      const at = row.after ? list.findIndex((e) => e.id === row.after) : -1;
+      const index = row.after && at < 0 ? list.length : at + 1;
+      const section = (list[index - 1] ?? list[0]!).section;
+      list.splice(index, 0, {
+        id: `own-${row.id}`, section, lane: row.lane, title: row.title, when: '', years: [0, 9999], by: '', about: row.about, main: row.main,
+        parts: parts.map(([name, year, series, numbers, , writers]) => ({ name, year, series, numbers, ...(writers && { writers }) })), list: parts.flatMap(([, , , numbers], part) => numbers.split(' ').map((number) => ({ part, number }))),
+        ...(parts.at(-1)![4] && { open: 1 }), own: { id: row.id, after: row.after },
+      });
+    }
+    return list;
+  }
+  const publisherOf = (id: string): Publisher => {
+    const own = /^own-(\d+)$/.exec(id);
+    const found = own ? db.prepare('SELECT publisher FROM timeline_added WHERE id = ?').get(Number(own[1]))?.publisher : id.split('-')[0];
+    if (found !== 'marvel' && found !== 'dc') throw new HttpError(404, 'That is not in the timeline.');
+    return found;
+  };
+  const entry = (id: string) => {
+    const found = entriesOf(publisherOf(id)).find((e) => e.id === id);
+    if (!found) throw new HttpError(404, 'That is not in the timeline.');
+    return found;
+  };
+
+  // ---- from names and numbers to the issues in the log
+  // The issues of a series only change when it is fetched again, so they are read from the database once.
+  const lists = new Map<number, { syncedAt: number; byNumber: Map<string, Known>; inOrder: Known[] }>();
+  function issuesOf(s: SeriesRow) {
+    const hit = lists.get(s.id);
+    if (hit?.syncedAt === s.syncedAt) return hit;
+    const inOrder = (db.prepare('SELECT id, number, image IS NOT NULL AS hasCover, cover_date AS date, store_date AS store FROM issues WHERE series_id = ? ORDER BY sort').all(s.id) as unknown as Known[]).map((i) => ({ ...i, hasCover: Boolean(i.hasCover) }));
+    const byNumber = new Map<string, Known>();
+    for (const i of inOrder) { const n = i.number === '[nn]' ? '1' : clean(i.number); if (!byNumber.has(n)) byNumber.set(n, i); }
+    const list = { syncedAt: s.syncedAt, byNumber, inOrder };
+    lists.set(s.id, list);
+    return list;
+  }
+
+  /** Everything one request needs to know about the log. */
+  function look() {
+    const series = db.prepare('SELECT id, name, year, in_library AS mine, hold, synced_at AS syncedAt FROM series').all() as unknown as SeriesRow[];
+    const byId = new Map(series.map((s) => [s.id, s]));
+    const byName = Map.groupBy(series, (s) => plain(s.name));
+    const reads = new Map((db.prepare("SELECT id, ref FROM reads WHERE kind = 'issue' ORDER BY id").all() as { id: number; ref: string }[]).map((r) => [Number(r.ref), r.id]));
+    const skipped = new Set((db.prepare('SELECT id FROM issues WHERE skipped = 1').all() as { id: number }[]).map((r) => r.id));
+    const links = new Map((db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]).map((r) => [r.key, JSON.parse(r.value) as Link]));
+
+    const chosen = (e: Entry, p: Part) => byId.get(p.series ?? links.get(seriesKey(e, p))?.series ?? 0);
+    /** The issue meant by a number: from the series you chose, or the one of that name with that number out in the right years. */
+    const find = (e: Entry, p: Part, number: string): { issue: Known; series: SeriesRow } | null => {
+      const wanted = clean(number);
+      const pick = chosen(e, p);
+      const inside = pick && issuesOf(pick);
+      // A one-shot you chose is meant whatever its number: "Annual 2001" may be a series with one #1.
+      const direct = inside && (inside.byNumber.get(wanted) ?? (inside.inOrder.length === 1 && e.list.filter((i) => e.parts[i.part] === p).length === 1 ? inside.inOrder[0] : undefined));
+      if (direct) return { issue: direct, series: pick };
+      let best: { issue: Known; series: SeriesRow; score: number[] } | null = null;
+      for (const s of byName.get(plain(p.name)) ?? []) {
+        const issue = issuesOf(s).byNumber.get(wanted);
+        if (!issue) continue;
+        const year = Number((issue.date ?? issue.store)?.slice(0, 4)) || s.year || 0;
+        const [from, to] = e.years as [number, number];
+        if (year < from - 1 || year > to + 1) continue;
+        const score = [p.year && s.year ? Math.min(2, Math.abs(p.year - s.year)) : 0, year < from ? from - year : year > to ? year - to : 0, s.mine ? 0 : 1, fromMetron(s.id) ? 0 : 1, -(s.year ?? 0)];
+        const first = best ? score.findIndex((n, i) => n !== best!.score[i]) : 0;
+        if (first >= 0 && (!best || score[first]! < best.score[first]!)) best = { issue, series: s, score };
+      }
+      return best;
+    };
+    const isOut = (e: Entry, number: string, issue: Known | null) => {
+      const now = today();
+      if (issue?.store) return issue.store <= now;
+      if (e.out && e.out > now) return false;
+      const ahead = e.next ? Number(number) - Number(e.next[0]) : -1;
+      // Monthly from the one with a known date.
+      return !(ahead >= 0) || new Date(Date.parse(e.next![1]!) + ahead * 28 * DAY).toISOString().slice(0, 10) <= now;
+    };
+    const items = (e: Entry) => {
+      const used = new Map<number, SeriesRow>();
+      const item = (part: number, number: string, issue: Known | null, series: SeriesRow | null): Placed => ({
+        series, lost: false, sold: issue?.store ?? issue?.date ?? null,
+        part, number, issue: issue?.id ?? null, read: issue ? (reads.get(issue.id) ?? 0) : 0, skipped: Boolean(issue && skipped.has(issue.id)), hasCover: Boolean(issue?.hasCover), date: issue?.date ?? null, out: isOut(e, number, issue),
+      });
+      const list = e.list.map(({ part, number }) => {
+        const hit = find(e, e.parts[part]!, number);
+        if (hit && !used.has(part)) used.set(part, hit.series);
+        return item(part, number, hit?.issue ?? null, hit?.series ?? null);
+      });
+      // A series that is still running grows on its own.
+      const end = e.list.at(-1);
+      const running = e.open && end && list.at(-1)!.series;
+      if (running) {
+        const all = issuesOf(running).inOrder;
+        const at = all.findIndex((i) => i.id === list.at(-1)!.issue);
+        if (at >= 0) for (const i of all.slice(at + 1)) list.push(item(end.part, clean(i.number), i, running));
+      }
+      if (used.size) for (const i of list) i.lost = !i.issue && i.out && lately(links.get(seriesKey(e, e.parts[i.part]!)));
+      return { list, used };
+    };
+    return { items, links, byId, reads, skipped };
+  }
+
+  // ---- the page
+  /** "2012–13", from when issues came out. */
+  const span = (list: Placed[]) => {
+    const years = list.map((i) => i.sold?.slice(0, 4)).filter(Boolean).sort() as string[];
+    const [from, to] = [years[0], years.at(-1)];
+    return !from ? '' : from === to ? from : `${from}–${from.slice(0, 2) === to!.slice(0, 2) ? to!.slice(2) : to}`;
+  };
+  /** One line for each series, with the year it began, its writers, and when these issues came out: "Avengers (2013) by Jonathan Hickman #1–17 (2012–13)". The story's own years do until every issue is known. */
+  const described = (e: Entry, list: Placed[], used: Map<number, SeriesRow>) => e.parts.map((p, part) => {
+    const mine = list.filter((i) => i.part === part);
+    const years = e.when && (e.parts.length === 1 || mine.some((i) => !i.sold)) ? e.when.replace(/^[A-Z][a-z]/, (c) => c.toLowerCase()) : span(mine);
+    const s = used.get(part);
+    // A series is dated by its first cover, which can be a year after it went on sale. That would look odd beside this very issue.
+    const first = s && issuesOf(s).inOrder[0];
+    const sold = first?.store && mine.some((i) => i.issue === first.id) ? Number(first.store.slice(0, 4)) : 9999;
+    const began = s?.year ? Math.min(s.year, sold) : (p.began ?? p.year);
+    return `${p.name}${began ? ` (${began})` : ''}${p.writers ? ` by ${p.writers}` : ''} #${ranges(mine.map((i) => i.number))}${years ? ` (${years})` : ''}`;
+  });
+
+  /** Your word on a story: suggest it, or leave it alone. Reading an issue of it afterwards makes up for a pause. */
+  interface Wish { on: boolean; after: number }
+
+  function page(publisher: Publisher) {
+    const { items, links, reads, skipped } = look();
+    const { name, lanes, map, sections, sources } = TIMELINE[publisher];
+    const noted = (kind: string) => (db.prepare('SELECT key, value FROM timeline_notes WHERE key >= ? AND key < ?').all(`${kind}:`, `${kind};`) as { key: string; value: string }[]).map((r) => [r.key.slice(kind.length + 1), JSON.parse(r.value)] as const);
+    const passed = new Set(noted('passed').map(([key]) => key));
+    const wishes = new Map(noted('reading') as [string, Wish][]);
+    // A wrapped series counts as read, and an issue nobody has can't be waited for.
+    const waits = (i: Placed) => !i.read && !i.skipped && !i.lost && i.series?.hold !== 'wrapped';
+    const all = entriesOf(publisher).map((e) => {
+      const { list, used } = items(e);
+      const last = Math.max(0, ...list.map((i) => i.read));
+      const wish = wishes.get(e.id);
+      return { e, list, used, last, read: list.filter((i) => i.read).length, passed: passed.has(e.id), finished: !list.some(waits), wish: wish && (wish.on || wish.after >= last) ? wish.on : null };
+    });
+    type Story = (typeof all)[number];
+
+    // ---- what to read
+    const status = new Map<SeriesRow, 'reading' | 'aside' | ''>();
+    /** As on the shelf: reading, set aside (paused, dropped, wrapped or removed), or neither. */
+    const statusOf = (s: SeriesRow) => {
+      let known = status.get(s);
+      if (known === undefined) {
+        const list = issuesOf(s).inOrder;
+        const done = list.filter((i) => reads.has(i.id)).length;
+        known = (s.hold && s.hold !== 'reading') || (!s.mine && done) ? 'aside' : s.mine && (s.hold || (done && list.some((i) => !reads.has(i.id) && !skipped.has(i.id)))) ? 'reading' : '';
+        status.set(s, known);
+      }
+      return known;
+    };
+    const ready = (x: Story) => (i: Placed) => i.out && waits(i) && (x.wish === true || !i.series || statusOf(i.series) !== 'aside');
+    /** What is left of a story: what follows the furthest issue read, then gaps before it. */
+    const left = (x: Story) => {
+      const cut = x.list.findLastIndex((i) => i.read) + 1;
+      return [...x.list.slice(cut), ...x.list.slice(0, cut)].filter(ready(x));
+    };
+    const show = (x: Story, i: Placed) => {
+      const p = x.e.parts[i.part]!;
+      return { entry: x.e.id, title: x.e.title, name: p.name, part: i.part, number: i.number, issue: i.issue, hasCover: i.hasCover, tried: lately(links.get(seriesKey(x.e, p))) };
+    };
+
+    // Stories can share issues. Such an issue counts for the first one it is in.
+    const home = new Map<number, Story>();
+    const timeline: { x: Story; i: Placed }[] = [];
+    for (const x of all) for (const i of x.list) if (i.issue && !home.has(i.issue)) { home.set(i.issue, x); timeline.push({ x, i }); }
+    const picked = new Set<Story>();
+    for (const x of all) {
+      const latest = x.list.find((i) => i.read && i.read === x.last);
+      if (x.wish || (latest && !x.finished && home.get(latest.issue!) === x && statusOf(latest.series!) !== 'aside')) picked.add(x);
+    }
+    // A series you are reading goes on in a later story once the one before is done.
+    const follow: { x: Story; series: SeriesRow }[] = [];
+    for (const [series, list] of Map.groupBy(timeline, ({ i }) => i.series!)) {
+      if (statusOf(series) !== 'reading' || (series.hold !== 'reading' && !list.some(({ i }) => i.read))) continue;
+      const next = list.slice(list.findLastIndex(({ i }) => i.read) + 1).find(({ x, i }) => !x.passed && ready(x)(i));
+      if (next) follow.push({ x: next.x, series });
+    }
+    for (const { x, series } of follow) if (![...picked].some((o) => o !== x && o.wish !== false && o.list.some((i) => i.series === series && ready(o)(i)))) picked.add(x);
+
+    const keyOf = (x: Story, i: Placed) => `${i.issue ?? `${x.e.id}/${i.part}/${i.number}`}`;
+    const offered = new Set<string>();
+    const reading = all.filter((x) => picked.has(x) && !x.passed && x.wish !== false).flatMap((x) => {
+      const [first] = left(x);
+      const key = first && keyOf(x, first);
+      if (!first || offered.has(key!)) return [];
+      offered.add(key!);
+      return [{ x, card: { ...show(x, first), read: x.read, total: x.list.length } }];
+    });
+    // Always the first unread issue of the whole order, gaps included. Left out when a card shows that very issue.
+    const direct = all.find((x) => !x.passed && x.wish !== false && x.list.some(ready(x)));
+    const first = direct && direct.list.find(ready(direct))!;
+    const apart = first && !offered.has(keyOf(direct, first));
+    const cards = [...reading.map(({ card }) => card), ...(apart ? [{ ...show(direct, first), read: direct.read, total: direct.list.length }] : [])];
+    // With a single card there is room for what comes after it.
+    const only = cards.length === 1 ? all.findIndex((x) => x.e.id === cards[0]!.entry) : -1;
+    const then: ReturnType<typeof show>[] = [];
+    const shown = new Set(apart ? [...offered, keyOf(direct, first)] : offered);
+    if (only >= 0) for (const x of all.slice(only)) {
+      if (then.length >= 11) break;
+      if (!x.passed && x.wish !== false) for (const i of apart ? x.list.filter(ready(x)) : left(x)) {
+        if (then.length >= 11 || shown.has(keyOf(x, i))) continue;
+        shown.add(keyOf(x, i));
+        then.push(show(x, i));
+      }
+    }
+
+    return {
+      name, lanes, map, sections, sources, reading: reading.map(({ card }) => card), direct: apart ? cards.at(-1)! : null, then,
+      entries: all.map(({ e, list, used, read, passed, finished }) => ({
+        id: e.id, section: e.section, lane: e.lane, also: e.also ?? [], title: e.title, year: e.years[0] || Number(span(list).slice(0, 4)) || null,
+        issues: described(e, list, used), total: list.length, read, finished, passed, out: list.some((i) => i.out),
+      })),
+    };
+  }
+
+  function story(id: string) {
+    const e = entry(id);
+    const { items, links } = look();
+    const { list, used } = items(e);
+    return {
+      id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)), wish: note<Wish>(`reading:${id}`)?.on ?? null,
+      out: e.out ?? null, coming: e.next ?? null, own: e.own ? { ...e.own, open: Boolean(e.open) } : null,
+      parts: e.parts.map((p, part) => {
+        const s = used.get(part);
+        const mine = list.filter((i) => i.part === part);
+        const link = links.get(seriesKey(e, p));
+        return { name: p.name, year: p.year, numbers: ranges(mine.map((i) => i.number)), series: s ? { id: s.id, name: s.name, year: s.year } : null, missing: mine.filter((i) => !i.issue && i.out).length, tried: lately(link), corrected: Boolean(link?.series) };
+      }),
+      items: list.map(({ series: _, lost: __, sold: ___, ...i }) => i),
+    };
+  }
+
+  // ---- looking series up
+  const lately = (link: Link | null | undefined) => Boolean(link && Date.now() - link.tried < DAY);
+  /** Finds the series behind one part and copies its issues, so they can be ticked. Tries a few series of that name until every number is there. */
+  async function match(id: string, index: number, again: boolean) {
+    const e = entry(id);
+    const p = e.parts[index];
+    if (!p) throw new HttpError(404, 'That is not in the timeline.');
+    const missing = () => look().items(e).list.filter((i) => i.part === index && !i.issue && i.out).length;
+    const key = seriesKey(e, p);
+    const link = note<Link>(key);
+    if (!missing() || (lately(link) && !again)) return { missing: missing() };
+    const chosen = p.series ?? link?.series;
+    const [from, to] = e.years as [number, number];
+    if (chosen) await comics.getSeries(chosen, true);
+    else {
+      const tried = new Set<number>();
+      // A renumbered series goes on under another year, so a year is where to begin, not the only place to look.
+      for (const begun of p.year ? [p.year, undefined] : [undefined]) {
+        if (!missing()) break;
+        for (const s of await comics.named(p.name, p.year, from, to, begun)) {
+          if (!missing() || tried.has(s.id)) continue;
+          tried.add(s.id);
+          await comics.getSeries(s.id, Boolean(look().byId.get(s.id)));
+        }
+      }
+    }
+    setNote(key, { series: link?.series ?? null, tried: Date.now() } satisfies Link);
+    return { missing: missing() };
+  }
+  /** Your correction of a match, or null to go back to the automatic one. */
+  async function correct(id: string, index: number, series: number | null) {
+    const e = entry(id);
+    const p = e.parts[index];
+    if (!p || e.own) throw new HttpError(400, 'That can’t be changed here.');
+    if (series) await comics.getSeries(series);
+    setNote(seriesKey(e, p), series ? { series, tried: Date.now() } satisfies Link : null);
+  }
+
+  // ---- your own entries
+  /** "1-6, 8, 12+" as the numbers of a series. Nothing means all of them. A plus, or nothing, keeps up with new issues. */
+  function numbersFrom(wanted: string, s: { name: string; issues: { number: string }[] }): [string, 0 | 1] {
+    const all = s.issues.map((i) => (i.number === '[nn]' ? '1' : clean(i.number)));
+    const place = (n: string) => {
+      const at = all.indexOf(clean(n));
+      if (at < 0) throw new HttpError(400, `${s.name} has no issue ${n}.`);
+      return at;
+    };
+    if (!all.length) throw new HttpError(400, `${s.name} has no issues yet.`);
+    if (!wanted.trim()) return [all.join(' '), 1];
+    let open: 0 | 1 = 0;
+    const out = wanted.replace(/(?<=\d),(?=\d{3}\b)/g, '').replace(/\s*[-–]\s*/g, '-').split(/[,;\s]+/).filter(Boolean).flatMap((bit) => {
+      const range = /^#?([^-+#]+)(?:-#?([^-+#]+)|(\+))$/.exec(bit);
+      open = range?.[3] ? 1 : 0;
+      if (!range) return [all[place(bit.replace(/^#/, ''))]!];
+      const [a, b] = [place(range[1]!), range[3] ? all.length - 1 : place(range[2]!)];
+      if (b < a) throw new HttpError(400, `${bit} runs backwards.`);
+      return all.slice(a, b + 1);
+    });
+    return [[...new Set(out)].join(' '), open];
+  }
+  interface Wanted { title: string; about: string; lane: string; main: boolean; after: string; parts: { series: number; numbers: string }[] }
+  /** Who wrote these issues, going by the first and the last. A story can be saved without. */
+  async function writersOf(ids: number[]) {
+    const names = new Set<string>();
+    try {
+      for (const id of new Set([ids[0]!, ids.at(-1)!])) for (const c of (await comics.issueDetails(id)).credits) if (c.roles.some((r) => /^(writer|script|story|plot|co-writer)$/i.test(r))) names.add(c.name);
+    } catch { /* over the limit, or offline */ }
+    return names.size > 3 ? `${[...names].slice(0, 2).join(', ')} and others` : [...names].join(', ');
+  }
+  async function save(publisher: Publisher, w: Wanted, own?: number) {
+    if (!w.title) throw new HttpError(400, 'Give it a title.');
+    if (!TIMELINE[publisher].lanes.some((l) => l.key === w.lane)) throw new HttpError(400, 'Choose a universe.');
+    if (!w.parts.length || w.parts.length > 30) throw new HttpError(400, 'Choose at least one series.');
+    const order = entriesOf(publisher);
+    // After itself, or after something that follows it, would lose both.
+    let up = w.after;
+    while (up) {
+      if (up === `own-${own}` || !order.some((e) => e.id === up)) throw new HttpError(400, 'Choose where it goes.');
+      up = order.find((e) => e.id === up)!.own?.after ?? '';
+    }
+    const before = own ? (JSON.parse(String(db.prepare('SELECT parts FROM timeline_added WHERE id = ?').get(own)?.parts ?? '[]')) as OwnPart[]) : [];
+    const parts: OwnPart[] = [];
+    for (const { series, numbers } of w.parts) {
+      const s = (await comics.getSeries(series)) as { id: number; name: string; year: number | null; issues: { id: number; number: string }[] };
+      const [list, open] = numbersFrom(numbers, s);
+      const chosen = new Set(list.split(' '));
+      const known = before.find((p) => p[2] === s.id && p[3] === list)?.[5];
+      parts.push([s.name, s.year, s.id, list, open, known || (await writersOf(s.issues.filter((i) => chosen.has(i.number === '[nn]' ? '1' : clean(i.number))).map((i) => i.id)))]);
+    }
+    const values = [publisher, w.after, w.lane, w.title, w.main ? 1 : 0, w.about, JSON.stringify(parts)] as const;
+    if (!own) return `own-${db.prepare('INSERT INTO timeline_added (publisher, after, lane, title, main, about, parts) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...values).lastInsertRowid}`;
+    db.prepare('UPDATE timeline_added SET publisher = ?, after = ?, lane = ?, title = ?, main = ?, about = ?, parts = ? WHERE id = ?').run(...values, own);
+    return `own-${own}`;
+  }
+  /** Whatever followed it now follows what it followed. The answer puts it back. */
+  function remove(id: string) {
+    const own = Number(/^own-(\d+)$/.exec(id)?.[1] ?? 0);
+    const row = db.prepare('SELECT * FROM timeline_added WHERE id = ?').get(own) as unknown as OwnRow | undefined;
+    if (!row) throw new HttpError(404, 'That is not one of your entries.');
+    const followers = (db.prepare('SELECT id FROM timeline_added WHERE after = ?').all(id) as { id: number }[]).map((r) => r.id);
+    db.transaction(() => {
+      db.prepare('UPDATE timeline_added SET after = ? WHERE after = ?').run(row.after, id);
+      db.prepare('DELETE FROM timeline_added WHERE id = ?').run(own);
+    });
+    return { row, followers };
+  }
+  function restore({ row, followers }: { row: OwnRow; followers: number[] }) {
+    const { id, publisher, after, lane, title, main, about, parts } = row;
+    if (!TIMELINE[publisher] || !Array.isArray(JSON.parse(parts))) throw new HttpError(400, 'That can’t be put back.');
+    db.transaction(() => {
+      db.prepare('INSERT OR REPLACE INTO timeline_added (id, publisher, after, lane, title, main, about, parts) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(id, publisher, after, lane, title, main, about, parts);
+      for (const f of followers) db.prepare('UPDATE timeline_added SET after = ? WHERE id = ?').run(`own-${id}`, f);
+    });
+  }
+
+  return {
+    page, story, match, correct, save, remove, restore, publisherOf,
+    pass: (id: string, on: boolean) => { entry(id); setNote(`passed:${id}`, on ? 1 : null); },
+    /** Suggests a story, or stops suggesting it. Null leaves it to the log again. */
+    read: (id: string, on: boolean | null) => { entry(id); if (on) setNote(`passed:${id}`, null); setNote(`reading:${id}`, on === null ? null : { on, after: Number(db.prepare('SELECT MAX(id) AS n FROM reads').get()!.n ?? 0) } satisfies Wish); },
+    exported: () => ({ added: db.prepare('SELECT * FROM timeline_added').all(), notes: db.prepare('SELECT * FROM timeline_notes').all() }),
+  };
+}

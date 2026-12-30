@@ -1,0 +1,305 @@
+import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { Link, Redirect, useLocation, useParams } from 'wouter';
+import { call, named, plural, type Series, useApi, write } from './api.ts';
+import { IssueTile, IssueViewer, type Shown } from './comics.tsx';
+import { Cover, Icon, IconButton, issueCover, Modal, Pills, useReads, useShared, Wait } from './ui.tsx';
+
+type Publisher = 'marvel' | 'dc';
+interface Lane { key: string; name: string; color: string; x: number }
+interface MapData {
+  h: number; end: number; Y: Record<string, number>; uni: [string, [number, number][], [string, number, 'start' | 'end', number][]][]; cross: [string, string, number][];
+  box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; dot?: { lane: string; at: number; label: string }; years: number[];
+}
+interface Entry { id: string; section: number; lane: string; also: string[]; title: string; year: number | null; issues: string[]; total: number; read: number; finished: boolean; passed: boolean; out: boolean }
+interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
+interface Card extends Next { read: number; total: number }
+interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: string; lead: string; lanes: string[] }[]; sources: [string, string][]; reading: Card[]; direct: Card | null; then: Next[]; entries: Entry[] }
+interface Part { name: string; year: number | null; numbers: string; series: { id: number; name: string; year: number | null } | null; missing: number; tried: boolean; corrected: boolean }
+interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
+interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; wish: boolean | null; out: string | null; coming: [string, string] | null; own: { id: number; after: string; open: boolean } | null; parts: Part[]; items: Item[] }
+
+const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
+const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
+const day = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+/** One-shots read better without their number. */
+const called = (name: string, n: string, only = false) => (only && n === '1' ? name : named(name, n));
+
+/** Looks up one series after another until nothing is left to find, so that issues can be ticked. */
+function useLookup(todo: { entry: string; part: number } | undefined) {
+  const [error, setError] = useState('');
+  const key = todo && !error ? `${todo.entry}/${todo.part}` : '';
+  useEffect(() => {
+    if (!key) return;
+    let stopped = false;
+    const [entry, part] = key.split('/');
+    // Leaving straight away should cost nothing.
+    const timer = setTimeout(() => write('POST', `/api/timeline/story/${entry}/match`, { part: Number(part) }).catch((e: Error) => stopped || setError(e.message)), 250);
+    return () => { stopped = true; clearTimeout(timer); };
+  }, [key]);
+  return { error, retry: () => setError('') };
+}
+
+export function Timeline() {
+  const { publisher } = useParams<{ publisher?: string }>();
+  const last = recall('timeline') === 'dc' ? 'dc' : 'marvel';
+  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} /> : <Redirect to={`/timeline/${last}`} replace />;
+}
+
+function Universe({ publisher }: { publisher: Publisher }) {
+  const [, go] = useLocation();
+  const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
+  useEffect(() => remember('timeline', publisher), [publisher]);
+  const [open, setOpen] = useState<Set<number> | null>(null);
+  const [story, setStory] = useState<string | null>(null);
+  const [adding, setAdding] = useState<{ after?: string; edit?: Story } | null>(null);
+  const active = new Set(page?.reading.map((n) => n.entry));
+  const suggested = page?.entries.filter((e) => active.has(e.id) || e.id === page.direct?.entry) ?? [];
+  const sections = open ?? new Set(suggested.length ? suggested.map((e) => e.section) : [0]);
+  const toggle = (n: number) => { const s = new Set(sections); if (!s.delete(n)) s.add(n); setOpen(s); };
+  const bring = (selector: string) => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
+  const show = (id: string) => {
+    const e = page?.entries.find((x) => x.id === id);
+    if (!e) return;
+    setOpen(new Set(sections).add(e.section));
+    setStory(id);
+    bring(`#story-${id}`);
+  };
+  // A story just saved shows itself, once the list has it.
+  const [saved, setSaved] = useState<string | null>(null);
+  useEffect(() => { if (saved && page?.entries.some((e) => e.id === saved)) { show(saved); setSaved(null); } });
+  if (!page) return <><h1>Timeline</h1><Wait error={error} /></>;
+
+  return (
+    <>
+      <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
+      <Pills label="Publisher" value={publisher} onChange={(p) => go(`/timeline/${p}`)} options={[['marvel', 'Marvel'], ['dc', 'DC']]} />
+      <UpNext page={page} show={show} />
+      <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} pick={(n) => { setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
+      {page.sections.map((s, n) => {
+        const list = page.entries.filter((e) => e.section === n);
+        const isOpen = sections.has(n);
+        return (
+          <section key={n} id={`part-${n}`} className="chapter">
+            <h2><button aria-expanded={isOpen} onClick={() => toggle(n)}><span>{s.title}</span><span className="dim">{list.filter((e) => e.finished).length} of {list.length} read</span></button></h2>
+            {isOpen && <><p className="dim lead">{s.lead}</p>
+              <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={s.lanes} columns={s.lanes.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !s.lanes.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
+                {story === e.id && <StoryView id={e.id} here={active.has(e.id)} close={() => setStory(null)} add={() => setAdding({ after: e.id })} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}
+          </section>
+        );
+      })}
+      <details className="foot dim"><summary>Where this order comes from</summary><p>{page.sources.map(([name, link], i) => <span key={link}>{i > 0 && ', '}<a href={link} target="_blank" rel="noreferrer">{name}</a></span>)}</p></details>
+      {adding && <Editor publisher={publisher} page={page} {...adding} onClose={() => setAdding(null)} done={(id) => { setAdding(null); setSaved(id); }} />}
+    </>
+  );
+}
+
+/** The next issue of everything you are reading, then the next one in the order. */
+function UpNext({ page, show }: { page: Page; show: (id: string) => void }) {
+  const { reading, direct, then } = page;
+  const { error, retry } = useLookup([...reading, ...(direct ? [direct] : []), ...then].find((n) => !n.issue && !n.tried));
+  const count = reading.length + (direct ? 1 : 0);
+  if (!count) return <section className="note">You have read everything that is out. The next issues appear here once they are.</section>;
+  return (
+    <section className="cards" aria-label="Read next">
+      {reading.map((n) => <NextCard key={n.entry} next={n} kicker="Reading - Next" show={show} then={count === 1 ? then : []} failed={Boolean(error)} />)}
+      {direct && <NextCard next={direct} kicker="Timeline - Next" show={show} then={count === 1 ? then : []} failed={Boolean(error)} />}
+      {error && <div className="note row">{error}<button className="button" onClick={retry}>Try again</button></div>}
+    </section>
+  );
+}
+function NextCard({ next: now, kicker, then, failed, show }: { next: Card; kicker: string; then: Next[]; failed: boolean; show: (id: string) => void }) {
+  const { mark, skip } = useReads();
+  const label = called(now.name, now.number);
+  return (
+    <div className={`hero upnext${then.length ? ' wide' : ''}`}>
+      {now.issue && now.hasCover ? <img className="glow" src={issueCover(now.issue)!} alt="" /> : null}
+      <Cover src={now.hasCover ? issueCover(now.issue) : null} label={label} />
+      <div><p className="kicker">{kicker}</p><h2>{label}</h2>
+        <p><button className="link" onClick={() => show(now.entry)}>{now.title}</button></p>
+        {now.read > 0 && <span className="progress" title={`${now.read} of ${now.total} read`}><i style={{ width: `${(now.read / now.total) * 100}%` }} /></span>}
+        {now.issue ? <div className="row status"><IconButton icon="check" label={`Mark ${label} read`} onClick={() => mark([now.issue!], `${label} marked read`)} /><IconButton icon="skip" label={`Skip ${label}`} onClick={() => skip(now.issue!, true, `${label} skipped`)} /></div>
+          : now.tried ? <div className="row"><button className="button" onClick={() => show(now.entry)}>Choose the series</button></div> : !failed && <p>Looking up the issue…</p>}</div>
+      {then.length > 0 && <div className="then"><p className="kicker">Then</p><div className="rail">{then.map((n) => <button key={`${n.entry}/${n.part}/${n.number}`} className="pick" onClick={() => show(n.entry)}><Cover src={n.hasCover ? issueCover(n.issue) : null} label={called(n.name, n.number)} /><b>{called(n.name, n.number)}</b></button>)}</div></div>}
+    </div>
+  );
+}
+
+/** Every universe as a line through the years, with the stories you are reading. */
+function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: number) => void }) {
+  const { map, lanes, entries, sections } = page;
+  const box = useRef<HTMLDivElement>(null);
+  const W = 1180, L = 14, R = 14;
+  const x = (year: number) => L + ((Math.max(year, 2000) - 2000) / (map.end - 2000)) * (W - L - R);
+  // Battleworld is a box, not a line.
+  const y = (key: string) => map.Y[key] ?? map.box!.y + map.box!.h / 2;
+  const color = (key: string) => lanes.find((l) => l.key === key)!.color;
+  // A story says its year. Its place among those of the same year gives the rest.
+  const when = (e: Entry) => { const same = entries.filter((o) => o.year === e.year); return (e.year ?? 2000) + (same.indexOf(e) + 0.5) / same.length; };
+  const starts = sections.map((_, n) => { const first = entries.find((e) => e.section === n && e.year); return first ? when(first) : 2000; });
+  const bounds = starts.map((s, n) => [n ? s : 2000, Math.max(starts[n + 1] ?? map.end, s)] as const);
+  const here = at.map((e) => ({ e, x: x(Math.min(when(e), map.end)) }));
+  const first = here[0]?.x;
+  useEffect(() => { if (first && box.current) box.current.scrollLeft = first - box.current.clientWidth / 2; }, [first]);
+  return (
+    <div ref={box} className="map" tabIndex={0} role="region" aria-label="Map of the universes"><svg viewBox={`0 0 ${W} ${map.h}`} role="img" aria-label={`The universes of ${page.name} from 2000 to now${at.length ? `. You are reading ${at.map((e) => e.title).join(' and ')}.` : ''}`}>
+      {map.years.map((year, i) => <g key={year}><path d={`M${x(year)} 22V${map.h - 26}`} className="year" /><text x={x(year)} y={map.h - 8} textAnchor={i === 0 ? 'start' : i === map.years.length - 1 ? 'end' : 'middle'} className="tick-label">{year}</text></g>)}
+      {map.box && <><rect x={x(map.box.a)} y={map.box.y} width={x(map.box.b) - x(map.box.a)} height={map.box.h} rx="10" fill={color(map.box.lane)} /><text x={x((map.box.a + map.box.b) / 2)} y={map.box.y - 10} textAnchor="middle">{map.box.label}</text></>}
+      {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
+      {map.uni.map(([key, spans, labels]) => <g key={key}>{spans.map(([a, b]) => <path key={a} d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" />)}
+        {labels.map(([text, year, anchor, dy]) => <text key={text} x={x(year)} y={map.Y[key]! + dy} textAnchor={anchor}>{text}</text>)}</g>)}
+      {map.dot && <><circle cx={x(map.dot.at)} cy={map.Y[map.dot.lane]} r="11" className="station" stroke={color(map.dot.lane)} /><text x={x(map.dot.at)} y={map.Y[map.dot.lane]! + 32} textAnchor="middle">{map.dot.label}</text></>}
+      {here.map(({ e, x: spot }, n) => <g key={e.id} className="here"><path d={`M${spot} 20V${y(e.lane)}`} /><circle cx={spot} cy={y(e.lane)} r="10" />
+        {(n === 0 || spot - here[n - 1]!.x > 120) && <text x={spot} y="14" textAnchor={spot < 70 ? 'start' : spot > W - 70 ? 'end' : 'middle'}>You are here</text>}</g>)}
+      {bounds.map(([a, b], n) => b > a && <rect key={n} className="hit" x={x(a)} y="0" width={x(b) - x(a)} height={map.h} onClick={() => pick(n)}><title>{sections[n]!.title}</title></rect>)}
+    </svg></div>
+  );
+}
+
+function Row({ entry: e, lanes, through, columns, here, open, onToggle, children }: { entry: Entry; lanes: Lane[]; through: string[]; columns: number; here: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
+  const lane = (key: string) => lanes.find((l) => l.key === key)!;
+  // Each line has a column of its own. Stories of other universes share one more, which has no line.
+  const column = (key: string) => (through.includes(key) ? through.indexOf(key) : through.length);
+  const left = (n: number) => `calc(var(--step) * ${n + 0.5})`;
+  const stops = [e.lane, ...e.also];
+  const ends = stops.map(column).sort((a, b) => a - b);
+  return (
+    <li id={`story-${e.id}`} className={`story${e.finished ? ' done' : ''}${e.passed ? ' passed' : ''}${here ? ' here' : ''}`} style={{ '--columns': columns } as CSSProperties}>
+      <span className="gutter" aria-hidden="true">{through.map((k) => <i key={k} className="line" style={{ left: left(column(k)), background: lane(k).color }} />)}
+        {ends.length > 1 && <i className="link-line" style={{ left: left(ends[0]!), width: `calc(var(--step) * ${ends.at(-1)! - ends[0]!})` }} />}
+        {[...stops].reverse().map((k) => <i key={k} className="stop" style={{ left: left(column(k)), borderColor: lane(k).color, ...(e.finished && { background: lane(k).color }) }} />)}</span>
+      <div className="body">
+        <button className="head" aria-expanded={open} onClick={onToggle}>
+          <b>{e.title}</b>
+          {e.issues.map((line) => <span key={line} className="dim">{line}</span>)}
+          <span className="count">{e.read}/{e.total}{(here || e.passed || !e.out) && <span className={here ? 'mine' : 'dim'}>{here ? 'Reading' : e.passed ? 'Skipped' : 'Not out yet'}</span>}</span>
+          {e.read > 0 && !e.finished && <span className="progress"><i style={{ width: `${(e.read / e.total) * 100}%` }} /></span>}
+        </button>
+        {children}
+      </div>
+    </li>
+  );
+}
+
+function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; close: () => void; add: () => void; edit: (s: Story) => void }) {
+  const { data: s, error } = useApi<Story>(`/api/timeline/story/${id}`);
+  const { mark, unmark, guard } = useReads();
+  const { say } = useShared();
+  const [open, setOpen] = useState<number | null>(null);
+  const [fixing, setFixing] = useState<number | null>(null);
+  const left = s?.parts.map((p, part) => ({ entry: id, part, ...p })).filter((p) => p.missing && !p.tried) ?? [];
+  const lookup = useLookup(left[0]);
+  if (!s) return <Wait error={error} />;
+  const several = s.parts.length > 1;
+  const known: Shown[] = s.items.filter((i) => i.issue).map((i) => ({ id: i.issue!, number: i.number, title: '', coverDate: i.date, skipped: Number(i.skipped), hasCover: Number(i.hasCover), reads: Number(i.read > 0), series: s.parts[i.part]!.name }));
+  const waiting = s.items.filter((i) => i.issue && !i.read && !i.skipped && i.out).map((i) => i.issue!);
+  const read = s.items.filter((i) => i.read).map((i) => i.issue!);
+  const lost = s.parts.map((p, part) => ({ ...p, part })).filter((p) => p.missing && p.tried);
+  const suggest = async (reading: boolean) => { await patch({ reading }); say(reading ? `${s.title} is on top` : `${s.title} paused`, () => patch({ reading: s!.wish })); };
+  const patch = (body: object) => guard(() => write('PATCH', `/api/timeline/story/${id}`, body));
+  const pass = async (passed: boolean) => { await patch({ passed }); say(passed ? `${s.title} skipped` : `${s.title} is back`, () => patch({ passed: !passed })); };
+  const remove = () => guard(async () => {
+    close();
+    const gone = await write('DELETE', `/api/timeline/story/${id}`);
+    say(`${s.title} removed from the timeline`, () => guard(() => write('POST', '/api/timeline/restore', gone)));
+  });
+  const upTo = (index: number) => mark(known.slice(0, index + 1).filter((i, n) => !i.reads && (!i.skipped || n === index)).map((i) => i.id), 'Read up to here');
+  return (
+    <div className="inside">
+      {s.about && <p>{s.about}</p>}
+      {s.by && <p className="dim">By {s.by}</p>}
+      {s.how && <p className="dim">{s.how}</p>}
+      {(s.out || s.coming) && <p className="dim">{s.out ? `Out on ${day(s.out)}.` : `#${s.coming![0]} comes out on ${day(s.coming![1])}.`}</p>}
+      <div className="row status">
+        {here ? <IconButton icon="pause" label="Pause this story" onClick={() => suggest(false)} /> : (waiting.length > 0 || left.length > 0) && <IconButton icon="play" label="Read this story now" onClick={() => suggest(true)} />}
+        {waiting.length > 0 ? <IconButton icon="check" label={waiting.length === 1 ? 'Mark the last one read' : 'Mark all read'} onClick={() => mark(waiting, `${s.title}: marked read`)} /> : read.length > 0 && <button className="button act pick-check" aria-pressed="true" aria-label="Mark all unread" title="Mark all unread" onClick={(e) => { if (e.detail < 2) void unmark(read, `${s.title}: marked unread`); }}><Icon name="check" /></button>}
+        {(s.passed || s.items.some((i) => !i.read)) && <button className="button act pick-skip" aria-pressed={s.passed} aria-label={s.passed ? "Don't skip this story" : 'Skip this story'} title={s.passed ? "Don't skip this story" : 'Skip this story'} onClick={(e) => { if (e.detail < 2) void pass(!s.passed); }}><Icon name="skip" /></button>}
+        <IconButton icon="plus" label="Add a story after this" onClick={add} />
+        {s.own && <><IconButton icon="edit" label="Edit" onClick={() => edit(s)} /><IconButton icon="bin" label="Remove from the timeline" onClick={remove} /></>}
+      </div>
+      {lookup.error ? <div className="note row">{lookup.error}<button className="button" onClick={lookup.retry}>Try again</button></div> : left.length > 0 && <p className="dim" role="status">Looking up {left[0]!.name}{left.length > 1 ? `, then ${left.length - 1} more` : ''}…</p>}
+      {lost.map((p) => <div key={p.part} className="note row"><span>{p.missing === p.numbers.split(', ').length || !p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!s.own && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}
+      <div className="grid issues">{s.items.map((i, n) => {
+        const name = s.parts[i.part]!.name;
+        const label = called(name, i.number, s.items.filter((x) => x.part === i.part).length === 1);
+        const issue = i.issue && known.find((k) => k.id === i.issue);
+        return issue && i.out ? <IssueTile key={n} issue={label === name ? { ...issue, number: '[nn]', title: name } : issue} name={several ? name : undefined} onOpen={() => setOpen(known.indexOf(issue))} onToggle={() => i.read ? unmark([i.issue!], `${label} marked unread`) : mark([i.issue!], `${label} marked read`)} />
+          : <div key={n} className="issue waiting"><Cover src={issue && i.hasCover ? issueCover(i.issue) : null} label={label} /><b>{several || label === name ? label : `#${i.number}`}</b><span className="dim">{!i.out ? 'Not out yet' : ''}</span></div>;
+      })}</div>
+      {s.parts.some((p) => p.series) && <p className="dim from">From {s.parts.map((p, part) => p.series && <span key={part}><Link href={`/series/${p.series.id}`}>{p.series.name}{p.series.year ? ` (${p.series.year})` : ''}</Link>{!s.own && <button className="link" aria-label={`${p.name}: wrong series`} onClick={() => setFixing(part)}>wrong series?</button>}</span>)}</p>}
+      {open !== null && known[open] && <IssueViewer issues={known} index={open} go={setOpen} upTo={upTo} />}
+      {fixing !== null && <Modal label="Choose the series" onClose={() => setFixing(null)}><div className="stack"><h2>Which series is {s.parts[fixing]!.name}?</h2>
+        <SeriesPicker start={s.parts[fixing]!.name} pick={(found) => { const part = fixing; setFixing(null); void guard(async () => { await write('PUT', `/api/timeline/story/${id}/series`, { part, series: found.id }); say(`${s.parts[part]!.name} is ${found.name} (${found.year})`); }); }} />
+        {s.parts[fixing]!.corrected && <button className="button" onClick={() => { const part = fixing; setFixing(null); void guard(() => write('PUT', `/api/timeline/story/${id}/series`, { part, series: null })); }}>Go back to the automatic choice</button>}</div></Modal>}
+    </div>
+  );
+}
+
+interface Found { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; count: number }
+function SeriesPicker({ start = '', pick }: { start?: string; pick: (s: Found) => void }) {
+  const [q, setQ] = useState(start);
+  const input = useRef<HTMLInputElement>(null);
+  const { data, error } = useApi<{ best: Found[]; more: Found[] }>(q ? `/api/search/comics?q=${encodeURIComponent(q.replace(/[’‘]/g, "'"))}&lang=en` : null);
+  const search = () => setQ(input.current!.value.trim());
+  const found = data && [...data.best, ...data.more].slice(0, 30);
+  return (
+    <div className="picker">
+      <div className="search"><input ref={input} type="search" defaultValue={start} aria-label="Search a series" placeholder="Search a series" enterKeyHint="search" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
+        <button type="button" aria-label="Search series" onClick={search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg></button></div>
+      {q && !found && <Wait error={error}>Searching…</Wait>}
+      {found && !found.length && <Wait>No series under that name.</Wait>}
+      {found && <ul>{found.map((s) => <li key={s.id}><button type="button" onClick={() => pick(s)}><b>{s.name}</b><span className="dim">{[s.year, plural(s.count, 'issue'), s.publisher].filter(Boolean).join(' · ')}</span></button></li>)}</ul>}
+    </div>
+  );
+}
+
+interface Chosen { series: number; name: string; year: number | null; numbers: string }
+/** Adds one of your own entries, or changes it. */
+function Editor({ publisher, page, after: follow, edit, onClose, done }: { publisher: Publisher; page: Page; after?: string; edit?: Story; onClose: () => void; done: (id: string) => void }) {
+  const { say } = useShared();
+  const [title, setTitle] = useState(edit?.title ?? '');
+  const [about, setAbout] = useState(edit?.about ?? '');
+  const [lane, setLane] = useState(edit?.lane ?? page.entries.find((e) => e.id === (follow ?? page.reading[0]?.entry))?.lane ?? (publisher === 'dc' ? 'p' : 'm'));
+  const [after, setAfter] = useState<string | null>(edit?.own?.after ?? follow ?? null);
+  const [parts, setParts] = useState<Chosen[]>(edit ? edit.parts.map((p, n) => ({ series: p.series?.id ?? 0, name: p.name, year: p.year, numbers: edit.own!.open && n === edit.parts.length - 1 ? p.numbers.replace(/(^|, )([^,–]+)(–[^,]+)?$/, '$1$2+') : p.numbers })) : []);
+  const [picking, setPicking] = useState(!edit);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const { data: first } = useApi<Series>(parts[0]?.series ? `/api/series/${parts[0].series}` : null);
+  // Without a choice of yours, it goes by when its first issue came out.
+  const from = parts[0]?.numbers.trim().match(/^#?([^\s,;–+-]+)/)?.[1];
+  const year = Number((first?.issues.find((i) => !from || i.number === from)?.coverDate ?? '').slice(0, 4)) || parts[0]?.year;
+  const suggested = year ? (page.entries.findLast((e) => e.year && e.year <= year && !(edit && e.id === edit.id))?.id ?? '') : (page.reading[0]?.entry ?? '');
+  const place = after ?? suggested;
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!parts.length) return setError('Choose at least one series.');
+    setBusy(true);
+    const body = { title: title.trim() || parts[0]!.name, about, lane, after: place, parts: parts.map(({ series, numbers }) => ({ series, numbers })) };
+    try {
+      const { id } = await write<{ id: string }>(edit ? 'PUT' : 'POST', edit ? `/api/timeline/story/${edit.id}` : `/api/timeline/${publisher}`, body);
+      say(edit ? `${body.title} saved` : `${body.title} is in the timeline`);
+      done(id);
+    } catch (problem) {
+      setError((problem as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal label={edit ? 'Edit story' : 'Add a story'} onClose={onClose}>
+      <form className="stack editor" onSubmit={submit}>
+        <h2>{edit ? 'Edit story' : 'Add a story'}</h2>
+        {parts.map((p, n) => <div key={n} className="chosen"><div><b>{p.name}{p.year ? ` (${p.year})` : ''}</b></div>
+          <label>Issues<input value={p.numbers} placeholder="All of them, or 1-6, 8, 12+" onChange={(e) => setParts(parts.map((x, i) => (i === n ? { ...x, numbers: e.target.value } : x)))} /></label>
+          <button type="button" className="button act" aria-label={`Take ${p.name} out`} title={`Take ${p.name} out`} onClick={() => { const rest = parts.filter((_, i) => i !== n); setParts(rest); if (!rest.length) setPicking(true); }}><Icon name="bin" /></button></div>)}
+        {picking ? <SeriesPicker pick={(s) => { setParts([...parts, { series: s.id, name: s.name, year: s.year, numbers: '' }]); setPicking(false); setError(''); }} /> : <div><button type="button" className="button" onClick={() => setPicking(true)}>Add another series</button></div>}
+        {parts.length > 0 && <>
+          <label>Title<input value={title} maxLength={160} placeholder={parts[0]!.name} onChange={(e) => setTitle(e.target.value)} /></label>
+          <label>After<select value={place} onChange={(e) => setAfter(e.target.value)}><option value="">At the very start</option>{page.sections.map((s, n) => <optgroup key={n} label={s.title}>{page.entries.filter((e) => e.section === n && e.id !== edit?.id).map((e) => <option key={e.id} value={e.id}>{e.title}{e.year ? `, ${e.year}` : ''}</option>)}</optgroup>)}</select></label>
+          <label>Universe<select value={lane} onChange={(e) => setLane(e.target.value)}>{page.lanes.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></label>
+          <label>Note<input value={about} maxLength={2000} placeholder="Optional" onChange={(e) => setAbout(e.target.value)} /></label>
+          {error && <p className="note" role="alert">{error}</p>}
+          <div className="row"><button className="button dark" disabled={busy}>{busy ? 'Saving…' : edit ? 'Save' : 'Add to the timeline'}</button></div></>}
+      </form>
+    </Modal>
+  );
+}
