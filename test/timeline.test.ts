@@ -287,12 +287,16 @@ test('a title filed under another spelling is found', async () => {
   assert.equal((await get('/api/timeline/story/dc-rtw')).parts[part].series.name, 'Rann/Thanagar War');
 });
 
-test('an annual is found however its year is written', async () => {
+test('an annual is found however its year is written, also where Metron has none', async () => {
   const at = (id: string, name: string) => Object.values(TIMELINE).flatMap((t) => t.entries).find((e) => e.id === id)!.parts.findIndex((p) => p[0] === name);
   const of = async (id: string, part: number) => (await get(`/api/timeline/story/${id}`)).parts[part];
   const newx = at('marvel-newx', 'New X-Men Annual');
   assert.deepEqual(await match('marvel-newx', newx), { missing: 0 });
   assert.equal((await of('marvel-newx', newx)).series.name, 'X-Men 2001');
+  const annual = (await get('/api/timeline/story/marvel-newx')).items[3];
+  assert.deepEqual([annual.issue, annual.hasCover], [9001, true]);
+  await read([9001]);
+  assert.ok((await get('/api/timeline/story/marvel-newx')).items[3].read);
   const nw = at('dc-nw', 'Nightwing 2021 Annual');
   assert.deepEqual(await match('dc-nw', nw), { missing: 0 });
   assert.equal((await of('dc-nw', nw)).series.name, 'Nightwing Annual');

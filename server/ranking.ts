@@ -43,7 +43,7 @@ export function rank<T extends Entry>(query: string, found: T[]): { best: T[]; m
 }
 
 /** Titles under which the annuals of a series were also filed. New X-Men was called X-Men in the small print. */
-const ALSO: Record<string, string[]> = { 'new x men': ['x men'] };
+const ALSO: Record<string, string[]> = { 'new x men': ['X-Men'] };
 /**
  * The annual of one year, which every source files its own way: "Annual #2001", "2001 Annual #1", "Annual 2001", or just
  * the title and the year. Null when `name` and `number` don't say which year.
@@ -54,10 +54,12 @@ export function annual(name: string, number: string) {
   const year = Number(/\b((?:19|20)\d\d) annual\b|\bannual ((?:19|20)\d\d)\b/.exec(words)?.slice(1).find(Boolean) ?? /^(?:19|20)\d\d$/.exec(number.trim())?.[0]);
   if (!year) return null;
   const bare = (t: string) => t.replace(new RegExp(`\\b(annual|${year})\\b`, 'g'), ' ').replace(/\s+/g, ' ').trim();
-  const bases = [bare(words), ...(ALSO[bare(words)] ?? [])];
+  // As written, because one source only finds "X-Men" with its hyphen.
+  const titles = [name.replace(/[’‘]/g, "'").replace(new RegExp(`\\s*\\b(annual|${year})\\b`, 'gi'), '').trim(), ...(ALSO[bare(words)] ?? [])];
+  const bases = titles.map(plain);
   return {
     year,
-    searches: bases.flatMap((b) => [`${b} annual`, `${b} ${year}`]),
+    searches: titles.flatMap((t) => [`${t} Annual`, `${t} ${year}`]),
     /** Whether a series can hold it. `dated` tells that its name or its first year is the right one, so that its #1 is the annual. */
     fits(series: { name: string; year: number | null }) {
       const t = plain(series.name);

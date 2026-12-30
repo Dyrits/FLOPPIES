@@ -99,7 +99,7 @@ export function createComics(db: Db, gcd: Source, metron: Source | null) {
   }
 
   /** Series that could be the one called `name`, likeliest first: right name, right year, then out in the years `from` to `to`. With `begun`, only those that began that year, which is quicker. */
-  async function named(name: string, year: number | null, from: number, to: number, begun?: number): Promise<Found[]> {
+  async function named(name: string, year: number | null, from: number, to: number, begun?: number, source = main): Promise<Found[]> {
     // Every word has to be in the title, so what may be written another way is left out.
     const words = name.replace(/[’‘]/g, "'").replace(/\s[–-]\s/g, ' ').replace(/[:,](?=\s|$)/g, '');
     const fits = (list: Found[]) => {
@@ -108,24 +108,24 @@ export function createComics(db: Db, gcd: Source, metron: Source | null) {
       const away = (s: Found) => (year ? Math.min(2, Math.abs(s.year - year)) : 0);
       return (exact.length ? exact : possible.filter((s) => plain(s.name).startsWith(plain(name)) && s.year >= from - 1)).sort((a, b) => away(a) - away(b) || b.year - a.year).slice(0, 3);
     };
-    const look = async (q: string) => { const { best, more } = await main.search(q, main === metron ? '' : 'en', begun ? { year: begun } : { far: true }); return fits([...best, ...more]); };
-    const found = await look(words);
+    const look = async (q: string) => { const { best, more } = await source.search(q, source === metron ? '' : 'en', begun ? { year: begun } : { far: true }); return fits([...best, ...more]); };
+    const found = await look(source === metron ? words : name.replace(/[’‘]/g, "'"));
     // "Rann-Thanagar War" can be filed as "Rann/Thanagar War", and "&" as "and".
     const apart = words.replace(/[-–/]/g, ' ').replace(/(^|\s)(&|and)(?=\s)/gi, ' ').replace(/\s+/g, ' ').trim();
     return found.length || apart === words ? found : look(apart);
   }
 
   /** Series that can hold the annual of one year, under any of the names it may be filed under. */
-  async function annuals(name: string, number: string): Promise<Found[]> {
+  async function annuals(name: string, number: string, source = main): Promise<Found[]> {
     const wanted = annual(name, number);
     for (const q of wanted?.searches ?? []) {
-      const { best, more } = await main.search(q, main === metron ? '' : 'en', { far: true });
+      const { best, more } = await source.search(q, source === metron ? '' : 'en', { far: true });
       const found = [...best, ...more].flatMap((s) => { const fit = wanted!.fits(s); return fit ? [{ s, dated: fit.dated }] : []; });
       if (found.length) return found.sort((a, b) => Number(b.dated) - Number(a.dated)).slice(0, 3).map((f) => f.s);
     }
     return [];
   }
 
-  return { getSeries, renewCovers, search, named, annuals, issueDetails: (id: number) => sourceOf(id).details(id), released: main.released,
+  return { getSeries, renewCovers, search, named, annuals, /** Where to look for what Metron doesn't have. */ second: metron ? gcd : null, issueDetails: (id: number) => sourceOf(id).details(id), released: main.released,
     firstCovers: async (name: string) => (await main.firstCovers?.(name)) ?? [], coversLately: main.coversLately };
 }

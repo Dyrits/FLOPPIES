@@ -428,22 +428,26 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     if (!missing() || (lately(link) && !again)) return { missing: missing() };
     const chosen = p.series ?? link?.series;
     const [from, to] = e.years as [number, number];
+    let tried = Date.now();
+    const seen = new Set<number>();
+    const fetch = async (list: { id: number }[]) => {
+      for (const s of list) if (missing() && !seen.has(s.id)) { seen.add(s.id); await comics.getSeries(s.id, Boolean(look().byId.get(s.id))); }
+    };
+    const lost = () => look().items(e).list.find((i) => i.part === index && !i.issue && i.out)!.number;
     if (chosen) await comics.getSeries(chosen, true);
     else {
-      const tried = new Set<number>();
       // A renumbered series goes on under another year, so a year is where to begin, not the only place to look.
-      for (const begun of p.year ? [p.year, undefined] : [undefined]) {
-        if (!missing()) break;
-        for (const s of await comics.named(p.name, p.year, from, to, begun)) {
-          if (!missing() || tried.has(s.id)) continue;
-          tried.add(s.id);
-          await comics.getSeries(s.id, Boolean(look().byId.get(s.id)));
-        }
+      for (const begun of p.year ? [p.year, undefined] : [undefined]) if (missing()) await fetch(await comics.named(p.name, p.year, from, to, begun));
+      if (missing()) await fetch(await comics.annuals(p.name, lost()));
+      if (missing() && comics.second) try {
+        await fetch(await comics.annuals(p.name, lost(), comics.second));
+        if (missing()) await fetch(await comics.named(p.name, p.year, from, to, undefined, comics.second));
+      } catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        tried += 60 * 60_000 - DAY; // Its hourly limit is used up, or it is down: again in an hour.
       }
     }
-    const lost = chosen ? undefined : look().items(e).list.find((i) => i.part === index && !i.issue && i.out);
-    if (lost) for (const s of await comics.annuals(p.name, lost.number)) await comics.getSeries(s.id);
-    setNote(key, { series: link?.series ?? null, tried: Date.now() } satisfies Link);
+    setNote(key, { series: link?.series ?? null, tried } satisfies Link);
     // Started before its series was known.
     if (note<Wish>(`reading:${id}`)?.on) begin(look().items(entry(id)).list);
     return { missing: missing() };
@@ -637,10 +641,10 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     setNote('synced', 3);
   });
 
-  // Once: annuals are now looked for under their other names too.
-  if (note<number>('synced') === 3) db.transaction(() => {
-    for (const { key, value } of db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]) if (key.includes('annual') && !(JSON.parse(value) as Link).series) setNote(key, null);
-    setNote('synced', 4);
+  // Once: what Metron doesn't have is now looked for in the Grand Comics Database, and annuals under their other names.
+  if (note<number>('synced')! < 5) db.transaction(() => {
+    for (const { key, value } of db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]) if (!(JSON.parse(value) as Link).series) setNote(key, null);
+    setNote('synced', 5);
   });
 
   return {

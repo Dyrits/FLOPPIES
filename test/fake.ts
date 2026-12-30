@@ -17,6 +17,7 @@ const SERIES = [
   { id: 6, name: 'Midnight Relay', year: 2021, format: 'limited series', kind: 'magazine', language: 'en', count: 12 },
   { id: 7, name: 'The Glass Orchard', year: 2015, format: 'limited series', kind: 'magazine', language: 'en', count: 8 },
   { id: 8, name: 'Paper Moons', year: 2024, format: 'ongoing series', kind: 'magazine', language: 'en', count: 20 },
+  { id: 9, name: 'X-Men 2001', year: 2001, format: 'one-shot', kind: 'magazine', language: 'en', count: 1 },
 ];
 const COLORS = ['#e4572e', '#17bebb', '#ffc914', '#2e282a', '#76b041', '#7a4ea8'];
 
@@ -75,12 +76,12 @@ export async function startFake() {
   // ---- Metron, in the shapes of its own serializers (github.com/Metron-Project/metron, api/v1_0/serializers)
   const PER_PAGE = 100;
   const METRON_SERIES = [
-    ...SERIES.filter((s) => s.id !== 4).map((s) => ({ id: 100 + s.id, gcd: s.id as number | null, name: s.name.replace(' Omnibus', ''), year: s.year, count: s.id === 7 ? 5 : s.count, type: s.id === 3 ? 'Omnibus' : /limited/.test(s.format) ? 'Limited Series' : 'Single Issue' })),
+    ...SERIES.filter((s) => ![4, 9].includes(s.id)).map((s) => ({ id: 100 + s.id, gcd: s.id as number | null, name: s.name.replace(' Omnibus', ''), year: s.year, count: s.id === 7 ? 5 : s.count, type: s.id === 3 ? 'Omnibus' : /limited/.test(s.format) ? 'Limited Series' : 'Single Issue' })),
     { id: 120, gcd: null, name: 'Harbour Lights Annual', year: 2010, count: 2, type: 'Annual Series' }, { id: 121, gcd: null, name: 'Harbour Lights', year: 2024, count: 1, type: 'Single Issue' },
     { id: 122, gcd: null, name: 'Harbour Lights: Dawn', year: 2011, count: 1, type: 'One-Shot' }, { id: 123, gcd: null, name: 'Harbour Lights', year: 2011, count: 9, type: 'Trade Paperback' },
     // From the timeline. Amazing Spider-Man went back to its old numbers after #58 of 1999.
     { id: 140, gcd: null, name: 'Rann/Thanagar War', year: 2005, count: 6, type: 'Limited Series' },
-    { id: 141, gcd: null, name: 'X-Men 2001', year: 2001, count: 1, type: 'Annual Series' }, { id: 142, gcd: null, name: 'Nightwing Annual', year: 2021, count: 1, type: 'Annual Series' },
+    { id: 142, gcd: null, name: 'Nightwing Annual', year: 2021, count: 1, type: 'Annual Series' },
     { id: 130, gcd: null, name: 'Siege', year: 2010, count: 4, type: 'Limited Series' }, { id: 131, gcd: null, name: 'Siege', year: 2015, count: 4, type: 'Limited Series' },
     { id: 132, gcd: null, name: 'The Amazing Spider-Man', year: 1999, count: 58, type: 'Single Issue' }, { id: 133, gcd: null, name: 'The Amazing Spider-Man', year: 1963, count: 700, type: 'Single Issue' },
   ];
