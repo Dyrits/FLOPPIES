@@ -4,7 +4,7 @@ export interface SourceSeries { id: number; name: string; year: number; yearEnd:
 export interface SourceIssue { id: number; number: string; title: string; coverDate: string | null; storeDate: string | null; image: string | null }
 export interface Found { id: number; gcdId: number | null; name: string; year: number; yearEnd: number | null; publisher: string | null; language: string; count: number }
 export interface Released { id: number; seriesId: number; name: string; number: string; image: string | null }
-export interface Details { stories: string[]; synopsis: string; characters: string; credits: { name: string; roles: string[] }[]; link: string; from: string }
+export interface Details { stories: string[]; synopsis: string; characters: string; /** As counted there, usually with the ads. */ pages: number | null; credits: { name: string; roles: string[] }[]; link: string; from: string }
 
 export interface Source {
   /** `best` holds the series that were meant, `more` the related ones. */

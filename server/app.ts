@@ -6,9 +6,12 @@ import type { Db, Read } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createGcd, type GcdOptions } from './gcd.ts';
 import { createMetron, type MetronOptions } from './metron.ts';
+import { createPeople } from './people.ts';
 import { createTimeline } from './timeline.ts';
 
-export interface AppOptions { db: Db; metron?: MetronOptions; gcd?: GcdOptions }
+export interface AppOptions { db: Db; metron?: MetronOptions; gcd?: GcdOptions;
+  /** Milliseconds between two requests made in the background. 0 makes none. */ pace?: number;
+  /** Called when `gather` may have something to do. */ wake?: () => void }
 
 // What you decided about a series. Without a decision (null), its status follows from the issues read.
 const HOLD = [null, 'reading', 'paused', 'wrapped', 'dropped'];
@@ -24,14 +27,22 @@ const date = (value: unknown) => {
   return value;
 };
 
-export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
+/** Half of what Metron allows in a minute. */
+export const PACE = 6000;
+
+export function createApp({ db, metron = {}, gcd = {}, pace = PACE, wake = () => {} }: AppOptions) {
   // Lists of issues are copied into the database, and nothing here is used after 30 days.
   db.prepare("DELETE FROM cache WHERE at < ? OR (at < ? AND (url LIKE '/issues/?%' OR url LIKE 'metron:%/issue_list/%' OR url LIKE 'metron:/issue/?store%'))").run(Date.now() - 30 * DAY, Date.now() - DAY);
-  const comics = createComics(db, createGcd(db, gcd), metron.token || (metron.username && metron.password) ? createMetron(db, metron) : null);
+  const source = metron.token || (metron.username && metron.password) ? createMetron(db, metron) : null;
+  const comics = createComics(db, createGcd(db, gcd), source);
+  const people = createPeople(db, { details: comics.issueDetails, metron: Boolean(source), pace });
   const timeline = createTimeline(db, comics);
   const cover = createCovers(db);
   const app = express();
   app.use(express.json({ limit: '1mb' }));
+  // Anything you mark as read can bring new names.
+  app.use('/api', (req, res, next) => { if (req.method !== 'GET' || req.path === '/stats') res.on('finish', wake); next(); });
+  app.locals.gather = people.step;
 
   // ---- finding things
   app.get('/api/search/comics', async (req, res) => void res.json(await comics.search(text(req.query.q, 200).trim(), /^[a-z]{2}$/.test(text(req.query.lang)) ? text(req.query.lang) : '')));
@@ -84,7 +95,12 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
     else if ('hold' in b ? b.hold === 'paused' || b.hold === null : b.inLibrary === false) timeline.changed(key, false);
     res.json({ ok: true });
   });
-  app.get('/api/issues/:id', async (req, res) => void res.json(await comics.issueDetails(id(req.params.id))));
+  app.get('/api/issues/:id', async (req, res) => {
+    const key = id(req.params.id);
+    const details = await comics.issueDetails(key);
+    people.note(key, details);
+    res.json(details);
+  });
   /** A skipped issue is neither read nor waiting: the series moves on without it. */
   app.patch('/api/issues/:id', (req, res) => {
     const key = id(req.params.id);
@@ -213,7 +229,7 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
   app.get('/api/stats', (_req, res) => {
     const FROM = "FROM reads r JOIN issues i ON r.ref = CAST(i.id AS TEXT) JOIN series s ON s.id = i.series_id WHERE r.kind = 'issue'";
     const top = (label: string) => db.prepare(`SELECT ${label} AS label, COUNT(*) AS n ${FROM} AND ${label} IS NOT NULL AND ${label} != '' GROUP BY ${label} ORDER BY n DESC LIMIT 8`).all();
-    res.json({ issues: (db.prepare(`SELECT COUNT(*) AS n ${FROM}`).get() as { n: number }).n, series: top("s.name || ' (' || s.year || ')'"), publishers: top('s.publisher') });
+    res.json({ issues: (db.prepare(`SELECT COUNT(*) AS n ${FROM}`).get() as { n: number }).n, series: top("s.name || ' (' || s.year || ')'"), publishers: top('s.publisher'), ...people.ranked() });
   });
   app.get('/api/export', (_req, res) => {
     res.attachment('floppies.json').json({

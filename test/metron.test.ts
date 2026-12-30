@@ -35,6 +35,7 @@ test('a Metron series arrives whole and in order, with covers, details and a lin
   const details = await get(`/api/issues/${first.id}`);
   assert.deepEqual(details.credits, [{ name: 'Ines Calder', roles: ['Writer'] }, { name: 'Tom Arrieta', roles: ['Artist', 'Cover'] }]);
   assert.equal(details.characters, 'The Keeper; Mr Gull');
+  assert.equal(details.pages, 32);
   assert.match(details.synopsis, /Text from Wikipedia/);
   assert.equal(details.link, `https://metron.cloud/issue/${first.id - METRON}/`);
   await read([first.id, series.issues[1].id]);
@@ -77,4 +78,23 @@ test('a log from before Metron moves over when a series is opened, or stays whol
   assert.equal((await see('/api/stats')).issues, before.issues);
   assert.equal((await see(`/api/series/${METRON + 105}`)).issues[1].reads, 2, 'and only once');
   now.close();
+});
+
+test('stats rank characters, writers and artists, fetched on their own and only once', async () => {
+  const own = await startApp(0, true, undefined, 30);
+  const stats = async () => (await own.call('GET', '/api/stats')).body;
+  const [first] = (await own.call('GET', `/api/series/${METRON + 101}`)).body.issues;
+  await own.call('GET', `/api/series/${METRON + 102}`);
+  await own.call('POST', '/api/reads', { items: [first.id, first.id + 1, METRON + 102001].map((ref) => ({ ref })) });
+  for (let i = 0; i < 100 && (await stats()).known < 3; i++) await new Promise((r) => setTimeout(r, 100));
+  const s = await stats();
+  assert.deepEqual([s.known, s.all], [3, 3]);
+  assert.deepEqual(s.characters, [{ label: 'Mr Gull', n: 3 }, { label: 'The Keeper', n: 3 }]);
+  assert.deepEqual([s.writers, s.artists], [[{ label: 'Ines Calder', n: 3 }], [{ label: 'Tom Arrieta', n: 3 }]]);
+  const pages = () => own.fake.log.filter((u) => /\/issue\/\d+\/$/.test(u)).length;
+  assert.equal(pages(), 3);
+  await own.call('POST', '/api/reads/remove', { items: [{ ref: first.id }] });
+  await new Promise((r) => setTimeout(r, 300));
+  assert.equal(pages(), 3, 'nothing is asked twice');
+  own.close();
 });

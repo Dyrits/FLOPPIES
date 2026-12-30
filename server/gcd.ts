@@ -43,7 +43,7 @@ export function createGcd(db: Db, { username, password, base = 'https://www.comi
     },
     /** From the comic stories in the issue. Unknown credits are written "?" there. */
     async details(id) {
-      const all = (await get<{ stories: GcdStory[] }>(`/issues/${id}/`, 30 * DAY)).stories;
+      const { stories: all, page_count } = await get<{ stories: GcdStory[]; page_count?: string | null }>(`/issues/${id}/`, 30 * DAY);
       const stories = all.filter((s) => s.type.name === 'comic story');
       const people = credits();
       const add = (names: string[], role: string) => names.forEach((n) => n && !/^(\?|typeset)/i.test(n) && people.add(n, role));
@@ -51,7 +51,7 @@ export function createGcd(db: Db, { username, password, base = 'https://www.comi
       for (const s of all) if (s.type.name === 'cover') add(s.pencils, 'Cover');
       return {
         stories: [...new Set(stories.map((s) => s.title).filter(Boolean))], synopsis: stories.map((s) => s.synopsis).filter(Boolean).join('\n\n'),
-        characters: [...new Set(stories.map((s) => s.characters).filter(Boolean))].join('; '), credits: people.list(), link: `https://www.comics.org/issue/${id}/`, from: 'the Grand Comics Database',
+        characters: [...new Set(stories.map((s) => s.characters).filter(Boolean))].join('; '), pages: Math.round(Number(page_count)) || null, credits: people.list(), link: `https://www.comics.org/issue/${id}/`, from: 'the Grand Comics Database',
       };
     },
     async released(week, follows) {

@@ -96,7 +96,7 @@ export function SeriesPage() {
   );
 }
 
-interface Details { stories: string[]; synopsis: string; characters: string; credits: { name: string; roles: string[] }[]; link: string; from: string }
+interface Details { stories: string[]; synopsis: string; characters: string; pages: number | null; credits: { name: string; roles: string[] }[]; link: string; from: string }
 export function IssueViewer({ issues, index, go, upTo }: { issues: Shown[]; index: number; go: (i: number | null) => void; upTo: (i: number) => void }) {
   const issue = issues[index]!;
   const series = { name: issue.series };
@@ -122,7 +122,7 @@ export function IssueViewer({ issues, index, go, upTo }: { issues: Shown[]; inde
   return (
     <Modal label={named(series.name, issue.number)} onClose={() => go(null)}>
       <div className="viewer"><Cover src={issue.hasCover ? issueCover(issue.id) : null} label={named(series.name, issue.number)} />
-        <div className="stack"><div><h2>{named(series.name, issue.number)}</h2><p className="dim">{[d?.data?.stories.join(' / '), issue.coverDate && format(issue.coverDate, { month: 'long', year: 'numeric' })].filter(Boolean).join(' · ')}</p></div>
+        <div className="stack"><div><h2>{named(series.name, issue.number)}</h2><p className="dim">{[d?.data?.stories.join(' / '), issue.coverDate && format(issue.coverDate, { month: 'long', year: 'numeric' }), d?.data?.pages && plural(d.data.pages, 'page')].filter(Boolean).join(' · ')}</p></div>
           <div className="row">{issue.reads ? <button className="button" onClick={() => unmark([issue.id], `${num(issue.number) || series.name} marked unread`)}>Mark unread</button> : <button className="button dark" onClick={() => mark([issue.id], `${num(issue.number) || series.name} marked read`)}>Mark read</button>}
             <button className="button" onClick={() => upTo(index)}>Read up to here</button>
             {!issue.reads && <button className="button" onClick={() => skip(issue.id, !issue.skipped, `${named(series.name, issue.number)} ${issue.skipped ? 'is no longer skipped' : 'skipped'}`)}>{issue.skipped ? "Don't skip" : 'Skip'}</button>}</div>

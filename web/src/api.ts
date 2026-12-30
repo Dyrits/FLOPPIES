@@ -17,7 +17,7 @@ export async function call<T = unknown>(method: string, path: string, body?: unk
   return data as T;
 }
 
-const CHANGED = 'floppies:changed';
+export const CHANGED = 'floppies:changed';
 /** Runs a write, then has every view on screen read its data again. */
 export async function write<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
   const result = await call<T>(method, path, body);

@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import { plural, type ShelfSeries, useApi } from './api.ts';
+import { CHANGED, plural, type ShelfSeries, useApi } from './api.ts';
 import { Cover, issueCover, Pills, Wait } from './ui.tsx';
 
 interface Found { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; language: string; count: number; inLibrary: boolean }
@@ -62,14 +62,23 @@ function ComicResults({ q }: { q: string }) {
 
 type Bar = { label: string; n: number };
 export function Stats() {
-  const { data, error } = useApi<{ issues: number; series: Bar[]; publishers: Bar[] }>('/api/stats');
+  const { data, error } = useApi<{ issues: number; series: Bar[]; publishers: Bar[]; characters: Bar[]; writers: Bar[]; artists: Bar[]; known: number; all: number }>('/api/stats');
+  // Names come in on their own.
+  const waiting = data ? data.all - data.known : 0;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setInterval(() => dispatchEvent(new Event(CHANGED)), 15_000);
+    return () => clearInterval(timer);
+  }, [waiting]);
   if (!data) return <Wait error={error} />;
   const bars = (title: string, list: Bar[]) => <section key={title}><h2>{title}</h2>{list.length ? <ul className="bars">{list.map((b) => <li key={b.label}><span>{b.label}</span><span><i style={{ width: `${(b.n / list[0]!.n) * 85}%` }} />{b.n}</span></li>)}</ul> : <p className="dim">Nothing yet.</p>}</section>;
   return (
     <>
       <h1>Stats</h1>
       <div className="figures"><p><b>{data.issues}</b>{data.issues === 1 ? 'issue' : 'issues'}</p></div>
-      <div className="columns">{bars('Most-read series', data.series)}{bars('Publishers', data.publishers)}</div>
+      <div className="columns">{bars('Most-read series', data.series)}{bars('Publishers', data.publishers)}
+        {bars('Characters', data.characters)}{bars('Writers', data.writers)}{bars('Artists', data.artists)}</div>
+      {waiting > 0 && <p className="dim" role="status">Characters, writers and artists are based on {data.known} of {data.all} issues. The rest is being fetched, about ten a minute, even with this page closed.</p>}
       <p className="foot"><a className="button" href="/api/export" download>Export everything</a></p>
     </>
   );

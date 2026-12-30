@@ -2,7 +2,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
-import { createApp } from './app.ts';
+import { createApp, PACE } from './app.ts';
 import { type Db, SCHEMA, type Statement } from './db.ts';
 
 function openDb(path: string): Db {
@@ -29,8 +29,15 @@ function openDb(path: string): Db {
 }
 
 /** Floppies on a computer: SQLite in the data folder, and the built pages from `dist`. */
-export function startNode({ data, dist = resolve('dist'), ...options }: { data: string; dist?: string } & Omit<Parameters<typeof createApp>[0], 'db'>) {
-  const app = createApp({ db: openDb(join(data, 'longbox.db')), ...options });
+export function startNode({ data, dist = resolve('dist'), pace = PACE, ...options }: { data: string; dist?: string } & Omit<Parameters<typeof createApp>[0], 'db'>) {
+  let timer: NodeJS.Timeout | undefined;
+  const wait = (ms: number) => {
+    timer = setTimeout(() => void (app.locals.gather as () => Promise<number | null>)().catch((e: unknown) => { console.error(e); return null; })
+      .then((next) => { timer = undefined; if (next !== null) wait(next); }), ms).unref();
+  };
+  const wake = () => { if (pace && !timer) wait(pace); };
+  const app = createApp({ db: openDb(join(data, 'longbox.db')), pace, wake, ...options });
+  wake();
   if (existsSync(dist)) {
     app.use(express.static(dist));
     app.get('/{*path}', (_req, res) => void res.sendFile(join(dist, 'index.html')));

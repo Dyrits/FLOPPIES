@@ -3,6 +3,7 @@ import type { createComics } from './comics.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
+import { WRITER } from './people.ts';
 import { annual, plain } from './ranking.ts';
 import { expand, ranges, rearrange, type Step } from './ranges.ts';
 import { TIMELINE } from './timeline-data.ts';
@@ -489,7 +490,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   async function writersOf(ids: number[]) {
     const names = new Set<string>();
     try {
-      for (const id of new Set([ids[0]!, ids.at(-1)!])) for (const c of (await comics.issueDetails(id)).credits) if (c.roles.some((r) => /^(writer|script|story|plot|co-writer)$/i.test(r))) names.add(c.name);
+      for (const id of new Set([ids[0]!, ids.at(-1)!])) for (const c of (await comics.issueDetails(id)).credits) if (c.roles.some((r) => WRITER.test(r))) names.add(c.name);
     } catch { /* over the limit, or offline */ }
     return names.size > 3 ? `${[...names].slice(0, 2).join(', ')} and others` : [...names].join(', ');
   }

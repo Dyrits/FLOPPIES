@@ -2,14 +2,14 @@ import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { createServer, type RequestListener } from 'node:http';
 import { handleAsNodeRequest } from 'cloudflare:node';
 import type { DurableObjectNamespace, DurableObjectState, Fetcher, Request, Response as CloudflareResponse, SqlStorage } from '@cloudflare/workers-types';
-import { createApp } from './app.ts';
+import { createApp, PACE } from './app.ts';
 import { type Db, type Row, SCHEMA, type Value } from './db.ts';
 
 interface Env {
   LONGBOX: DurableObjectNamespace; ASSETS: Fetcher;
   LONGBOX_PASSWORD?: string; METRON_TOKEN?: string; METRON_USERNAME?: string; METRON_PASSWORD?: string; GCD_USERNAME?: string; GCD_PASSWORD?: string;
   /** Only the tests set these, to stand in for the real services. */
-  METRON_URL?: string; GCD_URL?: string;
+  METRON_URL?: string; GCD_URL?: string; PACE?: string;
 }
 
 /** A Durable Object's SQLite answers at once, like the one in Node. Only the calls and the binary values differ. */
@@ -42,12 +42,25 @@ createServer((req, res) => app(req, res)).listen(PORT);
  */
 // The class, the cookie and the object keep the name the app had first: Cloudflare finds your log by it.
 export class Longbox {
+  #storage: DurableObjectState['storage'];
+  #gather: () => Promise<number | null>;
   constructor({ storage }: DurableObjectState, env: Env) {
-    app = createApp({
+    this.#storage = storage;
+    const pace = Number(env.PACE ?? PACE);
+    const made = createApp({
+      pace,
+      // An alarm goes off even when nobody has the app open.
+      wake: () => void (async () => { if (pace && (await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + pace); })(),
       db: openDb({ sql: storage.sql, transactionSync: (work) => storage.transactionSync(work) }),
       metron: { token: env.METRON_TOKEN, username: env.METRON_USERNAME, password: env.METRON_PASSWORD, ...(env.METRON_URL && { base: env.METRON_URL }) },
       gcd: { username: env.GCD_USERNAME, password: env.GCD_PASSWORD, ...(env.GCD_URL && { base: env.GCD_URL }) },
     });
+    app = made;
+    this.#gather = made.locals.gather;
+  }
+  async alarm() {
+    const next = await this.#gather();
+    if (next !== null) await this.#storage.setAlarm(Date.now() + next);
   }
   fetch(request: Request) {
     return handleAsNodeRequest(PORT, request);

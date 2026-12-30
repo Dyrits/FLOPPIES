@@ -8,7 +8,7 @@ interface Item { id: number; name: string }
 interface MetronFound { id: number; series: string; year_began: number; year_end: number | null; issue_count: number; publisher: Item; series_type: Item; gcd_id: number | null }
 interface MetronSeries { id: number; name: string; year_began: number; year_end: number | null; publisher: Item; series_type: Item; language: string; desc: string; gcd_id: number | null }
 interface MetronIssue { id: number; series: Item; number: string; issue: string; cover_date: string | null; store_date: string | null; image: string | null }
-interface MetronDetails { title: string; name: string[]; desc: string; characters: Item[]; credits: { creator: string; role: Item[] }[]; attribution?: { source: string }[] }
+interface MetronDetails { page?: number | null; title: string; name: string[]; desc: string; characters: Item[]; credits: { creator: string; role: Item[] }[]; attribution?: { source: string }[] }
 
 export interface MetronOptions { token?: string; username?: string; password?: string; base?: string }
 
@@ -65,7 +65,7 @@ export function createMetron(db: Db, { token, username, password, base = 'https:
       const sources = [...new Set((d.attribution ?? []).map((a) => a.source))].filter(Boolean);
       return {
         stories: d.name?.length ? d.name : [d.title].filter(Boolean), synopsis: d.desc + (d.desc && sources.length ? `\n\nText from ${sources.join(' and ')}.` : ''),
-        characters: d.characters.map((c) => c.name).join('; '), credits: people.list(), link: `https://metron.cloud/issue/${id - METRON}/`, from: 'Metron',
+        characters: d.characters.map((c) => c.name).join('; '), pages: d.page || null, credits: people.list(), link: `https://metron.cloud/issue/${id - METRON}/`, from: 'Metron',
       };
     },
     async released(week, follows) {

@@ -38,6 +38,8 @@ export const SCHEMA = `
     id INTEGER PRIMARY KEY AUTOINCREMENT, publisher TEXT NOT NULL, after TEXT NOT NULL, lane TEXT NOT NULL, title TEXT NOT NULL, main INTEGER NOT NULL, about TEXT NOT NULL DEFAULT '', parts TEXT NOT NULL
   );
   CREATE TABLE IF NOT EXISTS timeline_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  -- Who is in an issue and who made it, as lists of names. See people.ts.
+  CREATE TABLE IF NOT EXISTS people (issue INTEGER PRIMARY KEY, characters TEXT NOT NULL, writers TEXT NOT NULL, artists TEXT NOT NULL, at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS cache (url TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS covers (name TEXT PRIMARY KEY, type TEXT NOT NULL, body BLOB NOT NULL);
 `;

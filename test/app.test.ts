@@ -35,6 +35,7 @@ test('reading issues puts their series in the library and points to the next one
 
 test('credits come from the comic stories, without placeholders', async () => {
   const { body } = await box.call('GET', '/api/issues/1001');
+  assert.equal(body.pages, 52);
   assert.deepEqual(body.credits, [{ name: 'Ines Calder', roles: ['Writer'] }, { name: 'Tom Arrieta', roles: ['Pencils', 'Inks'] }, { name: 'Lena Brandt', roles: ['Cover'] }]);
 });
 

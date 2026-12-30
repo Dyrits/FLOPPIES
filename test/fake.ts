@@ -67,6 +67,7 @@ export async function startFake() {
     const s = SERIES.find((x) => x.id === Math.floor(key / 1000))!;
     res.json({
       ...issue(s, key % 1000),
+      page_count: '52.000',
       stories: s.id === 3 ? [story(900, 'cover'), story(901, 'comic story')] : [
         { ...story(1, 'cover'), pencils: ['Lena Brandt'] },
         { ...story(2, 'comic story', 'The Tide Table'), script: ['Ines Calder'], pencils: ['Tom Arrieta'], inks: ['Tom Arrieta', '?'], letters: ['typeset'], characters: 'The Keeper', synopsis: 'The lamp goes out, and nobody in the harbour will say why.' },
@@ -125,7 +126,7 @@ export async function startFake() {
   });
   app.get('/metron/api/issue/', (req, res) => void res.json(req.query.number ? metronPage(req, METRON_SERIES.filter((s) => s.name.toLowerCase().includes(String(req.query.series_q))).map((s) => metronIssue(s, 1))) : { count: 3, next: null, previous: null, results: [metronIssue(METRON_SERIES.find((s) => s.id === 123)!, 9), metronIssue(METRON_SERIES.find((s) => s.id === 121)!, 1), metronIssue(METRON_SERIES.find((s) => s.id === 101)!, 250)] }));
   app.get('/metron/api/issue/:id/', (req, res) => void res.json({
-    id: Number(req.params.id), title: '', name: ['The Tide Table'], desc: 'The lamp goes out.', characters: [{ id: 1, name: 'The Keeper' }, { id: 2, name: 'Mr Gull' }],
+    id: Number(req.params.id), page: 32, title: '', name: ['The Tide Table'], desc: 'The lamp goes out.', characters: [{ id: 1, name: 'The Keeper' }, { id: 2, name: 'Mr Gull' }],
     credits: [{ id: 1, creator: 'Ines Calder', role: [{ id: 1, name: 'Writer' }] }, { id: 2, creator: 'Tom Arrieta', role: [{ id: 2, name: 'Artist' }, { id: 3, name: 'Cover' }] }, { id: 3, creator: 'Pat Moss', role: [{ id: 4, name: 'Editor In Chief' }] }],
     attribution: [{ source: 'Wikipedia', url: '' }],
   }));
@@ -165,9 +166,9 @@ export async function startFake() {
 }
 
 /** Floppies in Cloudflare's own runtime, on this computer, signed in. */
-async function onCloudflare(fake: string, port: number, metron: boolean) {
+async function onCloudflare(fake: string, port: number, metron: boolean, pace: number) {
   const state = mkdtempSync(join(tmpdir(), 'longbox-cloudflare-'));
-  const vars = { LONGBOX_PASSWORD: PASSWORD, GCD_URL: `${fake}/api/v2`, ...(metron && { METRON_USERNAME: 'reader', METRON_PASSWORD: 'secret', METRON_URL: `${fake}/metron/api` }) };
+  const vars = { LONGBOX_PASSWORD: PASSWORD, GCD_URL: `${fake}/api/v2`, PACE: String(pace), ...(metron && { METRON_USERNAME: 'reader', METRON_PASSWORD: 'secret', METRON_URL: `${fake}/metron/api` }) };
   const wrangler = spawn('node_modules/.bin/wrangler', ['dev', '--port', String(port), '--inspector-port', '0', '--persist-to', state, '--show-interactive-dev-session=false', ...Object.entries(vars).flatMap(([k, v]) => ['--var', `${k}:${v}`])],
     { stdio: ['ignore', 'pipe', 'pipe'], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } });
   let output = '';
@@ -183,13 +184,13 @@ async function onCloudflare(fake: string, port: number, metron: boolean) {
 export const PASSWORD = 'a password for tests';
 export const CLOUDFLARE = process.env.LONGBOX_ON === 'cloudflare';
 
-export async function startApp(port = 0, metron = false, data = mkdtempSync(join(tmpdir(), 'longbox-'))) {
+export async function startApp(port = 0, metron = false, data = mkdtempSync(join(tmpdir(), 'longbox-')), pace = 0) {
   const fake = await startFake();
   if (CLOUDFLARE) {
-    const { url, cookie, output, stop } = await onCloudflare(fake.base, port, metron);
+    const { url, cookie, output, stop } = await onCloudflare(fake.base, port, metron, pace);
     return { url, cookie, output, call: caller(url, cookie), fake, db: null, close: () => { stop(); fake.close(); } };
   }
-  const app = startNode({ data, ...(metron && { metron: { username: 'reader', password: 'secret', base: `${fake.base}/metron/api` } }), gcd: { base: `${fake.base}/api/v2` } });
+  const app = startNode({ data, pace, ...(metron && { metron: { username: 'reader', password: 'secret', base: `${fake.base}/metron/api` } }), gcd: { base: `${fake.base}/api/v2` } });
   const server = app.listen(port, '127.0.0.1');
   await new Promise((r) => server.once('listening', r));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

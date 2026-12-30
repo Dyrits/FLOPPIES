@@ -64,6 +64,7 @@ Series you added before you had Metron move to Metron's copy the next time you o
 | `server/ranking.ts` | Which search results are the series you meant |
 | `server/comics.ts` | Search, series import and issue details |
 | `server/timeline.ts` | The timeline: finds its issues in your log, what comes next, your own entries |
+| `server/people.ts` | Characters, writers and artists of what you read, for the stats |
 | `server/covers.ts` | Downloads each cover once, then serves it from the database |
 | `server/app.ts` | HTTP routes, the same everywhere |
 | `server/node.ts` | Floppies on a computer |
@@ -73,6 +74,7 @@ Series you added before you had Metron move to Metron's copy the next time you o
 
 - `reads` holds one row per reading, so rereads count. `series` and `issues` are a copy of the Grand Comics Database and can be refreshed without touching what you read.
 - Search first shows every series with the title you typed, then annuals, spin-offs and one-shots on request. Collections, promotional copies and other countries' reprints are left out, judged from how that database describes them (`server/ranking.ts`). In languages other than English only plain collections are, because many originals there are books.
+- The characters, writers and artists on the Stats page are only on each issue's own page, so Floppies fetches those of the issues you read in the background, ten a minute, and keeps them (`people`). Characters are counted for issues from Metron only. Artists are those who drew the pages, without inkers, colourists and covers.
 - Cover links are signed and expire. When one has, the series is fetched again for new links.
 - A series is *Wrapped* when nothing is left to read, or when you say so. Wrapping never touches its issues. Pressing play goes back to Reading, even with every issue read, for a series you are up to date with.
 - On a computer there is no login. The server listens on that computer only, unless you change `HOST`.
