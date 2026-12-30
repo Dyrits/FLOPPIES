@@ -307,7 +307,7 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     return {
       name, lanes, map, sections, sources, reading: reading.map(({ card }) => card), direct: apart ? cards.at(-1)! : null, then,
       entries: all.map(({ e, list, used, read, passed, finished }) => ({
-        id: e.id, section: e.section, lane: e.lane, also: e.also ?? [], title: e.title, year: e.years[0] || Number(span(list).slice(0, 4)) || null,
+        id: e.id, section: e.section, lane: e.lane, also: e.also ?? [], title: e.title, by: e.by, about: e.about, how: e.how ?? '', year: e.years[0] || Number(span(list).slice(0, 4)) || null,
         issues: described(e, list, used), total: list.length, read, finished, passed, out: list.some((i) => i.out), sale: e.out && e.out > today() ? e.out : null,
       })),
     };

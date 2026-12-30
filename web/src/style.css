@@ -206,10 +206,24 @@ summary { cursor: pointer; font-weight: 550; }
 .map .here path { stroke: var(--card); stroke-width: 11; stroke-linecap: round; }
 .map .here path + path { stroke: var(--ink); stroke-width: 5; }
 .map .hit { fill: transparent; cursor: pointer; }
+.map .cross, .map .here { pointer-events: none; }
+/* A line is thin, so a wider one that can't be seen takes the clicks. */
+.map .touch { stroke: transparent; stroke-width: 40; pointer-events: stroke; }
+.universe { cursor: pointer; transition: opacity 0.15s; }
+.universe:hover text { text-decoration: underline; text-underline-offset: 3px; }
+.universe:focus { outline: none; }
+.universe:focus-visible { outline: 3px solid var(--ok); outline-offset: -2px; border-radius: 8px; }
+.map .one .universe:not([aria-pressed='true']), .map .one .cross { opacity: 0.22; }
+.find { position: relative; margin-top: 18px; scroll-margin-block: 80px 260px; }
+.find input { width: 100%; padding-right: 48px; background: var(--soft); justify-content: start; }
+.find > button { position: absolute; right: 2px; top: 0; width: 44px; height: 44px; border: 0; background: none; font-size: 24px; line-height: 1; }
+.find p { margin: 8px 18px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; font-size: 15px; min-height: 36px; }
+/* Fewer results must not make the page jump up. */
+.found { min-height: 90vh; }
 .map .hit:hover { fill: var(--ink); fill-opacity: 0.05; }
 
 .chapter { margin-top: 0; border-bottom: 1px solid var(--line); scroll-margin-top: 80px; }
-.map + .chapter { margin-top: 26px; }
+.find { margin-bottom: 8px; }
 .chapter > h2 { margin: 0; }
 .chapter > h2 button { width: 100%; border: 0; background: none; font: inherit; text-align: left; padding: 18px 30px 18px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 14px; position: relative; }
 .chapter > h2 button::after { content: ''; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; border: solid var(--dim); border-width: 0 2.5px 2.5px 0; transform: translateY(-70%) rotate(45deg); }

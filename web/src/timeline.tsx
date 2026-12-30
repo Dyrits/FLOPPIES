@@ -1,6 +1,7 @@
-import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, useLocation, useParams } from 'wouter';
 import { call, type Hold, named, plural, type Series, seriesStatus, STATUS, useApi, write } from './api.ts';
+import { finder, type Findable } from './find.ts';
 import { IssueTile, IssueViewer, type Shown } from './comics.tsx';
 import { Cover, Icon, IconButton, issueCover, Modal, Pills, useReads, useShared, Wait } from './ui.tsx';
 
@@ -10,7 +11,7 @@ interface MapData {
   h: number; end: number; Y: Record<string, number>; uni: [string, [number, number][], [string, number, 'start' | 'end', number][]][]; cross: [string, string, number][];
   box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; years: number[]; from?: number;
 }
-interface Entry { id: string; section: number; lane: string; also: string[]; title: string; year: number | null; issues: string[]; total: number; read: number; finished: boolean; passed: boolean; out: boolean; sale: string | null }
+interface Entry extends Findable { id: string; total: number; read: number; finished: boolean; passed: boolean; out: boolean; sale: string | null }
 interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
 interface Card extends Next { read: number; total: number }
 interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: string; lead: string; lanes: string[] }[]; sources: [string, string][]; reading: Card[]; direct: Card | null; then: Next[]; entries: Entry[] }
@@ -43,24 +44,47 @@ function useLookup(todo: { entry: string; part: number } | undefined) {
 export function Timeline() {
   const { publisher } = useParams<{ publisher?: string }>();
   const last = recall('timeline') === 'dc' ? 'dc' : 'marvel';
-  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} /> : <Redirect to={`/timeline/${last}`} replace />;
+  // A search goes along from one publisher to the other. A universe belongs to one of them.
+  const [find, setFind] = useState<Find>({ text: '', lane: null });
+  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} /> : <Redirect to={`/timeline/${last}`} replace />;
 }
 
-function Universe({ publisher }: { publisher: Publisher }) {
+/** What the list is narrowed down to: some words, or one universe, whose name is then the text. */
+interface Find { text: string; lane: string | null; of?: Publisher }
+function useFound(page: Page | undefined, text: string) {
+  const search = useMemo(() => (page ? finder(page.entries, page) : null), [page]);
+  return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
+}
+
+function Universe({ publisher, find, setFind }: { publisher: Publisher; find: Find; setFind: (f: Find) => void }) {
   const [, go] = useLocation();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
   useEffect(() => remember('timeline', publisher), [publisher]);
   const [open, setOpen] = useState<Set<number> | null>(null);
   const [story, setStory] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ after?: string; edit?: Story } | null>(null);
+  const other = publisher === 'marvel' ? 'dc' : 'marvel';
+  const typed = find.lane ? '' : find.text;
+  const on = Boolean(find.lane || typed.trim());
+  const fits = useFound(page, typed);
+  const { data: elsewhere } = useApi<Page>(typed.trim() ? `/api/timeline/${other}` : null);
+  const there = useFound(elsewhere, typed)?.filter((n) => n === 2).length ?? 0;
+  const [wide, setWide] = useState(false);
+  const [shut, setShut] = useState<Set<number>>(new Set());
+  const narrow = (text: string, lane: string | null = null) => { setFind({ text, lane }); setWide(false); setShut(new Set()); };
+  const sure = fits?.filter((n) => n === 2).length ?? 0, maybe = fits?.filter((n) => n === 1).length ?? 0;
+  const chosen = (e: Entry, i: number) => (find.lane ? [e.lane, ...e.also].includes(find.lane) : !fits || fits[i]! >= (wide || !sure ? 1 : 2));
+  const shown = page?.entries.filter(chosen) ?? [];
   const active = new Set(page?.reading.map((n) => n.entry));
   const suggested = page?.entries.filter((e) => active.has(e.id) || e.id === page.direct?.entry) ?? [];
   const sections = open ?? new Set(suggested.length ? suggested.map((e) => e.section) : [0]);
   const toggle = (n: number) => { const s = new Set(sections); if (!s.delete(n)) s.add(n); setOpen(s); };
-  const bring = (selector: string) => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
+  const bring = (selector: string, block: 'start' | 'nearest' = 'start') => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
   const show = (id: string) => {
     const e = page?.entries.find((x) => x.id === id);
     if (!e) return;
+    if (on && !shown.includes(e)) narrow('');
+    setShut((s) => new Set([...s].filter((n) => n !== e.section)));
     setOpen(new Set(sections).add(e.section));
     setStory(id);
     bring(`#story-${id}`);
@@ -75,19 +99,29 @@ function Universe({ publisher }: { publisher: Publisher }) {
       <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
       <Pills label="Publisher" value={publisher} onChange={(p) => go(`/timeline/${p}`)} options={[['marvel', 'Marvel'], ['dc', 'DC']]} />
       <UpNext page={page} show={show} />
-      <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} pick={(n) => { setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
+      <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }}
+        pick={(n) => { if (on) narrow(''); setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
+      <div className="find"><input type="text" value={find.text} onChange={(e) => narrow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') narrow(''); }} aria-label="Find in the timeline" placeholder="Find a title, writer, year or #issue" autoComplete="off" enterKeyHint="search" />
+        {find.text && <button aria-label="Show everything again" title="Show everything again" onClick={(e) => { narrow(''); e.currentTarget.parentElement!.querySelector('input')!.focus({ preventScroll: true }); }}>×</button>}
+        {on && <p className="dim"><span role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : 'No story matches'}</span>
+          {sure > 0 && maybe > 0 && <button className="link" onClick={() => setWide(!wide)}>{wide ? 'Hide those that only mention it' : `Show ${maybe} more that mention${maybe === 1 ? 's' : ''} it`}</button>}
+          {there > 0 && <button className="link" onClick={() => go(`/timeline/${other}`)}>{there} in {elsewhere!.name}</button>}</p>}</div>
+      <div className={on ? 'found' : undefined}>
       {page.sections.map((s, n) => {
-        const list = page.entries.filter((e) => e.section === n);
-        const isOpen = sections.has(n);
+        const list = shown.filter((e) => e.section === n);
+        if (on && !list.length) return null;
+        const through = find.lane ? s.lanes.filter((k) => k === find.lane) : s.lanes;
+        const isOpen = on ? !shut.has(n) : sections.has(n);
         return (
           <section key={n} id={`part-${n}`} className="chapter">
-            <h2><button aria-expanded={isOpen} onClick={() => toggle(n)}><span>{s.title}</span><span className="dim">{list.filter((e) => e.finished).length} of {list.length} read</span></button></h2>
-            {isOpen && <><p className="dim lead">{s.lead}</p>
-              <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={s.lanes} columns={s.lanes.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !s.lanes.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
+            <h2><button aria-expanded={isOpen} onClick={() => (on ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{list.filter((e) => e.finished).length} of {list.length} read</span></button></h2>
+            {isOpen && <>{!on && <p className="dim lead">{s.lead}</p>}
+              <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={through} columns={through.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !through.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
                 {story === e.id && <StoryView id={e.id} here={active.has(e.id)} close={() => setStory(null)} add={() => setAdding({ after: e.id })} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}
           </section>
         );
       })}
+      </div>
       <details className="foot dim"><summary>Where this order comes from</summary><p>{page.sources.map(([name, link], i) => <span key={link}>{i > 0 && ', '}<a href={link} target="_blank" rel="noreferrer">{name}</a></span>)}</p></details>
       {adding && <Editor publisher={publisher} page={page} {...adding} onClose={() => setAdding(null)} done={(id) => { setAdding(null); setSaved(id); }} />}
     </>
@@ -126,7 +160,7 @@ function NextCard({ next: now, kicker, then, failed, show }: { next: Card; kicke
 }
 
 /** Every universe as a line through the years, with the stories you are reading. */
-function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: number) => void }) {
+function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[]; /** The only universe shown. */ lane: string | null; choose: (lane: string) => void; pick: (section: number) => void }) {
   const { map, lanes, entries, sections } = page;
   const box = useRef<HTMLDivElement>(null);
   const W = 1180, L = 14, R = 14;
@@ -141,17 +175,21 @@ function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: nu
   const starts = sections.map((_, n) => { const first = entries.find((e) => e.section === n && e.year); return first ? when(first) : from; });
   const bounds = starts.map((s, n) => [n ? s : from, Math.max(starts[n + 1] ?? map.end, s)] as const);
   const here = at.map((e) => ({ e, x: x(map.box && e.lane === map.box.lane ? (map.box.a + map.box.b) / 2 : Math.min(when(e), map.end)) }));
+  const button = (key: string) => ({
+    className: 'universe', role: 'button', tabIndex: 0, 'aria-pressed': lane === key, 'aria-label': `Only ${lanes.find((l) => l.key === key)!.name}`, onClick: () => choose(key),
+    onKeyDown: (e: KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(key); } },
+  });
   const first = here[0]?.x;
   useEffect(() => { if (first && box.current) box.current.scrollLeft = first - box.current.clientWidth / 2; }, [first]);
   return (
-    <div ref={box} className="map" tabIndex={0} role="region" aria-label="Map of the universes"><svg viewBox={`0 0 ${W} ${map.h}`} role="img" aria-label={`The universes of ${page.name} through the years${at.length ? `. You are reading ${at.map((e) => e.title).join(' and ')}.` : ''}`}>
+    <div ref={box} className="map" tabIndex={0} role="region" aria-label="Map of the universes"><svg viewBox={`0 0 ${W} ${map.h}`} className={lane ? 'one' : undefined} role="group" aria-label={`The universes of ${page.name} through the years${at.length ? `. You are reading ${at.map((e) => e.title).join(' and ')}.` : ''}`}>
       {map.years.map((year, i) => <g key={year}><path d={`M${x(year)} 22V${map.h - 26}`} className="year" /><text x={x(year)} y={map.h - 8} textAnchor={i === 0 ? 'start' : i === map.years.length - 1 ? 'end' : 'middle'} className="tick-label">{year}</text></g>)}
-      {map.box && <><rect x={x(map.box.a)} y={map.box.y} width={x(map.box.b) - x(map.box.a)} height={map.box.h} rx="10" fill={color(map.box.lane)} /><text x={x((map.box.a + map.box.b) / 2)} y={map.box.y - 10} textAnchor="middle">{map.box.label}</text></>}
-      {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
-      {map.uni.map(([key, spans, labels]) => <g key={key}>{spans.map(([a, b]) => <path key={a} d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" />)}
-        {labels.map(([text, year, anchor, dy]) => <text key={text} x={x(year)} y={map.Y[key]! + dy} textAnchor={anchor}>{text}</text>)}</g>)}
-      {here.map(({ e, x: spot }) => { const cross = `M${spot - 8} ${y(e.lane) - 8}l16 16m0 -16l-16 16`; return <g key={e.id} className="here"><path d={cross} /><path d={cross} /></g>; })}
       {bounds.map(([a, b], n) => b > a && <rect key={n} className="hit" x={x(a)} y="0" width={x(b) - x(a)} height={map.h} onClick={() => pick(n)}><title>{sections[n]!.title}</title></rect>)}
+      {map.box && <g {...button(map.box.lane)}><rect x={x(map.box.a)} y={map.box.y} width={x(map.box.b) - x(map.box.a)} height={map.box.h} rx="10" fill={color(map.box.lane)} /><text x={x((map.box.a + map.box.b) / 2)} y={map.box.y - 10} textAnchor="middle">{map.box.label}</text></g>}
+      {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
+      {map.uni.map(([key, spans, labels]) => <g key={key} {...button(key)}>{spans.map(([a, b]) => <g key={a}><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} className="touch" /><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" /></g>)}
+        {labels.map(([text, year, anchor, dy]) => <text key={text} x={x(year)} y={map.Y[key]! + dy} textAnchor={anchor}>{text}</text>)}</g>)}
+      {here.map(({ e, x: spot }) => { const cross = `M${spot - 8} ${y(e.lane) - 8}l16 16m0 -16l-16 16`; return <g key={e.id} className="here" opacity={lane && ![e.lane, ...e.also].includes(lane) ? 0.22 : undefined}><path d={cross} /><path d={cross} /></g>; })}
     </svg></div>
   );
 }
