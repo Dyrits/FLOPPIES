@@ -7,10 +7,10 @@ import { plain } from './ranking.ts';
 import { expand, ranges, rearrange, type Step } from './ranges.ts';
 import { TIMELINE } from './timeline-data.ts';
 
-/** `parts` are [series, first year if it's needed to tell it apart, first year to show until the series is known, writers]. `runs` are [part, issue numbers], in reading order. */
+/** `parts` are [series, first year if it's needed to tell it apart, first year to show until the series is known, writers]. `runs` are [part, issue numbers], in reading order. `of` is the longer story this one was cut from. */
 export interface TimelineEntry {
   id: string; section: number; lane: string; also?: string[]; title: string; when: string; years: number[]; by: string; about: string; how?: string; main?: number;
-  parts: (string | number | null)[][]; runs: (string | number)[][]; open?: number; out?: string; next?: string[];
+  parts: (string | number | null)[][]; runs: (string | number)[][]; open?: number; out?: string; next?: string[]; of?: string;
 }
 export interface TimelineData {
   name: string; lanes: { key: string; name: string; color: string; x: number }[]; map: unknown; sections: { title: string; lead: string; lanes: string[] }[]; entries: TimelineEntry[]; sources: string[][];
@@ -620,6 +620,12 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   if (note<number>('synced') === 1) db.transaction(() => {
     for (const { key, value } of db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]) if (!(JSON.parse(value) as Link).series) setNote(key, null);
     setNote('synced', 2);
+  });
+
+  // Once: long stories were cut into their named parts, which are left out if the whole was.
+  if (note<number>('synced') === 2) db.transaction(() => {
+    for (const entries of Object.values(shipped)) for (const e of entries) if (e.of && note(`passed:${e.of}`)) setNote(`passed:${e.id}`, 1);
+    setNote('synced', 3);
   });
 
   return {

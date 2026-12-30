@@ -47,10 +47,21 @@ test('the last chapters follow the dates, and nothing speaks of the present', ()
   assert.deepEqual(order, [...order].sort((a, b) => a - b));
 });
 
+test('a story comes after the ones it was cut from, and no issue is in two of them', () => {
+  for (const { entries } of Object.values(TIMELINE)) for (const [i, e] of entries.entries()) if (e.of) {
+    const whole = entries.findIndex((o) => o.id === e.of);
+    assert.ok(whole >= 0 && (whole < i || ['dc-ic', 'dc-wwr1'].includes(e.of)), e.id);
+  }
+  for (const id of ['marvel-usm1', 'marvel-ihulk', 'dc-gc']) {
+    const seen = TIMELINE[id.startsWith('dc') ? 'dc' : 'marvel'].entries.filter((e) => e.id === id || e.of === id).flatMap((e) => e.runs.flatMap(([k, n]) => String(n).split(' ').map((x) => `${e.parts[Number(k)]![0]} ${x}`)));
+    assert.equal(new Set(seen).size, seen.length, id);
+  }
+});
+
 test('each series of a story has a line of its own, with its years', async () => {
   const { entries } = await page();
   const of = (id: string) => entries.find((e: any) => e.id === id);
-  assert.deepEqual([of('marvel-uxm1').title, of('marvel-uxm1').issues], ['Ultimate X-Men (Part 1)', ['Ultimate X-Men (2001) by Mark Millar, Geoff Johns #1–12, ½ (2001–02)']]);
+  assert.deepEqual([of('marvel-uxm1').title, of('marvel-uxm1').issues], ['Ultimate X-Men, The Tomorrow People', ['Ultimate X-Men (2001) by Mark Millar, Geoff Johns #1–6, ½ (2001–02)']]);
   assert.equal(of('marvel-jms').title, 'Amazing Spider-Man, Coming Home');
   assert.deepEqual(of('marvel-av1').issues, ['New Avengers (2013) by Jonathan Hickman #1–7 (2012–13)', 'Avengers (2012) by Jonathan Hickman #1–17 (2012–13)']);
 });
@@ -61,9 +72,9 @@ test('two series of the same name are told apart by year, and nothing is asked t
   assert.deepEqual(await issues('marvel-siege'), [1, 2, 3, 4].map((n) => METRON + 131000 + n));
   const asked = box.fake.log.length;
   await match('marvel-siege10');
-  assert.equal(await match('marvel-alias').then((m) => m.missing), 28);
+  assert.equal(await match('marvel-alias').then((m) => m.missing), 10);
   const once = box.fake.log.length;
-  assert.equal(await match('marvel-alias').then((m) => m.missing), 28);
+  assert.equal(await match('marvel-alias').then((m) => m.missing), 10);
   assert.deepEqual([once > asked, box.fake.log.length], [true, once]);
   assert.equal((await get('/api/timeline/story/marvel-alias')).parts[0].tried, true);
 });
@@ -271,7 +282,7 @@ test('a story and the library share one status for each series', async () => {
 });
 
 test('a title filed under another spelling is found', async () => {
-  const part = TIMELINE.dc.entries.find((e) => e.id === 'dc-ic')!.parts.findIndex((p) => p[0] === 'Rann-Thanagar War');
-  assert.deepEqual(await match('dc-ic', part), { missing: 0 });
-  assert.equal((await get('/api/timeline/story/dc-ic')).parts[part].series.name, 'Rann/Thanagar War');
+  const part = TIMELINE.dc.entries.find((e) => e.id === 'dc-rtw')!.parts.findIndex((p) => p[0] === 'Rann-Thanagar War');
+  assert.deepEqual(await match('dc-rtw', part), { missing: 0 });
+  assert.equal((await get('/api/timeline/story/dc-rtw')).parts[part].series.name, 'Rann/Thanagar War');
 });
