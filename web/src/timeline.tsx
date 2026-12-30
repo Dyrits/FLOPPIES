@@ -110,7 +110,8 @@ function Universe({ publisher, find, setFind }: { publisher: Publisher; find: Fi
       {page.sections.map((s, n) => {
         const list = shown.filter((e) => e.section === n);
         if (on && !list.length) return null;
-        const through = find.lane ? s.lanes.filter((k) => k === find.lane) : s.lanes;
+        // With one universe chosen, only its line goes all the way down.
+        const through = find.lane ? [find.lane] : s.lanes;
         const isOpen = on ? !shut.has(n) : sections.has(n);
         return (
           <section key={n} id={`part-${n}`} className="chapter">
@@ -196,7 +197,7 @@ function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[]; /** 
 
 function Row({ entry: e, lanes, through, columns, here, open, onToggle, children }: { entry: Entry; lanes: Lane[]; through: string[]; columns: number; here: boolean; open: boolean; onToggle: () => void; children: ReactNode }) {
   const lane = (key: string) => lanes.find((l) => l.key === key)!;
-  // Each line has a column of its own. Stories of other universes share one more, which has no line.
+  // Each line has a column of its own. Stories of other universes share one more, where each has a short piece of its own.
   const column = (key: string) => (through.includes(key) ? through.indexOf(key) : through.length);
   const left = (n: number) => `calc(var(--step) * ${n + 0.5})`;
   const stops = [e.lane, ...e.also];
@@ -204,6 +205,7 @@ function Row({ entry: e, lanes, through, columns, here, open, onToggle, children
   return (
     <li id={`story-${e.id}`} className={`story${e.finished ? ' done' : ''}${e.passed ? ' passed' : ''}${here ? ' here' : ''}`} style={{ '--columns': columns } as CSSProperties}>
       <span className="gutter" aria-hidden="true">{through.map((k) => <i key={k} className="line" style={{ left: left(column(k)), background: lane(k).color }} />)}
+        {[...stops].reverse().filter((k) => !through.includes(k)).map((k) => <i key={k} className="line own" style={{ left: left(column(k)), background: lane(k).color }} />)}
         {ends.length > 1 && <i className="link-line" style={{ left: left(ends[0]!), width: `calc(var(--step) * ${ends.at(-1)! - ends[0]!})` }} />}
         {[...stops].reverse().map((k) => <i key={k} className="stop" style={{ left: left(column(k)), borderColor: lane(k).color, ...(e.finished && { background: lane(k).color }) }} />)}</span>
       <div className="body">
