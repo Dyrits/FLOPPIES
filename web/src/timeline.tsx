@@ -240,6 +240,7 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
     say(label, () => guard(() => write('POST', '/api/timeline/restore', { status: undo })));
   });
   const series = [...new Map(s.parts.flatMap((p) => p.series ?? []).map((x) => [x.id, x])).values()];
+  const alone = series.length === 1 && s.parts.every((p) => p.series);
   const suggest = (reading: boolean) => change({ reading }, reading ? `${s.title} is on top` : `${s.title} paused`);
   const line = (x: Status) => {
     const part = s.parts.findIndex((p) => p.series?.id === x.id), p = s.parts[part]!;
@@ -252,7 +253,8 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
         {status !== 'read' && <div className="row status" role="group" aria-label={x.name}>
           {/* Play stays where it is once pressed: a second click must not land on drop. */}
           {status && button('drop', status === 'dropped' ? 'Take back the drop' : 'Drop', () => (status === 'dropped' ? to('reading', 'reading') : to('dropped', 'dropped')), status === 'dropped')}
-          {status === 'reading' ? button('pause', 'Pause', () => to('paused', x.done ? 'paused' : 'back in To read')) : button('play', x.done ? 'Resume reading' : 'Start reading', () => to('reading', 'reading'))}</div>}</li>
+          {/* With one series, the buttons of the story do this. */}
+          {alone ? null : status === 'reading' ? button('pause', 'Pause', () => to('paused', x.done ? 'paused' : 'back in To read')) : button('play', x.done ? 'Resume reading' : 'Start reading', () => to('reading', 'reading'))}</div>}</li>
     );
   };
   const pass = async (passed: boolean) => { await patch({ passed }); say(passed ? `${s.title} skipped` : `${s.title} is back`, () => patch({ passed: !passed })); };
@@ -269,8 +271,7 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
       {s.how && <p className="dim">{s.how}</p>}
       {s.coming && <p className="dim">#{s.coming[0]}: on sale {day(s.coming[1])}.</p>}
       <div className="row status">
-        {/* With one series, its own line has these. */}
-        {series.length === 1 && s.parts.every((p) => p.series) ? null : here ? <IconButton icon="pause" label="Pause this story" onClick={() => suggest(false)} /> : (waiting.length > 0 || left.length > 0) && <IconButton icon="play" label="Read this story now" onClick={() => suggest(true)} />}
+        {here ? <IconButton icon="pause" label="Pause this story" onClick={() => suggest(false)} /> : (waiting.length > 0 || left.length > 0) && <IconButton icon="play" label="Read this story now" onClick={() => suggest(true)} />}
         {waiting.length > 0 ? <IconButton icon="check" label={waiting.length === 1 ? 'Mark the last one read' : 'Mark all read'} onClick={() => mark(waiting, `${s.title}: marked read`)} /> : read.length > 0 && <button className="button act pick-check" aria-pressed="true" aria-label="Mark all unread" title="Mark all unread" onClick={(e) => { if (e.detail < 2) void unmark(read, `${s.title}: marked unread`); }}><Icon name="check" /></button>}
         {(s.passed || s.items.some((i) => !i.read)) && <button className="button act pick-skip" aria-pressed={s.passed} aria-label={s.passed ? "Don't skip this story" : 'Skip this story'} title={s.passed ? "Don't skip this story" : 'Skip this story'} onClick={(e) => { if (e.detail < 2) void pass(!s.passed); }}><Icon name="skip" /></button>}
         <IconButton icon="plus" label="Add a story after this" onClick={add} />
