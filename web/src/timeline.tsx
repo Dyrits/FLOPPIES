@@ -14,9 +14,9 @@ interface Entry { id: string; section: number; lane: string; also: string[]; tit
 interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
 interface Card extends Next { read: number; total: number }
 interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: string; lead: string; lanes: string[] }[]; sources: [string, string][]; reading: Card[]; direct: Card | null; then: Next[]; entries: Entry[] }
-interface Part { name: string; year: number | null; numbers: string; series: { id: number; name: string; year: number | null } | null; missing: number; tried: boolean; corrected: boolean }
+interface Part { name: string; year: number | null; numbers: string; written: string; /** You chose its series yourself. */ fixed: boolean; series: { id: number; name: string; year: number | null } | null; missing: number; tried: boolean; corrected: boolean }
 interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
-interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; wish: boolean | null; out: string | null; coming: [string, string] | null; own: { id: number; after: string; open: boolean } | null; parts: Part[]; items: Item[] }
+interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; wish: boolean | null; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[] }
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -214,10 +214,11 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
         {waiting.length > 0 ? <IconButton icon="check" label={waiting.length === 1 ? 'Mark the last one read' : 'Mark all read'} onClick={() => mark(waiting, `${s.title}: marked read`)} /> : read.length > 0 && <button className="button act pick-check" aria-pressed="true" aria-label="Mark all unread" title="Mark all unread" onClick={(e) => { if (e.detail < 2) void unmark(read, `${s.title}: marked unread`); }}><Icon name="check" /></button>}
         {(s.passed || s.items.some((i) => !i.read)) && <button className="button act pick-skip" aria-pressed={s.passed} aria-label={s.passed ? "Don't skip this story" : 'Skip this story'} title={s.passed ? "Don't skip this story" : 'Skip this story'} onClick={(e) => { if (e.detail < 2) void pass(!s.passed); }}><Icon name="skip" /></button>}
         <IconButton icon="plus" label="Add a story after this" onClick={add} />
-        {s.own && <><IconButton icon="edit" label="Edit" onClick={() => edit(s)} /><IconButton icon="bin" label="Remove from the timeline" onClick={remove} /></>}
+        <IconButton icon="edit" label="Edit" onClick={() => edit(s)} />
+        {s.own && <IconButton icon="bin" label="Remove from the timeline" onClick={remove} />}
       </div>
       {lookup.error ? <div className="note row">{lookup.error}<button className="button" onClick={lookup.retry}>Try again</button></div> : left.length > 0 && <p className="dim" role="status">Looking up {left[0]!.name}{left.length > 1 ? `, then ${left.length - 1} more` : ''}…</p>}
-      {lost.map((p) => <div key={p.part} className="note row"><span>{p.missing === p.numbers.split(', ').length || !p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!s.own && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}
+      {lost.map((p) => <div key={p.part} className="note row"><span>{p.missing === p.numbers.split(', ').length || !p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!p.fixed && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}
       <div className="grid issues">{s.items.map((i, n) => {
         const name = s.parts[i.part]!.name;
         const label = called(name, i.number, s.items.filter((x) => x.part === i.part).length === 1);
@@ -225,7 +226,7 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
         return issue && i.out ? <IssueTile key={n} issue={label === name ? { ...issue, number: '[nn]', title: name } : issue} name={several ? name : undefined} onOpen={() => setOpen(known.indexOf(issue))} onToggle={() => i.read ? unmark([i.issue!], `${label} marked unread`) : mark([i.issue!], `${label} marked read`)} />
           : <div key={n} className="issue waiting"><Cover src={issue && i.hasCover ? issueCover(i.issue) : null} label={label} /><b>{several || label === name ? label : `#${i.number}`}</b><span className="dim">{!i.out && s.coming?.[0] === i.number ? day(s.coming[1]) : ''}</span></div>;
       })}</div>
-      {s.parts.some((p) => p.series) && <p className="dim from">From {s.parts.map((p, part) => p.series && <span key={part}><Link href={`/series/${p.series.id}`}>{p.series.name}{p.series.year ? ` (${p.series.year})` : ''}</Link>{!s.own && <button className="link" aria-label={`${p.name}: wrong series`} onClick={() => setFixing(part)}>wrong series?</button>}</span>)}</p>}
+      {s.parts.some((p) => p.series) && <p className="dim from">From {s.parts.map((p, part) => p.series && <span key={part}><Link href={`/series/${p.series.id}`}>{p.series.name}{p.series.year ? ` (${p.series.year})` : ''}</Link>{!p.fixed && <button className="link" aria-label={`${p.name}: wrong series`} onClick={() => setFixing(part)}>wrong series?</button>}</span>)}</p>}
       {open !== null && known[open] && <IssueViewer issues={known} index={open} go={setOpen} upTo={upTo} />}
       {fixing !== null && <Modal label="Choose the series" onClose={() => setFixing(null)}><div className="stack"><h2>Which series is {s.parts[fixing]!.name}?</h2>
         <SeriesPicker start={s.parts[fixing]!.name} pick={(found) => { const part = fixing; setFixing(null); void guard(async () => { await write('PUT', `/api/timeline/story/${id}/series`, { part, series: found.id }); say(`${s.parts[part]!.name} is ${found.name} (${found.year})`); }); }} />
@@ -252,15 +253,16 @@ function SeriesPicker({ start = '', pick }: { start?: string; pick: (s: Found) =
   );
 }
 
-interface Chosen { series: number; name: string; year: number | null; numbers: string }
-/** Adds one of your own entries, or changes it. */
+interface Chosen { /** Which part of the story it was. */ from?: number; series: number; name: string; year: number | null; numbers: string }
+/** Adds a story of yours, or changes any story. */
 function Editor({ publisher, page, after: follow, edit, onClose, done }: { publisher: Publisher; page: Page; after?: string; edit?: Story; onClose: () => void; done: (id: string) => void }) {
   const { say } = useShared();
   const [title, setTitle] = useState(edit?.title ?? '');
   const [about, setAbout] = useState(edit?.about ?? '');
+  const [how, setHow] = useState(edit?.how ?? '');
   const [lane, setLane] = useState(edit?.lane ?? page.entries.find((e) => e.id === (follow ?? page.reading[0]?.entry))?.lane ?? (publisher === 'dc' ? 'p' : 'm'));
-  const [after, setAfter] = useState<string | null>(edit?.own?.after ?? follow ?? null);
-  const [parts, setParts] = useState<Chosen[]>(edit ? edit.parts.map((p, n) => ({ series: p.series?.id ?? 0, name: p.name, year: p.year, numbers: edit.own!.open && n === edit.parts.length - 1 ? p.numbers.replace(/(^|, )([^,–]+)(–[^,]+)?$/, '$1$2+') : p.numbers })) : []);
+  const [after, setAfter] = useState<string | null>(edit ? (edit.own?.after ?? page.entries[page.entries.findIndex((e) => e.id === edit.id) - 1]?.id ?? '') : (follow ?? null));
+  const [parts, setParts] = useState<Chosen[]>(edit ? edit.parts.map((p, from) => ({ from, series: p.series?.id ?? 0, name: p.name, year: p.year ?? p.series?.year ?? null, numbers: p.written })) : []);
   const [picking, setPicking] = useState(!edit);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -274,7 +276,7 @@ function Editor({ publisher, page, after: follow, edit, onClose, done }: { publi
     e.preventDefault();
     if (!parts.length) return setError('Choose at least one series.');
     setBusy(true);
-    const body = { title: title.trim() || parts[0]!.name, about, lane, after: place, parts: parts.map(({ series, numbers }) => ({ series, numbers })) };
+    const body = { title: title.trim() || parts[0]!.name, about, how, lane, after: place, parts: parts.map(({ from, series, numbers }) => ({ from, series, numbers })) };
     try {
       const { id } = await write<{ id: string }>(edit ? 'PUT' : 'POST', edit ? `/api/timeline/story/${edit.id}` : `/api/timeline/${publisher}`, body);
       say(edit ? `${body.title} saved` : `${body.title} is in the timeline`);
@@ -283,6 +285,14 @@ function Editor({ publisher, page, after: follow, edit, onClose, done }: { publi
       setError((problem as Error).message);
       setBusy(false);
     }
+  };
+  const original = async () => {
+    setBusy(true);
+    try {
+      const gone = await write('DELETE', `/api/timeline/story/${edit!.id}`);
+      say(`${edit!.title}: back to the original`, async () => { await write('POST', '/api/timeline/restore', gone); });
+      done(edit!.id);
+    } catch (problem) { setError((problem as Error).message); setBusy(false); }
   };
   return (
     <Modal label={edit ? 'Edit story' : 'Add a story'} onClose={onClose}>
@@ -297,8 +307,9 @@ function Editor({ publisher, page, after: follow, edit, onClose, done }: { publi
           <label>After<select value={place} onChange={(e) => setAfter(e.target.value)}><option value="">At the very start</option>{page.sections.map((s, n) => <optgroup key={n} label={s.title}>{page.entries.filter((e) => e.section === n && e.id !== edit?.id).map((e) => <option key={e.id} value={e.id}>{e.title}{e.year ? `, ${e.year}` : ''}</option>)}</optgroup>)}</select></label>
           <label>Universe<select value={lane} onChange={(e) => setLane(e.target.value)}>{page.lanes.map((l) => <option key={l.key} value={l.key}>{l.name}</option>)}</select></label>
           <label>Note<input value={about} maxLength={2000} placeholder="Optional" onChange={(e) => setAbout(e.target.value)} /></label>
+          {edit && !edit.own && <label>How to read it<input value={how} maxLength={2000} placeholder="Optional" onChange={(e) => setHow(e.target.value)} /></label>}
           {error && <p className="note" role="alert">{error}</p>}
-          <div className="row"><button className="button dark" disabled={busy}>{busy ? 'Saving…' : edit ? 'Save' : 'Add to the timeline'}</button></div></>}
+          <div className="row"><button className="button dark" disabled={busy}>{busy ? 'Saving…' : edit ? 'Save' : 'Add to the timeline'}</button>{edit?.edited && <button type="button" className="button" disabled={busy} onClick={original}>Go back to the original</button>}</div></>}
       </form>
     </Modal>
   );

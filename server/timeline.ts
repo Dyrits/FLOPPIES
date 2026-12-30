@@ -4,7 +4,7 @@ import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import { plain } from './ranking.ts';
-import { ranges } from './ranges.ts';
+import { expand, ranges, rearrange, type Step } from './ranges.ts';
 import { TIMELINE } from './timeline-data.ts';
 
 /** `parts` are [series, first year if it's needed to tell it apart, first year to show until the series is known, writers]. `runs` are [part, issue numbers], in reading order. */
@@ -21,7 +21,9 @@ type OwnPart = [name: string, year: number | null, series: number, numbers: stri
 interface OwnRow { id: number; publisher: Publisher; after: string; lane: string; title: string; main: number; about: string; parts: string }
 
 interface Part { name: string; year: number | null; began?: number; writers?: string; series: number | null; numbers?: string }
-interface Entry extends Omit<TimelineEntry, 'parts' | 'runs'> { parts: Part[]; list: { part: number; number: string }[]; own?: { id: number; after: string } }
+interface Entry extends Omit<TimelineEntry, 'parts' | 'runs'> { parts: Part[]; list: Step[]; own?: { id: number; after: string }; edited?: boolean; /** What it was put after, if that was your choice. */ after?: string }
+/** What you changed in a story that came with the app. The rest still follows the app. */
+interface Edit { title?: string; about?: string; how?: string; lane?: string; after?: string; issues?: { parts: Part[]; list: Step[]; open: boolean } }
 interface Known { id: number; number: string; hasCover: boolean; date: string | null; store: string | null }
 interface SeriesRow { id: number; name: string; year: number | null; mine: number; hold: string | null; syncedAt: number }
 interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
@@ -49,19 +51,38 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   const seriesKey = (e: Entry, p: Part) => `series:${p.year ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
   interface Link { series: number | null; tried: number }
 
-  /** Your entries, each right after the one it follows. */
+  const editsOf = () => new Map((db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'edit:' AND key < 'edit;'").all() as { key: string; value: string }[]).map((r) => [r.key.slice(5), JSON.parse(r.value) as Edit]));
+  const edited = (e: Entry, { issues, after, ...rest }: Edit): Entry => ({
+    ...e, ...rest, ...(rest.lane && { also: e.also?.filter((k) => k !== rest.lane) }), edited: true, ...(after !== undefined && { after }),
+    ...(issues && { parts: issues.parts, list: issues.list, when: '', open: issues.open ? 1 : undefined }),
+  });
+  /** The whole order: what came with the app, with your changes, and your own entries. Those you placed go right after the one they follow. */
   function entriesOf(publisher: Publisher): Entry[] {
-    const list = [...shipped[publisher]];
+    const edits = editsOf();
+    const all = shipped[publisher].map((e) => { const edit = edits.get(e.id); return edit ? edited(e, edit) : e; });
+    const mine: Entry[] = [];
     for (const row of db.prepare('SELECT * FROM timeline_added WHERE publisher = ? ORDER BY id').all(publisher) as unknown as OwnRow[]) {
       const parts = JSON.parse(row.parts) as OwnPart[];
-      const at = row.after ? list.findIndex((e) => e.id === row.after) : -1;
-      const index = row.after && at < 0 ? list.length : at + 1;
-      const section = (list[index - 1] ?? list[0]!).section;
-      list.splice(index, 0, {
-        id: `own-${row.id}`, section, lane: row.lane, title: row.title, when: '', years: [0, 9999], by: '', about: row.about, main: row.main,
+      mine.push({
+        id: `own-${row.id}`, section: 0, lane: row.lane, title: row.title, when: '', years: [0, 9999], by: '', about: row.about, main: row.main,
         parts: parts.map(([name, year, series, numbers, , writers]) => ({ name, year, series, numbers, ...(writers && { writers }) })), list: parts.flatMap(([, , , numbers], part) => numbers.split(' ').map((number) => ({ part, number }))),
-        ...(parts.at(-1)![4] && { open: 1 }), own: { id: row.id, after: row.after },
+        ...(parts.at(-1)![4] && { open: 1 }), own: { id: row.id, after: row.after }, after: row.after,
       });
+    }
+    // Something moved behind a story that is gone stays where it was.
+    const ids = new Set([...all, ...mine].map((e) => e.id));
+    const moved = (e: Entry) => e.after !== undefined && (!e.after || ids.has(e.after));
+    const list = all.filter((e) => !moved(e));
+    let waiting = [...mine, ...all.filter(moved)];
+    while (waiting.length) {
+      const later = waiting.filter((e) => {
+        const at = e.after ? list.findIndex((o) => o.id === e.after) : -1;
+        if (e.after && at < 0) return true;
+        list.splice(at + 1, 0, { ...e, section: (list[at] ?? list[0] ?? e).section });
+        return false;
+      });
+      if (later.length === waiting.length) { const last = list.at(-1)!.section; list.push(...later.map((e) => ({ ...e, section: last }))); break; }
+      waiting = later;
     }
     return list;
   }
@@ -102,7 +123,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
 
     const chosen = (e: Entry, p: Part) => byId.get(p.series ?? links.get(seriesKey(e, p))?.series ?? 0);
     /** The issue meant by a number: from the series you chose, or the one of that name with that number out in the right years. */
-    const find = (e: Entry, p: Part, number: string): { issue: Known; series: SeriesRow } | null => {
+    const find = (e: Entry, p: Part, number: string, added = false): { issue: Known; series: SeriesRow } | null => {
       const wanted = clean(number);
       const pick = chosen(e, p);
       const inside = pick && issuesOf(pick);
@@ -115,7 +136,8 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
         if (!issue) continue;
         const year = Number((issue.date ?? issue.store)?.slice(0, 4)) || s.year || 0;
         const [from, to] = e.years as [number, number];
-        if (year < from - 1 || year > to + 1) continue;
+        // An issue you added can be from any year.
+        if (!added && (year < from - 1 || year > to + 1)) continue;
         const score = [p.year && s.year ? Math.min(2, Math.abs(p.year - s.year)) : 0, year < from ? from - year : year > to ? year - to : 0, s.mine ? 0 : 1, fromMetron(s.id) ? 0 : 1, -(s.year ?? 0)];
         const first = best ? score.findIndex((n, i) => n !== best!.score[i]) : 0;
         if (first >= 0 && (!best || score[first]! < best.score[first]!)) best = { issue, series: s, score };
@@ -136,8 +158,8 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
         series, lost: false, sold: issue?.store ?? issue?.date ?? null,
         part, number, issue: issue?.id ?? null, read: issue ? (reads.get(issue.id) ?? 0) : 0, skipped: Boolean(issue && skipped.has(issue.id)), hasCover: Boolean(issue?.hasCover), date: issue?.date ?? null, out: isOut(e, number, issue),
       });
-      const list = e.list.map(({ part, number }) => {
-        const hit = find(e, e.parts[part]!, number);
+      const list = e.list.map(({ part, number, added }) => {
+        const hit = find(e, e.parts[part]!, number, Boolean(added));
         if (hit && !used.has(part)) used.set(part, hit.series);
         return item(part, number, hit?.issue ?? null, hit?.series ?? null);
       });
@@ -152,7 +174,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       if (used.size) for (const i of list) i.lost = !i.issue && i.out && lately(links.get(seriesKey(e, e.parts[i.part]!)));
       return { list, used };
     };
-    return { items, links, byId, reads, skipped };
+    return { items, find, links, byId, reads, skipped };
   }
 
   // ---- the page
@@ -245,8 +267,10 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       return [{ x, card: { ...show(x, first), read: x.read, total: x.list.length } }];
     });
     // Always the first unread issue of the whole order, gaps included. Left out when a card shows that very issue.
-    const direct = all.find((x) => !x.passed && x.wish !== false && x.list.some(ready(x)));
-    const first = direct && direct.list.find(ready(direct))!;
+    // Pausing takes a story or a series off the top, not out of the order: a long series can hold many stories. Skipping is what passes one over.
+    const unread = (i: Placed) => i.out && waits(i);
+    const direct = all.find((x) => !x.passed && x.list.some(unread));
+    const first = direct && direct.list.find(unread)!;
     const apart = first && !offered.has(keyOf(direct, first));
     const cards = [...reading.map(({ card }) => card), ...(apart ? [{ ...show(direct, first), read: direct.read, total: direct.list.length }] : [])];
     // With a single card there is room for what comes after it.
@@ -255,7 +279,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     const shown = new Set(apart ? [...offered, keyOf(direct, first)] : offered);
     if (only >= 0) for (const x of all.slice(only)) {
       if (then.length >= 11) break;
-      if (!x.passed && x.wish !== false) for (const i of apart ? x.list.filter(ready(x)) : left(x)) {
+      if (!x.passed && (apart || x.wish !== false)) for (const i of apart ? x.list.filter(unread) : left(x)) {
         if (then.length >= 11 || shown.has(keyOf(x, i))) continue;
         shown.add(keyOf(x, i));
         then.push(show(x, i));
@@ -271,18 +295,23 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     };
   }
 
+  /** The issues of a part as you would type them, with a plus when new ones join. */
+  const written = (e: Entry, part: number, mine: { number: string }[]) => {
+    const text = ranges(mine.map((i) => i.number));
+    return e.open && e.list.at(-1)?.part === part ? text.replace(/(^|, )([^,–]+)(–[^,]+)?$/, '$1$2+') : text;
+  };
   function story(id: string) {
     const e = entry(id);
     const { items, links } = look();
     const { list, used } = items(e);
     return {
       id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)), wish: note<Wish>(`reading:${id}`)?.on ?? null,
-      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ? { ...e.own, open: Boolean(e.open) } : null,
+      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ?? null, edited: Boolean(e.edited),
       parts: e.parts.map((p, part) => {
         const s = used.get(part);
         const mine = list.filter((i) => i.part === part);
         const link = links.get(seriesKey(e, p));
-        return { name: p.name, year: p.year, numbers: ranges(mine.map((i) => i.number)), series: s ? { id: s.id, name: s.name, year: s.year } : null, missing: mine.filter((i) => !i.issue && i.out).length, tried: lately(link), corrected: Boolean(link?.series) };
+        return { name: p.name, year: p.year, numbers: ranges(mine.map((i) => i.number)), written: written(e, part, mine), fixed: Boolean(p.series), series: s ? { id: s.id, name: s.name, year: s.year } : null, missing: mine.filter((i) => !i.issue && i.out).length, tried: lately(link), corrected: Boolean(link?.series) };
       }),
       items: list.map(({ series: _, lost: __, sold: ___, ...i }) => i),
     };
@@ -321,7 +350,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   async function correct(id: string, index: number, series: number | null) {
     const e = entry(id);
     const p = e.parts[index];
-    if (!p || e.own) throw new HttpError(400, 'That can’t be changed here.');
+    if (!p || p.series) throw new HttpError(400, 'That can’t be changed here.');
     if (series) await comics.getSeries(series);
     setNote(seriesKey(e, p), series ? { series, tried: Date.now() } satisfies Link : null);
   }
@@ -348,7 +377,8 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     });
     return [[...new Set(out)].join(' '), open];
   }
-  interface Wanted { title: string; about: string; lane: string; main: boolean; after: string; parts: { series: number; numbers: string }[] }
+  /** `from` says which part of the story it was. */
+  interface Wanted { title: string; about: string; how: string; lane: string; main: boolean; after: string; parts: { from: number | null; series: number; numbers: string }[] }
   /** Who wrote these issues, going by the first and the last. A story can be saved without. */
   async function writersOf(ids: number[]) {
     const names = new Set<string>();
@@ -357,30 +387,113 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     } catch { /* over the limit, or offline */ }
     return names.size > 3 ? `${[...names].slice(0, 2).join(', ')} and others` : [...names].join(', ');
   }
-  async function save(publisher: Publisher, w: Wanted, own?: number) {
+  function check(publisher: Publisher, w: Wanted) {
     if (!w.title) throw new HttpError(400, 'Give it a title.');
     if (!TIMELINE[publisher].lanes.some((l) => l.key === w.lane)) throw new HttpError(400, 'Choose a universe.');
     if (!w.parts.length || w.parts.length > 30) throw new HttpError(400, 'Choose at least one series.');
-    const order = entriesOf(publisher);
-    // After itself, or after something that follows it, would lose both.
-    let up = w.after;
-    while (up) {
-      if (up === `own-${own}` || !order.some((e) => e.id === up)) throw new HttpError(400, 'Choose where it goes.');
-      up = order.find((e) => e.id === up)!.own?.after ?? '';
+  }
+  /** After itself, or after something that follows it, would lose both. */
+  function checkPlace(order: Entry[], after: string, id: string) {
+    for (let up = after; up; ) {
+      const e = order.find((o) => o.id === up);
+      if (!e && up === after) throw new HttpError(400, 'Choose where it goes.');
+      if (up === id) throw new HttpError(400, 'It can’t go after itself, or after a story placed behind it.');
+      up = e?.after ?? '';
     }
+  }
+  /** One of your parts, from a series and what you typed. */
+  async function partFrom(series: number, numbers: string, before: OwnPart[] = []): Promise<OwnPart> {
+    const s = (await comics.getSeries(series)) as { id: number; name: string; year: number | null; issues: { id: number; number: string }[] };
+    const [list, open] = numbersFrom(numbers, s);
+    const chosen = new Set(list.split(' '));
+    const known = before.find((p) => p[2] === s.id && p[3] === list)?.[5];
+    return [s.name, s.year, s.id, list, open, known || (await writersOf(s.issues.filter((i) => chosen.has(i.number === '[nn]' ? '1' : clean(i.number))).map((i) => i.id)))];
+  }
+  async function save(publisher: Publisher, w: Wanted, own?: number) {
+    check(publisher, w);
+    checkPlace(entriesOf(publisher), w.after, `own-${own}`);
     const before = own ? (JSON.parse(String(db.prepare('SELECT parts FROM timeline_added WHERE id = ?').get(own)?.parts ?? '[]')) as OwnPart[]) : [];
     const parts: OwnPart[] = [];
-    for (const { series, numbers } of w.parts) {
-      const s = (await comics.getSeries(series)) as { id: number; name: string; year: number | null; issues: { id: number; number: string }[] };
-      const [list, open] = numbersFrom(numbers, s);
-      const chosen = new Set(list.split(' '));
-      const known = before.find((p) => p[2] === s.id && p[3] === list)?.[5];
-      parts.push([s.name, s.year, s.id, list, open, known || (await writersOf(s.issues.filter((i) => chosen.has(i.number === '[nn]' ? '1' : clean(i.number))).map((i) => i.id)))]);
-    }
+    for (const { series, numbers } of w.parts) parts.push(await partFrom(series, numbers, before));
     const values = [publisher, w.after, w.lane, w.title, w.main ? 1 : 0, w.about, JSON.stringify(parts)] as const;
     if (!own) return `own-${db.prepare('INSERT INTO timeline_added (publisher, after, lane, title, main, about, parts) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...values).lastInsertRowid}`;
     db.prepare('UPDATE timeline_added SET publisher = ?, after = ?, lane = ?, title = ?, main = ?, about = ?, parts = ? WHERE id = ?').run(...values, own);
     return `own-${own}`;
+  }
+  /** Changes a story that came with the app. Only what differs from it is kept. */
+  async function change(publisher: Publisher, id: string, w: Wanted) {
+    const e = entry(id);
+    const base = shipped[publisher].find((o) => o.id === id)!;
+    check(publisher, w);
+    const same = (text: string) => text.replace(/\s*[-–]\s*/g, '-').replace(/[,;\s]+/g, ' ').trim();
+    const { items } = look();
+    const { list: now, used } = items(e);
+    const parts: Part[] = [], wanted: { from: number | null; numbers: string[] | null }[] = [];
+    const seen = new Set<number>();
+    let open = false, touched = w.parts.length !== e.parts.length;
+    for (const { from, series, numbers } of w.parts) {
+      const old = from === null || seen.has(from) ? undefined : e.parts[from];
+      if (!old) {
+        if (!series) throw new HttpError(400, 'Say which series.');
+        const [name, year, found, list, more, writers] = await partFrom(series, numbers);
+        parts.push({ name, year, series: found, ...(writers && { writers }) });
+        wanted.push({ from: null, numbers: list.split(' ') });
+        [open, touched] = [Boolean(more), true];
+        continue;
+      }
+      seen.add(from!);
+      parts.push(old);
+      const mine = now.filter((i) => i.part === from);
+      const shown = written(e, from!, mine);
+      if (same(shown) === same(numbers)) { wanted.push({ from, numbers: null }); open = Boolean(e.open) && e.list.at(-1)!.part === from; continue; }
+      touched = true;
+      const s = used.get(from!);
+      if (s) await comics.getSeries(s.id).catch(() => null);
+      const all = s ? issuesOf(look().byId.get(s.id) ?? s).inOrder.map((i) => (i.number === '[nn]' ? '1' : clean(i.number))) : [];
+      if (!numbers.trim() && !all.length) throw new HttpError(400, `Say which issues of ${old.name}.`);
+      const typed = numbers.trim() ? expand(numbers) : { numbers: all, from: all.at(-1) };
+      if ('wrong' in typed) throw new HttpError(400, typed.wrong);
+      const list = typed.numbers.map(clean);
+      if (typed.from) {
+        const known = all.length ? all : mine.map((i) => i.number);
+        const at = known.indexOf(clean(typed.from));
+        if (at >= 0) list.push(...known.slice(at + 1));
+      }
+      const { find } = look();
+      const had = new Set(mine.map((i) => clean(i.number)));
+      const wrong = s && list.find((n) => !had.has(n) && !find(e, old, n, true));
+      if (wrong) throw new HttpError(400, `${old.name} has no issue ${wrong}.`);
+      // Numbers keep the way the story writes them, so that what stays is recognised.
+      const as = new Map(mine.map((i) => [clean(i.number), i.number]));
+      wanted.push({ from, numbers: [...new Set(list)].map((n) => as.get(n) ?? n) });
+      open = Boolean(typed.from);
+    }
+    const order = entriesOf(publisher);
+    const before = order[order.findIndex((o) => o.id === id) - 1]?.id ?? '';
+    const last = note<Edit>(`edit:${id}`);
+    if (w.after !== before) checkPlace(order, w.after, id);
+    const after = w.after !== before ? w.after : last?.after;
+    // A story that keeps growing has issues that are not in its list yet.
+    const list = touched ? rearrange(now.map(({ part, number }, i) => ({ part, number, ...(e.list[i]?.added && { added: 1 as const }) })), wanted) : [];
+    if (touched && !list.length) throw new HttpError(400, 'Choose at least one issue.');
+    const edit: Edit = {
+      ...(w.title !== base.title && { title: w.title }), ...(w.about !== base.about && { about: w.about }), ...(w.how !== (base.how ?? '') && { how: w.how }), ...(w.lane !== base.lane && { lane: w.lane }),
+      ...(after !== undefined && { after }), ...(touched ? { issues: { parts, list, open } } : last?.issues && { issues: last.issues }),
+    };
+    setNote(`edit:${id}`, Object.keys(edit).length ? edit : null);
+    return id;
+  }
+  /** Back to how it came with the app. Your version is kept aside once, for undo. */
+  function reset(id: string) {
+    const edit = note<Edit>(`edit:${id}`);
+    if (!edit) throw new HttpError(404, 'That is as it came.');
+    db.transaction(() => { setNote(`was:${id}`, edit); setNote(`edit:${id}`, null); });
+    return { id };
+  }
+  function redo(id: string) {
+    const edit = note<Edit>(`was:${id}`);
+    if (!edit) throw new HttpError(404, 'There is nothing to put back.');
+    db.transaction(() => { setNote(`edit:${id}`, edit); setNote(`was:${id}`, null); });
   }
   /** Whatever followed it now follows what it followed. The answer puts it back. */
   function remove(id: string) {
@@ -404,7 +517,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   }
 
   return {
-    page, story, match, correct, save, remove, restore, publisherOf,
+    page, story, match, correct, save, change, reset, redo, remove, restore, publisherOf,
     pass: (id: string, on: boolean) => { entry(id); setNote(`passed:${id}`, on ? 1 : null); },
     /** Suggests a story, or stops suggesting it. Null leaves it to the log again. */
     read: (id: string, on: boolean | null) => { entry(id); if (on) setNote(`passed:${id}`, null); setNote(`reading:${id}`, on === null ? null : { on, after: Number(db.prepare('SELECT MAX(id) AS n FROM reads').get()!.n ?? 0) } satisfies Wish); },

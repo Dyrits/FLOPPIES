@@ -37,7 +37,7 @@ Floppies keeps no catalogue of its own to look after. The database (`data/longbo
 
 ## The timeline
 
-A reading order for Marvel and DC from 2000 on, with a few older Batman stories first, story by story and issue by issue. *Reading - Next* is the next issue of each thing you are reading. *Timeline - Next* is the first unread issue of the whole order, and only shows when it is another one. Series you paused, dropped or wrapped are left out. In a story, play puts it on top and pause takes it off.
+A reading order for Marvel and DC from 2000 on, with a few older Batman stories first, story by story and issue by issue. *Reading - Next* is the next issue of each thing you are reading. *Timeline - Next* is the first unread issue of the whole order, and only shows when it is another one. A wrapped series counts as read. In a story, play puts it on top, pause takes it off, and skip leaves it out of the order. Any story can be edited: its title, notes, place, universe and issues. One that came with the app can go back to the original.
 
 - Issues tick themselves off from your log, wherever you marked them read.
 - A series you have never opened is looked up when its story comes up, one at a time. If it picked the wrong one, press *wrong series?* in the story.

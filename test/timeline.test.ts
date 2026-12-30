@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { METRON } from '../server/metron.ts';
+import { expand, rearrange } from '../server/ranges.ts';
 import { TIMELINE } from '../server/timeline-data.ts';
 import { startApp } from './fake.ts';
 
@@ -105,6 +106,12 @@ test('the timeline one is the first unread issue, shown only when no card has it
   await read([METRON + 102003]);
   p = await page();
   assert.deepEqual([p.reading[0].number, p.direct.entry, p.direct.number], ['4', added, '2'], 'a gap left behind is the first unread one');
+  for (const hold of ['paused', 'dropped']) {
+    await box.call('PATCH', `/api/series/${FERRY}`, { hold });
+    p = await page();
+    assert.deepEqual([p.reading.some((c: any) => c.entry === added), p.direct.entry, p.direct.number], [false, added, '2'], `a ${hold} series keeps its place in the order`);
+  }
+  await box.call('PATCH', `/api/series/${FERRY}`, { hold: 'reading' });
   await box.call('POST', '/api/reads/remove', { items: [{ ref: METRON + 102003 }] });
   await box.call('POST', '/api/reads/undo', undo);
   await box.call('DELETE', `/api/timeline/story/${added}`);
@@ -165,4 +172,60 @@ test('your own entries: added, read, changed, removed and brought back', async (
   assert.deepEqual((await page()).entries.slice(0, 2).map((e: any) => e.id), [id, second]);
   assert.equal((await get('/api/export')).timeline.added.length, 2);
   for (const [method, path] of [['DELETE', '/api/timeline/story/marvel-siege'], ['GET', '/api/timeline/story/nope'], ['GET', '/api/timeline/image']] as const) assert.equal((await box.call(method, path)).status, 404);
+});
+
+test('a story that came with the app: changed, moved, and put back', async () => {
+  const id = 'marvel-siege';
+  const was = await page();
+  const order = was.entries.map((e: any) => e.id);
+  const s = await get(`/api/timeline/story/${id}`);
+  const place = order[order.indexOf(id) - 1];
+  const same = s.parts.map((p: any, from: number) => ({ from, numbers: p.written }));
+  const change = (body: object, on = id) => box.call('PUT', `/api/timeline/story/${on}`, { title: s.title, about: s.about, how: s.how, lane: s.lane, after: place, parts: same, ...body });
+  const list = async () => (await get(`/api/timeline/story/${id}`)).items.map((i: any) => `${i.part}/${i.number}`);
+  const before = await list();
+  assert.equal((await change({})).status, 200);
+  assert.equal((await get(`/api/timeline/story/${id}`)).edited, false, 'nothing changed, nothing kept');
+  // Words only: the issues stay as they are.
+  await change({ title: 'My Siege', how: 'Slowly.' });
+  let now = await get(`/api/timeline/story/${id}`);
+  assert.deepEqual([now.title, now.how, now.about, now.edited, await list()], ['My Siege', 'Slowly.', s.about, true, before]);
+  // One issue out, and another series in.
+  const [first, ...rest] = before.filter((x: string) => x.startsWith('0/')).map((x: string) => x.slice(2));
+  await change({ parts: [{ from: 0, numbers: rest.join(', ') }, ...same.slice(1), { series: FERRY, numbers: '2-3' }] });
+  assert.deepEqual(await list(), [...before.filter((x: string) => x !== `0/${first}`), `${same.length}/2`, `${same.length}/3`]);
+  now = await get(`/api/timeline/story/${id}`);
+  assert.deepEqual([now.title, now.parts.at(-1).fixed, now.items.at(-1).issue !== null], [s.title, true, true]);
+  // And back in, at its place.
+  await change({ parts: [{ from: 0, numbers: [first, ...rest].join(' ') }, ...same.slice(1)] });
+  assert.deepEqual(await list(), before);
+  for (const [bad, message] of [[{ parts: [{ from: 0, numbers: '1, 999' }] }, /has no issue 999/], [{ parts: [{ from: 0, numbers: '3-1' }] }, /runs backwards/], [{ parts: [] }, /at least one series/], [{ title: '' }, /title/], [{ after: 'nowhere' }, /where it goes/], [{ after: id }, /after itself/]] as const) {
+    const answer = await change(bad);
+    assert.equal(answer.status, 400);
+    assert.match(answer.body.error, message);
+  }
+  // Moved to the start, then everything back, and undone.
+  await change({ after: '' });
+  assert.deepEqual((await page()).entries.map((e: any) => e.id), [id, ...order.filter((x: string) => x !== id)]);
+  const gone = (await box.call('DELETE', `/api/timeline/story/${id}`)).body;
+  assert.deepEqual([(await page()).entries, await list()], [was.entries, before]);
+  await box.call('POST', '/api/timeline/restore', gone);
+  assert.equal((await page()).entries[0].id, id);
+  await box.call('DELETE', `/api/timeline/story/${id}`);
+  // Behind one of your own, which then goes away: it returns to its place.
+  const own = (await box.call('POST', '/api/timeline/marvel', { title: 'Mine', lane: 'm', after: order[2], parts: [{ series: FERRY, numbers: '1' }] })).body.id;
+  await change({ after: own });
+  assert.equal((await page()).entries[4].id, id);
+  await box.call('DELETE', `/api/timeline/story/${own}`);
+  assert.deepEqual((await page()).entries.map((e: any) => e.id), order);
+  await box.call('DELETE', `/api/timeline/story/${id}`);
+});
+
+test('a mixed reading order survives a change', () => {
+  const order = [[0, '1'], [1, '7'], [0, '2'], [1, '8'], [0, '4']].map(([part, number]) => ({ part: Number(part), number: String(number) }));
+  const says = (parts: Parameters<typeof rearrange>[1]) => rearrange(order, parts).map((s) => `${s.part}/${s.number}`).join(' ');
+  assert.equal(says([{ from: 0, numbers: ['1', '2', '3', '4'] }, { from: 1, numbers: null }]), '0/1 1/7 0/2 0/3 1/8 0/4');
+  assert.equal(says([{ from: 0, numbers: ['0', '1', '4'] }, { from: 1, numbers: ['8'] }]), '0/0 0/1 1/8 0/4');
+  assert.equal(says([{ from: 1, numbers: null }, { from: null, numbers: ['5'] }]), '0/7 0/8 1/5');
+  assert.deepEqual(expand('1-3, 5, ½ 8+'), { numbers: ['1', '2', '3', '5', '½', '8'], from: '8' });
 });

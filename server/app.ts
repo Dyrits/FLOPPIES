@@ -166,8 +166,8 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
     return value as number;
   };
   const wanted = (b: Record<string, unknown> = {}) => ({
-    title: text(b.title, 160).trim(), about: text(b.about, 2000).trim(), lane: text(b.lane, 1), main: true, after: text(b.after, 40),
-    parts: (Array.isArray(b.parts) ? b.parts : []).map((p) => ({ series: id(p?.series), numbers: text(p?.numbers, 2000) })),
+    title: text(b.title, 160).trim(), about: text(b.about, 2000).trim(), how: text(b.how ?? '', 2000).trim(), lane: text(b.lane, 1), main: true, after: text(b.after, 40),
+    parts: (Array.isArray(b.parts) ? b.parts : []).map((p) => ({ from: p?.from === undefined || p.from === null ? null : part(p.from), series: p?.series ? id(p.series) : 0, numbers: text(p?.numbers, 2000) })),
   });
   app.get('/api/timeline/story/:id', (req, res) => void res.json(timeline.story(story(req))));
   app.patch('/api/timeline/story/:id', (req, res) => {
@@ -184,12 +184,14 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
   });
   app.put('/api/timeline/story/:id', async (req, res) => {
     const key = story(req);
-    res.json({ id: await timeline.save(timeline.publisherOf(key), wanted(req.body), id(key.replace(/^own-/, ''))) });
+    const own = /^own-(\d+)$/.exec(key);
+    res.json({ id: await (own ? timeline.save(timeline.publisherOf(key), wanted(req.body), id(own[1])) : timeline.change(timeline.publisherOf(key), key, wanted(req.body))) });
   });
-  app.delete('/api/timeline/story/:id', (req, res) => void res.json(timeline.remove(story(req))));
+  app.delete('/api/timeline/story/:id', (req, res) => void res.json(story(req).startsWith('own-') ? timeline.remove(story(req)) : timeline.reset(story(req))));
   app.post('/api/timeline/restore', (req, res) => {
     const { row, followers } = req.body ?? {};
-    timeline.restore({ row: { ...row, id: id(row?.id), publisher: publisher(row?.publisher) }, followers: (Array.isArray(followers) ? followers : []).map(id) });
+    if (!row) timeline.redo(text(req.body?.id, 40));
+    else timeline.restore({ row: { ...row, id: id(row?.id), publisher: publisher(row?.publisher) }, followers: (Array.isArray(followers) ? followers : []).map(id) });
     res.json({ ok: true });
   });
   app.get('/api/timeline/:publisher', (req, res) => void res.json(timeline.page(publisher(req.params.publisher))));
