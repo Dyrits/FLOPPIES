@@ -63,6 +63,27 @@ const WROTE={'marvel-miles1':{'Ultimate Fallout':'Brian Michael Bendis and other
 'dc-wws':{'Action Comics':'Phillip Kennedy Johnson','Action Comics 2021 Annual':'Phillip Kennedy Johnson','Action Comics 2022 Annual':'Phillip Kennedy Johnson','Superman and the Authority':'Grant Morrison','Warworld Apocalypse':'Phillip Kennedy Johnson'},'dc-obd':{'Batman: One Bad Day: The Riddler':'Tom King','Batman: One Bad Day: Two-Face':'Mariko Tamaki','Batman: One Bad Day: The Penguin':'John Ridley','Batman: One Bad Day: Mr. Freeze':'Gerry Duggan','Batman: One Bad Day: Catwoman':'G. Willow Wilson','Batman: One Bad Day: Bane':'Joshua Williamson','Batman: One Bad Day: Clayface':'Collin Kelly, Jackson Lanzing','Batman: One Bad Day: Ra’s al Ghul':'Tom Taylor'},
 'dc-bz3':{'Batman/Catwoman: The Gotham War – Battle Lines':'Chip Zdarsky, Tini Howard','Batman':'Chip Zdarsky','Catwoman':'Tini Howard','The Gotham War – Red Hood':'Matthew Rosenberg','The Gotham War – Scorched Earth':'Chip Zdarsky, Tini Howard'},'dc-su4':{'Lex Luthor Special':'Joshua Williamson'},'dc-ab3':{'Absolute Batman 2025 Annual':'Daniel Warren Johnson','Ark M Special':'Scott Snyder, Frank Tieri'},'dc-su7':{'Action Comics':'Mark Waid','Supergirl':'Sophie Campbell','Superman Unlimited':'Dan Slott','Superman':'Joshua Williamson','Kingdom of Zod Special':'Joshua Williamson, Sophie Campbell, Mark Waid'}};
 const writers=(e,name)=>{const w=WROTE[e.id]?.[name];if(w!==undefined)return w;const all=e.by.replace(/ and others$/,'').split(', ').filter((n,i)=>!i||WRITERS.has(n));return all.length>4?all[0]+' and others':all.join(', ')};
+// The last chapters, by when each story's first issue went on sale. Marvel's two lines are one chronology here, where the artifact gives each a chapter.
+// `from` is the first chapter of the artifact that is replaced: every story from there on has to be listed.
+const CHAPTERS={marvel:{from:9,list:[
+ ['Fresh Start','2018–22. Optional. You can also go straight from Secret Wars to Ultimate Invasion.','m','venom ihulk thor18 ahm1 dd smls ssb hox e99 doom99 one99 hickx gotg venom2 bwid im20'],
+ ['Devil’s Reign and Judgment Day','2021–23. Optional. Eternals leads into Judgment Day, and Daredevil’s story ends here.','m','etern ahm2 mk21 ddend immx xred exo99 axe ff22 witch dg99'],
+ ['The return of the Ultimate Universe','2023–24. A second Ultimate line begins in 6160, beside the main universe. They stay apart, so each can also be read on its own.','mn','inv ithor gods uu1 krak us1 moh99 bx1 ux1 sym99 ul1 ann99 us2 bx2 ux2 con99 oyi'],
+ ['One World Under Doom','2024–25. Doom rules 616, while the stories of 6160 build towards their ending.','mn','ul2 w1 us3 owud bx3 ff22b ux3 ddcold inc imper ul3 cap25 us4 dmd99 two end99'],
+ ['Endgame, Armageddon and Midnight','2025–26. The 6160 line ends, Armageddon draws on both universes, and Midnight opens a world of horror that needs no earlier reading.','mnk','w2 end rage99 fin imp arm kx kf ks av26']]},
+dc:{from:9,list:[
+ ['DC All In','2024–25. Two lines run side by side from here. The Absolute books need no homework.','pa','ALLIN bz6 ab1 byo aw1 su4 as1 jlu bdp af1 h2 mm ag1 ab2 fcbd as2 aw2 su5 ksp'],
+ ['DC K.O.','2025–26. An event in the main line. The two lines stay independent.','pa','bf af2 ae ag2 ko jlub ab3 aw3 as3 mm2'],
+ ['After DC K.O.','2026. New series in both lines.','pa','lobo bwom dstr afg su6 fire agg ab4 zata aga aca aws4 su7 asn byd teent cass btw su8 bark'],
+ ['Absolute Justice','2027. The heroes of the Absolute line in one event.','pa','ab5 abc aj']]}};
+// The timeline has no "today": what was said about the present is said about the story instead.
+const TIMELESS={'marvel-smls':{about:'Peter Parker ages in real time from the 1960s on.'},'marvel-inv':{how:'Start of the second Ultimate line. It opens in 616.'},'marvel-inc':{about:'Miles Morales visits the Ultimate universe of 6160.'},'marvel-fin':{about:'A farewell to the Ultimate universe of 6160.'},
+'marvel-dmd99':{about:'The Doom of 2099 travels back to face the Doom of the present.'},'marvel-cap25':{about:'Chip Zdarsky’s Captain America.'},'marvel-av26':{about:'Chip Zdarsky’s Avengers.'},'marvel-dd':{how:'Easy to start here. The story ends in Devil’s Reign. Drawn by the artist of the 2024 Ultimate Spider-Man.'},
+'marvel-immx':{how:'Read Hickman’s X-Men first, up to Inferno. #5–7 run alongside A.X.E.: Judgment Day. The story ends in Fall of the House of X.'},
+'dc-wyo':{about:'Two stories told in turns: Diana’s present, and her origin.',how:'Read the issues in number order. The Lies is the present, Year One is the origin. If you only want the origin, read #2–14, even numbers only.'},
+'dc-h2':{how:'The sequel to Hush, so read that first. This is the first half, and it stops on a cliffhanger.'},'dc-bf':{how:'Easy to start here.'},'dc-fire':{how:'Easy to start here, no other reading needed. 15 issues.'},'dc-aga':{how:'12 issues. Read the Absolute Black Canary one-shot between #6 and #7.'},'dc-aca':{how:'Read some Absolute Batman first. 12 issues.'},
+'dc-su8':{title:'Superman',about:'Superman after Kingdom of Zod.'},'dc-ab5':{title:'Absolute Batman'}};
+const PRESENT=/\btoday\b|\bnow\b(?! on)|\bcurrent(ly)?\b|still running|\bso far\b|\bnew(est)? ultimate|\bplanned\b|\bupcoming\b|\blatest\b|no firm date/i;
 const res={};
 for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  T.S.forEach(([,,,rows],section)=>rows.forEach(([id,l,t,iss,y,by,sum,how,main,x=''])=>{let list=parse(iss,id);const open=/#[\d]+\+/.test(iss);
@@ -71,6 +92,13 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
   if(open&&T.NEXT[id]){const i=list.at(-1);for(let n=+i.n+1;n<+T.NEXT[id][0].slice(1);n++)list.push({...i,n:String(n)})}
   const parts=[],runs=[];for(const i of list){let k=parts.findIndex(q=>q[0]==i.name&&q[1]==i.year);if(k<0)k=parts.push([i.name,i.year])-1;const r=runs.at(-1);if(r&&r[0]==k)r[1].push(i.n);else runs.push([k,[i.n]])}
   E.push({id:p+'-'+id,section,lane:l,...(x&&{also:[...x]}),...titles(t),when:text(y),years:years(y),by:text(by),about:text(sum),...(note(how)&&{how:note(how)}),...(main&&{main:1}),parts,runs:runs.map(([k,n])=>[k,n.join(' ')]),...(open&&{open:1}),...(T.OUT[id]&&{out:T.OUT[id]}),...(T.NEXT[id]&&{next:[T.NEXT[id][0].slice(1),T.NEXT[id][1]]})})}));
+ const chapters=T.S.map(([t,lead,lanes])=>({title:text(t),lead:text(lead),lanes:[...lanes]}));
+ {const {from,list}=CHAPTERS[p];const rest=new Map(E.splice(E.findIndex(e=>e.section===from)).map(e=>[e.id,e]));chapters.length=from;
+  for(const [title,lead,lanes,ids] of list){chapters.push({title,lead,lanes:[...lanes]});for(const id of ids.split(' ')){const e=rest.get(p+'-'+id);if(!e)throw new Error('Not in the artifact: '+id);rest.delete(e.id);E.push({...e,section:chapters.length-1})}}
+  if(rest.size)throw new Error('Give these a chapter: '+[...rest.keys()].join(' '))}
+ for(const e of E){Object.assign(e,TIMELESS[e.id]);if(e.how)e.how=e.how.replace(/ ?Still running\./,'').trim();if(!e.how)delete e.how;
+  const [a,b]=e.years;e.when=b===9999?`from ${a}`:a===b?String(a):`${a}–${String(a).slice(0,2)===String(b).slice(0,2)?String(b).slice(2):b}`;
+  for(const f of ['title','about','how'])if(PRESENT.test(e[f]||''))throw new Error(`${e.id} speaks of the present: ${e[f]}`)}
  // "Batman: Hush" is a story in Batman, unlike "Superman: Birthright", which is a series: those keep their colon.
  const series=E.flatMap(e=>e.parts.map(q=>q[0]));for(const e of E){const m=/^([^:,]+): (.+)$/.exec(e.title);if(m&&!series.some(n=>n.startsWith(e.title)))e.title=`${m[1]}, ${m[2]}`}
  // Entries without a story name are numbered when they go on with the same series or the same author's run.
@@ -83,6 +111,6 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  for(const e of E)e.parts=e.parts.map(([name,year,began])=>{const w=writers(e,name);return w?[name,year,began??null,w]:[name,year,...(began?[began]:[])]});
  for(const id in WROTE)if(id.startsWith(p)){const e=E.find(e=>e.id===id);for(const n in WROTE[id])if(!e?.parts.some(q=>q[0]===n))throw new Error(id+': '+n)}
  for(const e of E){delete e.plain;delete e.author}
- const {map}=T;res[p]={name:T.name,lanes:Object.entries(T.L).map(([k,[name,color,x]])=>({key:k,name,color,x})),map,sections:T.S.map(([t,lead,lanes])=>({title:text(t),lead:text(lead).replace(/: search for “Absolute Universe”.*$/,"."),lanes:[...lanes]})),entries:E,sources:[...T.sources.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(m=>[text(m[2]),m[1].replace(/&amp;/g,'&')])}}
+ const {map}=T;res[p]={name:T.name,lanes:Object.entries(T.L).map(([k,[name,color,x]])=>({key:k,name:name.replace('New Ultimate','Ultimate'),color,x})),map:JSON.parse(JSON.stringify(map).replace('6160 New Ultimate','6160 Ultimate')),sections:chapters,entries:E,sources:[...T.sources.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(m=>[text(m[2]),m[1].replace(/&amp;/g,'&')])}}
 if(out)fs.writeFileSync(out,`// The reading order of the "Timeline - Marvel and DC" artifact, issue by issue. Made by scripts/timeline.cjs: change the artifact, then run it again.\n// parts: [series, first year]. runs: [part, issue numbers], in reading order.\nimport type { TimelineData } from './timeline.ts';\nexport const TIMELINE: Record<'marvel' | 'dc', TimelineData> = ${JSON.stringify(res)};\n`);
 if(process.env.LOG){console.log(log.join('\n'));for(const p in res)for(const e of res[p].entries)console.log(e.id,'|',e.title,'|',e.parts.map(q=>q.join('/')).join('; '),'|',e.runs.length>8?e.runs.length+' runs':JSON.stringify(e.runs).slice(0,160));for(const p in res)console.log(p,res[p].entries.length,res[p].entries.reduce((n,e)=>n+e.runs.reduce((m,r)=>m+r[1].split(' ').length,0),0),'issues')}

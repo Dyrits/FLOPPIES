@@ -35,6 +35,17 @@ test('a fresh log starts with the first story, and asks for nothing by itself', 
   assert.equal(box.fake.log.length, 0);
 });
 
+test('the last chapters follow the dates, and nothing speaks of the present', () => {
+  for (const { entries, sections } of Object.values(TIMELINE)) {
+    for (const [i, e] of entries.entries()) if (i) assert.ok(e.section >= entries[i - 1]!.section && e.section - entries[i - 1]!.section <= 1, e.id);
+    const said = [...sections.flatMap((s) => [s.title, s.lead]), ...entries.flatMap((e) => [e.title, e.about, e.how ?? '', e.when])];
+    for (const words of said) assert.doesNotMatch(words.replace('Marvel NOW!', ''), /\btoday\b|\bnow\b(?! on)|\bcurrent|still running|\bto now\b|\bsince\b|so far|new ultimate/i, words);
+  }
+  const at = (id: string) => TIMELINE.marvel.entries.findIndex((e) => e.id === `marvel-${id}`);
+  const order = ['axe', 'inv', 'ithor', 'us1', 'ul1', 'oyi', 'ul2', 'owud', 'imper', 'end', 'fin', 'arm', 'kx', 'av26'].map(at);
+  assert.deepEqual(order, [...order].sort((a, b) => a - b));
+});
+
 test('each series of a story has a line of its own, with its years', async () => {
   const { entries } = await page();
   const of = (id: string) => entries.find((e: any) => e.id === id);

@@ -10,7 +10,7 @@ interface MapData {
   h: number; end: number; Y: Record<string, number>; uni: [string, [number, number][], [string, number, 'start' | 'end', number][]][]; cross: [string, string, number][];
   box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; dot?: { lane: string; at: number; label: string }; years: number[];
 }
-interface Entry { id: string; section: number; lane: string; also: string[]; title: string; year: number | null; issues: string[]; total: number; read: number; finished: boolean; passed: boolean; out: boolean }
+interface Entry { id: string; section: number; lane: string; also: string[]; title: string; year: number | null; issues: string[]; total: number; read: number; finished: boolean; passed: boolean; out: boolean; sale: string | null }
 interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
 interface Card extends Next { read: number; total: number }
 interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: string; lead: string; lanes: string[] }[]; sources: [string, string][]; reading: Card[]; direct: Card | null; then: Next[]; entries: Entry[] }
@@ -141,7 +141,7 @@ function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: nu
   const first = here[0]?.x;
   useEffect(() => { if (first && box.current) box.current.scrollLeft = first - box.current.clientWidth / 2; }, [first]);
   return (
-    <div ref={box} className="map" tabIndex={0} role="region" aria-label="Map of the universes"><svg viewBox={`0 0 ${W} ${map.h}`} role="img" aria-label={`The universes of ${page.name} from 2000 to now${at.length ? `. You are reading ${at.map((e) => e.title).join(' and ')}.` : ''}`}>
+    <div ref={box} className="map" tabIndex={0} role="region" aria-label="Map of the universes"><svg viewBox={`0 0 ${W} ${map.h}`} role="img" aria-label={`The universes of ${page.name} through the years${at.length ? `. You are reading ${at.map((e) => e.title).join(' and ')}.` : ''}`}>
       {map.years.map((year, i) => <g key={year}><path d={`M${x(year)} 22V${map.h - 26}`} className="year" /><text x={x(year)} y={map.h - 8} textAnchor={i === 0 ? 'start' : i === map.years.length - 1 ? 'end' : 'middle'} className="tick-label">{year}</text></g>)}
       {map.box && <><rect x={x(map.box.a)} y={map.box.y} width={x(map.box.b) - x(map.box.a)} height={map.box.h} rx="10" fill={color(map.box.lane)} /><text x={x((map.box.a + map.box.b) / 2)} y={map.box.y - 10} textAnchor="middle">{map.box.label}</text></>}
       {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
@@ -171,7 +171,7 @@ function Row({ entry: e, lanes, through, columns, here, open, onToggle, children
         <button className="head" aria-expanded={open} onClick={onToggle}>
           <b>{e.title}</b>
           {e.issues.map((line) => <span key={line} className="dim">{line}</span>)}
-          <span className="count">{e.read}/{e.total}{(here || e.passed || !e.out) && <span className={here ? 'mine' : 'dim'}>{here ? 'Reading' : e.passed ? 'Skipped' : 'Not out yet'}</span>}</span>
+          <span className="count">{e.read}/{e.total}{(here || e.passed || e.sale) && <span className={here ? 'mine' : 'dim'}>{here ? 'Reading' : e.passed ? 'Skipped' : `On sale ${day(e.sale!)}`}</span>}</span>
           {e.read > 0 && !e.finished && <span className="progress"><i style={{ width: `${(e.read / e.total) * 100}%` }} /></span>}
         </button>
         {children}
@@ -208,7 +208,7 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
       {s.about && <p>{s.about}</p>}
       {s.by && <p className="dim">By {s.by}</p>}
       {s.how && <p className="dim">{s.how}</p>}
-      {(s.out || s.coming) && <p className="dim">{s.out ? `Out on ${day(s.out)}.` : `#${s.coming![0]} comes out on ${day(s.coming![1])}.`}</p>}
+      {s.coming && <p className="dim">#{s.coming[0]}: on sale {day(s.coming[1])}.</p>}
       <div className="row status">
         {here ? <IconButton icon="pause" label="Pause this story" onClick={() => suggest(false)} /> : (waiting.length > 0 || left.length > 0) && <IconButton icon="play" label="Read this story now" onClick={() => suggest(true)} />}
         {waiting.length > 0 ? <IconButton icon="check" label={waiting.length === 1 ? 'Mark the last one read' : 'Mark all read'} onClick={() => mark(waiting, `${s.title}: marked read`)} /> : read.length > 0 && <button className="button act pick-check" aria-pressed="true" aria-label="Mark all unread" title="Mark all unread" onClick={(e) => { if (e.detail < 2) void unmark(read, `${s.title}: marked unread`); }}><Icon name="check" /></button>}
@@ -223,7 +223,7 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
         const label = called(name, i.number, s.items.filter((x) => x.part === i.part).length === 1);
         const issue = i.issue && known.find((k) => k.id === i.issue);
         return issue && i.out ? <IssueTile key={n} issue={label === name ? { ...issue, number: '[nn]', title: name } : issue} name={several ? name : undefined} onOpen={() => setOpen(known.indexOf(issue))} onToggle={() => i.read ? unmark([i.issue!], `${label} marked unread`) : mark([i.issue!], `${label} marked read`)} />
-          : <div key={n} className="issue waiting"><Cover src={issue && i.hasCover ? issueCover(i.issue) : null} label={label} /><b>{several || label === name ? label : `#${i.number}`}</b><span className="dim">{!i.out ? 'Not out yet' : ''}</span></div>;
+          : <div key={n} className="issue waiting"><Cover src={issue && i.hasCover ? issueCover(i.issue) : null} label={label} /><b>{several || label === name ? label : `#${i.number}`}</b><span className="dim">{!i.out && s.coming?.[0] === i.number ? day(s.coming[1]) : ''}</span></div>;
       })}</div>
       {s.parts.some((p) => p.series) && <p className="dim from">From {s.parts.map((p, part) => p.series && <span key={part}><Link href={`/series/${p.series.id}`}>{p.series.name}{p.series.year ? ` (${p.series.year})` : ''}</Link>{!s.own && <button className="link" aria-label={`${p.name}: wrong series`} onClick={() => setFixing(part)}>wrong series?</button>}</span>)}</p>}
       {open !== null && known[open] && <IssueViewer issues={known} index={open} go={setOpen} upTo={upTo} />}

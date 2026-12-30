@@ -266,7 +266,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       name, lanes, map, sections, sources, reading: reading.map(({ card }) => card), direct: apart ? cards.at(-1)! : null, then,
       entries: all.map(({ e, list, used, read, passed, finished }) => ({
         id: e.id, section: e.section, lane: e.lane, also: e.also ?? [], title: e.title, year: e.years[0] || Number(span(list).slice(0, 4)) || null,
-        issues: described(e, list, used), total: list.length, read, finished, passed, out: list.some((i) => i.out),
+        issues: described(e, list, used), total: list.length, read, finished, passed, out: list.some((i) => i.out), sale: e.out && e.out > today() ? e.out : null,
       })),
     };
   }
@@ -277,7 +277,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     const { list, used } = items(e);
     return {
       id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)), wish: note<Wish>(`reading:${id}`)?.on ?? null,
-      out: e.out ?? null, coming: e.next ?? null, own: e.own ? { ...e.own, open: Boolean(e.open) } : null,
+      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ? { ...e.own, open: Boolean(e.open) } : null,
       parts: e.parts.map((p, part) => {
         const s = used.get(part);
         const mine = list.filter((i) => i.part === part);

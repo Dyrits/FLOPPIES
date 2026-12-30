@@ -38,7 +38,7 @@ export function createClient(db: Db, { name, base, authorization, prefix, limite
       try {
         response = await fetch(url, {
           signal: AbortSignal.timeout(45_000),
-          headers: { Accept: 'application/json', 'User-Agent': 'Floppies/0.18 (personal reading log)', ...(authorization && { Authorization: authorization }) },
+          headers: { Accept: 'application/json', 'User-Agent': 'Floppies/0.19 (personal reading log)', ...(authorization && { Authorization: authorization }) },
         });
       } catch {
         throw new HttpError(502, `${name} could not be reached. Check your connection and try again.`);

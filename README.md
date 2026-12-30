@@ -1,23 +1,17 @@
 # Floppies
 
-## About
-
 A reading log for comics that ignores editions. Everything is recorded issue by issue. Omnibuses and trades never show up: you mark the issues, whatever they were bound in.
 
-## Getting Started
-
-Needs Node 22.18 or later.
-
-### On your computer
+## Start
 
 ```sh
 npm install
 npm start
 ```
 
-Then open http://localhost:4747. It works without an account, but comics are much better with one: see *Where comics come from*. `npm run dev` reloads as you edit. `npm test` runs against a stand-in service, so it works offline.
+Then open http://localhost:4747. It works without an account, but comics are much better with one: see *Where comics come from*. Needs Node 22.18 or later. `npm run dev` reloads as you edit. `npm test` runs against a stand-in service, so it works offline.
 
-### On Cloudflare
+## On Cloudflare
 
 The free plan is enough. Nothing has to be created beforehand: the database comes with the first deploy.
 
@@ -35,28 +29,15 @@ Later versions go out with `npm run deploy`, and your log stays. *Export everyth
 
 The log on your computer and the one on Cloudflare are separate.
 
-The app was first called Longbox. The worker is now `floppies`, but `LONGBOX_PASSWORD` and `data/longbox.db` keep the old name, and so does the Durable Object class: the log lives with this worker, so changing `name` in `wrangler.jsonc` would start a second app with an empty log.
-
-### Automatic deployment
-
-Every push to `main` deploys on its own: `.github/workflows/deploy.yml` installs, typechecks, runs the tests, then runs `npm run deploy`. A failing test stops the deploy before anything reaches Cloudflare.
-
-It needs two repository secrets, in *Settings → Secrets and variables → Actions*:
-
-- `CLOUDFLARE_API_TOKEN`: an API token with *Workers Scripts: Edit* and *Account Settings: Read* on the account.
-- `CLOUDFLARE_ACCOUNT_ID`: the account's ID, on the right-hand side of the Workers overview.
-
-`LONGBOX_PASSWORD` and `METRON_TOKEN` are not repository secrets: they are worker secrets, set once with `npx wrangler secret put` as above, and they stay on Cloudflare. Nothing about your log is in the repository either.
+The app was first called Longbox. `wrangler.jsonc`, `LONGBOX_PASSWORD` and `data/longbox.db` keep that name on purpose: with another `name` in `wrangler.jsonc`, Cloudflare would start a second app with an empty log.
 
 ## Your data
 
 Floppies keeps no catalogue of its own to look after. The database (`data/longbox.db` on a computer) holds your reading log, and a copy of the series and covers you opened. The copy can be fetched again, your log can't, so back it up.
 
-## Usage
+## The timeline
 
-### The timeline
-
-A reading order for Marvel and DC from 2000 to now, story by story and issue by issue. *Reading - Next* is the next issue of each thing you are reading. *Timeline - Next* is the first unread issue of the whole order, and only shows when it is another one. Series you paused, dropped or wrapped are left out. In a story, play puts it on top and pause takes it off.
+A reading order for Marvel and DC from 2000 on, story by story and issue by issue. *Reading - Next* is the next issue of each thing you are reading. *Timeline - Next* is the first unread issue of the whole order, and only shows when it is another one. Series you paused, dropped or wrapped are left out. In a story, play puts it on top and pause takes it off.
 
 - Issues tick themselves off from your log, wherever you marked them read.
 - A series you have never opened is looked up when its story comes up, one at a time. If it picked the wrong one, press *wrong series?* in the story.
@@ -64,7 +45,7 @@ A reading order for Marvel and DC from 2000 to now, story by story and issue by 
 
 The order comes from `server/timeline-data.ts`, made by `scripts/timeline.cjs` from the data files of the *Timeline - Marvel and DC* artifact. Your own entries, corrections and skipped stories are in the database, so a new order leaves them alone.
 
-### Where comics come from
+## Where comics come from
 
 **[Metron](https://metron.cloud)**, when Floppies has a login for it. It covers American comics and says of every series whether it is a run of issues or a collection, so search stays short. On your Metron account page, under *API Tokens*, make a token. On a computer, `cp .env.example .env`, put it in `METRON_TOKEN` and restart. On Cloudflare, `npx wrangler secret put METRON_TOKEN`. `METRON_USERNAME` and `METRON_PASSWORD` work too, but Metron plans to retire that.
 
