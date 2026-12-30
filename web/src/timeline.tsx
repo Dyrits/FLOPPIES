@@ -137,7 +137,7 @@ function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: nu
   const when = (e: Entry) => { const same = entries.filter((o) => o.year === e.year); return (e.year ?? 2000) + (same.indexOf(e) + 0.5) / same.length; };
   const starts = sections.map((_, n) => { const first = entries.find((e) => e.section === n && e.year); return first ? when(first) : 2000; });
   const bounds = starts.map((s, n) => [n ? s : 2000, Math.max(starts[n + 1] ?? map.end, s)] as const);
-  const here = at.map((e) => ({ e, x: x(Math.min(when(e), map.end)) }));
+  const here = at.map((e) => ({ e, x: x(map.box && e.lane === map.box.lane ? (map.box.a + map.box.b) / 2 : Math.min(when(e), map.end)) }));
   const first = here[0]?.x;
   useEffect(() => { if (first && box.current) box.current.scrollLeft = first - box.current.clientWidth / 2; }, [first]);
   return (
@@ -148,8 +148,7 @@ function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: nu
       {map.uni.map(([key, spans, labels]) => <g key={key}>{spans.map(([a, b]) => <path key={a} d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" />)}
         {labels.map(([text, year, anchor, dy]) => <text key={text} x={x(year)} y={map.Y[key]! + dy} textAnchor={anchor}>{text}</text>)}</g>)}
       {map.dot && <><circle cx={x(map.dot.at)} cy={map.Y[map.dot.lane]} r="11" className="station" stroke={color(map.dot.lane)} /><text x={x(map.dot.at)} y={map.Y[map.dot.lane]! + 32} textAnchor="middle">{map.dot.label}</text></>}
-      {here.map(({ e, x: spot }, n) => <g key={e.id} className="here"><path d={`M${spot} 20V${y(e.lane)}`} /><circle cx={spot} cy={y(e.lane)} r="10" />
-        {(n === 0 || spot - here[n - 1]!.x > 120) && <text x={spot} y="14" textAnchor={spot < 70 ? 'start' : spot > W - 70 ? 'end' : 'middle'}>You are here</text>}</g>)}
+      {here.map(({ e, x: spot }) => { const cross = `M${spot - 8} ${y(e.lane) - 8}l16 16m0 -16l-16 16`; return <g key={e.id} className="here"><path d={cross} /><path d={cross} /></g>; })}
       {bounds.map(([a, b], n) => b > a && <rect key={n} className="hit" x={x(a)} y="0" width={x(b) - x(a)} height={map.h} onClick={() => pick(n)}><title>{sections[n]!.title}</title></rect>)}
     </svg></div>
   );
