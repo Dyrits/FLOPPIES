@@ -8,7 +8,7 @@ type Publisher = 'marvel' | 'dc';
 interface Lane { key: string; name: string; color: string; x: number }
 interface MapData {
   h: number; end: number; Y: Record<string, number>; uni: [string, [number, number][], [string, number, 'start' | 'end', number][]][]; cross: [string, string, number][];
-  box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; dot?: { lane: string; at: number; label: string }; years: number[];
+  box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; dot?: { lane: string; at: number; label: string }; years: number[]; from?: number;
 }
 interface Entry { id: string; section: number; lane: string; also: string[]; title: string; year: number | null; issues: string[]; total: number; read: number; finished: boolean; passed: boolean; out: boolean; sale: string | null }
 interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
@@ -129,14 +129,15 @@ function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: nu
   const { map, lanes, entries, sections } = page;
   const box = useRef<HTMLDivElement>(null);
   const W = 1180, L = 14, R = 14;
-  const x = (year: number) => L + ((Math.max(year, 2000) - 2000) / (map.end - 2000)) * (W - L - R);
+  const from = map.from ?? 2000;
+  const x = (year: number) => L + ((Math.max(year, from) - from) / (map.end - from)) * (W - L - R);
   // Battleworld is a box, not a line.
   const y = (key: string) => map.Y[key] ?? map.box!.y + map.box!.h / 2;
   const color = (key: string) => lanes.find((l) => l.key === key)!.color;
   // A story says its year. Its place among those of the same year gives the rest.
   const when = (e: Entry) => { const same = entries.filter((o) => o.year === e.year); return (e.year ?? 2000) + (same.indexOf(e) + 0.5) / same.length; };
-  const starts = sections.map((_, n) => { const first = entries.find((e) => e.section === n && e.year); return first ? when(first) : 2000; });
-  const bounds = starts.map((s, n) => [n ? s : 2000, Math.max(starts[n + 1] ?? map.end, s)] as const);
+  const starts = sections.map((_, n) => { const first = entries.find((e) => e.section === n && e.year); return first ? when(first) : from; });
+  const bounds = starts.map((s, n) => [n ? s : from, Math.max(starts[n + 1] ?? map.end, s)] as const);
   const here = at.map((e) => ({ e, x: x(map.box && e.lane === map.box.lane ? (map.box.a + map.box.b) / 2 : Math.min(when(e), map.end)) }));
   const first = here[0]?.x;
   useEffect(() => { if (first && box.current) box.current.scrollLeft = first - box.current.clientWidth / 2; }, [first]);
