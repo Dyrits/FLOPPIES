@@ -78,6 +78,7 @@ dc:{from:9,list:[
  ['Absolute Justice','2027. The heroes of the Absolute line in one event.','pa','ab5 abc aj']]}};
 // Stories the artifact doesn't have, each placed after another one, or in a chapter of its own at the start.
 const {SPLIT,NAME}=require('./stories.cjs');const {DATES,END}=require('./dates.cjs');
+const {MORE,WINDOW,AFTER}=require('./more.cjs');
 const EXTRA={marvel:{list:[
  ['pmax',{id:'supp',lane:'o',title:'Supreme Power, Contact / Powers and Principalities',years:[2003,2004],by:'J. Michael Straczynski, Gary Frank',about:'A child falls from the sky, and the government raises him.',how:'Easy to start here. A realistic, adult take on the Justice League idea, in a world of its own. By the writer of Amazing Spider-Man.',parts:[['Supreme Power',2003]],runs:[[0,'1 2 3 4 5 6 7 8 9 10 11 12']]}],
  ['ddb3',{id:'supp2',lane:'o',title:'Supreme Power, High Command',years:[2004,2005],by:'J. Michael Straczynski, Gary Frank',about:'Hyperion learns what his life has been built on.',how:'Read Contact / Powers and Principalities first. It goes on in Squadron Supreme (2006), which stopped at #7 without an ending, so this is a good place to leave it.',parts:[['Supreme Power',2003]],runs:[[0,'13 14 15 16 17 18']]}],
@@ -93,7 +94,7 @@ const EXTRA={marvel:{list:[
  ['uwar',{id:'uxm2c',lane:'u',title:'Ultimate X-Men, Return of the King',years:[2003,2003],by:'Mark Millar, Adam Kubert, David Finch',about:'The X-Men are on the run, and Magneto is ready for war.',how:'Optional. Read Ultimate War first. The end of Millar’s run.',parts:[['Ultimate X-Men',2001]],runs:[[0,'26 27 28 29 30 31 32 33']]}],
  ['uxm2',{id:'newx2',lane:'m',title:'New X-Men, New Worlds / Riot at Xavier’s',years:[2002,2003],by:'Grant Morrison, Igor Kordey, John Paul Leon, Frank Quitely and others',about:'The X-Men go public around the world, while trouble grows inside their own school.',how:'Read E Is for Extinction / Imperial first. Riot at Xavier’s is #134–138.',parts:[['New X-Men',null]],runs:[[0,'127 128 129 130 131 132 133 134 135 136 137 138']]}],
  ['runa',{id:'newx3',lane:'m',title:'New X-Men, Assault on Weapon Plus / Planet X / Here Comes Tomorrow',years:[2003,2004],by:'Grant Morrison, Chris Bachalo, Phil Jimenez, Marc Silvestri',about:'Secrets come out one after the other, and the X-Men’s worst enemy makes his move.',how:'The ending of the run, so read the two parts before it first. #139–141 are a murder mystery, Assault on Weapon Plus is #142–145, Planet X is #146–150 and Here Comes Tomorrow is #151–154. Leads into Astonishing X-Men.',parts:[['New X-Men',null]],runs:[[0,'139 140 141 142 143 144 145 146 147 148 149 150 151 152 153 154']]}],
- ['thor',{id:'anxm',lane:'m',title:'All-New X-Men',years:[2012,2013],by:'Brian Michael Bendis, Stuart Immonen, David Marquez',about:'The five original X-Men, still teenagers, are brought to the present and see what became of them.',how:'An easy way into the X-Men. Read Avengers vs. X-Men first, or a recap. Stop at #15: from #16 on, the story runs through other X-Men series.',parts:[['All-New X-Men',null]],runs:[[0,'1 2 3 4 5 6 7 8 9 10 11 12 13 14 15']]}],
+ ['thor',{id:'anxm',lane:'m',title:'All-New X-Men',years:[2012,2013],by:'Brian Michael Bendis, Stuart Immonen, David Marquez',about:'The five original X-Men, still teenagers, are brought to the present and see what became of them.',how:'An easy way into the X-Men. Read Avengers vs. X-Men first, or a recap. Read it side by side with Uncanny X-Men, by the same writer. #16 opens Battle of the Atom.',parts:[['All-New X-Men',null]],runs:[[0,'1 2 3 4 5 6 7 8 9 10 11 12 13 14 15']]}],
  ['witch',{id:'sos',lane:'m',title:'Sins of Sinister',years:[2023,2023],by:'Kieron Gillen, Al Ewing, Si Spurrier',about:'Mister Sinister gets his way, and the future goes wrong for a thousand years.',how:'Read Immortal X-Men #1–10 first, then come back to it at #11. The series take turns, so follow the order of the issues.',parts:[['Sins of Sinister',null],['Storm & the Brotherhood of Mutants',null],['Nightcrawlers',null],['Immoral X-Men',null],['Sins of Sinister: Dominion',null]],runs:[[0,'1'],[1,'1'],[2,'1'],[3,'1'],[2,'2'],[3,'2'],[1,'2'],[3,'3'],[1,'3'],[2,'3'],[4,'1']]}],
  ['sym99',{id:'ava',lane:'o',title:'Aliens vs. Avengers',years:[2024,2025],by:'Jonathan Hickman, Esad Ribić',about:'Xenomorphs reach an Earth many years in the future, and the Avengers left to face them have grown old.',how:'Stands alone. Horror, by the writer and artist of Secret Wars.',parts:[['Aliens vs. Avengers',null]],runs:[[0,'1 2 3 4']]}]]},
 dc:{first:{title:'Classics',lead:'1987–2000. Optional. Stories that later writers keep coming back to.',lanes:['n'],list:[
@@ -176,6 +177,10 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
    e.section=Math.max(e.section,i?fixed[i-1][0].section:0);
    const end=END[e.id]??(next?new Date(new Date(date(next))-30*864e5).getUTCFullYear():e.years[1]);e.years=[+t.slice(0,4),Math.max(end,+t.slice(0,4))];
    const [a,b]=e.years;e.when=b===9999?`from ${a}`:a===b?String(a):`${a}–${String(b).slice(2)}`;fixed.splice(i,0,[e,t])}
+  for(const {date:t,entry:e} of MORE[p].toSorted((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)){let i=AFTER[e.id]?fixed.findIndex(([o])=>o.id===AFTER[e.id])+1:fixed.findIndex(([,d])=>d>t);if(i<0)i=fixed.length;if(!i)throw new Error('No such story: '+AFTER[e.id]);
+   for(const f of ['about','how'])if(PRESENT.test(e[f]))throw new Error(`${e.id} speaks of the present: ${e[f]}`);
+   const [a,b]=e.years;fixed.splice(i,0,[{...e,section:fixed[i-1][0].section,when:a===b?String(a):a<2000&&b>=2000?`${a}–${b}`:`${a}–${String(b).slice(2)}`},AFTER[e.id]?fixed[i-1][1]:t])}
+  for(const [e] of fixed){const w=WINDOW[e.id];if(w)e.sold=[w[0]??null,w[1]??null]}
   E.splice(0,E.length,...fixed.map(([e])=>e))}
  if(process.env.NEED){need.push(...E.map(e=>({p,id:e.id,title:e.title,section:e.section,first:one(e,0),last:one(e,-1),years:e.years,split:!!e.of})));continue}
  // "Batman: Hush" is a story in Batman, unlike "Superman: Birthright", which is a series: those keep their colon.
@@ -183,16 +188,16 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  // Entries without a story name are numbered when they go on with the same series or the same author's run.
  const groups=[];for(const e of E)if(e.plain){const first=e.parts[0];const g=groups.find(g=>g.title===e.title&&g.list.some(o=>(e.author&&o.author===e.author)||(!e.author&&!o.author)||(first[1]&&o.parts[0][0]===first[0]&&o.parts[0][1]===first[1])));g?g.list.push(e):groups.push({title:e.title,list:[e]})}
  for(const {title,list} of groups)if(list.length>1)list.forEach((e,i)=>e.title=`${title} (Part ${i+1})`);
- const begun={};for(const e of E)e.parts=e.parts.map(([name,year],k)=>{if(year){begun[name]=year;return name==='New Avengers'&&year===2005?[name,year,2004]:[name,year]}
+ const begun={};for(const e of E)e.parts=e.parts.map(([name,year,by],k)=>{if(e.more)return [name,year,by];if(year){begun[name]=year;return name==='New Avengers'&&year===2005?[name,year,2004]:[name,year]}
   const own=START[name]&&START[name].findLast(x=>x[0]<=e.years[0]);if(own)return [name,null,own[1]];
   const first=e.runs.some(r=>r[0]===k&&r[1].split(' ').includes('1'));if(first&&(e.parts.length===1||e.years[0]===e.years[1]))begun[name]=e.years[0];else if(first)delete begun[name];
   return begun[name]?[name,null,begun[name]]:[name,null]});
- for(const e of E)e.parts=e.parts.map(([name,year,began])=>{const w=writers(e,name);return w?[name,year,began??null,w]:[name,year,...(began?[began]:[])]});
+ for(const e of E)e.parts=e.parts.map(([name,year,began])=>{const w=e.more&&began?began:writers(e,name);if(e.more)began=undefined;return w?[name,year,began??null,w]:[name,year,...(began?[began]:[])]});
  for(const id in WROTE)if(id.startsWith(p)){const es=E.filter(e=>(e.of??e.id)===id);for(const n in WROTE[id])if(!es.some(e=>e.parts.some(q=>q[0]===n)))throw new Error(id+': '+n)}
- for(const e of E){delete e.plain;delete e.author;e.of??=BEFORE[e.id];if(!e.of||e.of===e.id)delete e.of}
+ for(const e of E){delete e.plain;delete e.author;delete e.more;e.of??=BEFORE[e.id];if(!e.of||e.of===e.id)delete e.of}
  const map=JSON.parse(JSON.stringify(T.map));const other=map.uni.find(u=>u[0]==='o')[1];
- if(p==='marvel'){other.find(x=>x[0]===2025)[0]=2024.5;other.splice(other.findIndex(x=>x[0]===2014),0,[2012.3,2013.5])}
- else{other.find(x=>x[0]===2017)[1]=2024.1;delete map.dot;map.from=1987;map.years.unshift(1987);map.uni.find(u=>u[0]==='n')[1][0][0]=1987}
+ if(p==='marvel'){other.find(x=>x[0]===2025)[0]=2024.5;other[0][1]=2013.5}
+ else{other.find(x=>x[0]===2017)[1]=2024.1;other.find(x=>x[0]===2013)[1]=2016.4;other[0][0]=1999.1;other.unshift([1996.2,1996.6]);map.uni.find(u=>u[0]==='o')[2][0][1]=1996.2;delete map.dot;map.from=1987;map.years.unshift(1987);map.uni.find(u=>u[0]==='n')[1][0][0]=1987}
 res[p]={name:T.name,lanes:Object.entries(T.L).map(([k,[name,color,x]])=>({key:k,name:name.replace('New Ultimate','Ultimate'),color,x})),map:JSON.parse(JSON.stringify(map).replace('6160 New Ultimate','6160 Ultimate')),sections:chapters,entries:E,sources:[...T.sources.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(m=>[text(m[2]),m[1].replace(/&amp;/g,'&')])}}
 if(process.env.NEED){fs.writeFileSync(process.env.NEED,JSON.stringify(need));process.exit()}
 if(out)fs.writeFileSync(out,`// The reading order of the "Timeline - Marvel and DC" artifact, issue by issue. Made by scripts/timeline.cjs: change the artifact or that script, then run it again.\n// parts: [series, first year]. runs: [part, issue numbers], in reading order.\nimport type { TimelineData } from './timeline.ts';\nexport const TIMELINE: Record<'marvel' | 'dc', TimelineData> = ${JSON.stringify(res)};\n`);

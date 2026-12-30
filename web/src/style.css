@@ -36,9 +36,15 @@ section > .bar { margin-top: 0; }
 .top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px 28px; padding: 10px 24px; background: var(--bg); border-bottom: 1px solid var(--line); }
 .logo { display: flex; align-items: center; gap: 8px; font-size: 23px; text-decoration: none; }
 .logo svg { width: 25px; }
-nav { display: flex; gap: 22px; margin-right: auto; }
-nav a { text-decoration: none; padding: 10px 0; color: var(--dim); font-weight: 550; }
-nav a[aria-current] { color: var(--ink); }
+/* The tabs fill the height of the header, so the bar under the open one sits on its bottom line. */
+nav { display: flex; align-self: stretch; gap: 4px; margin: -10px auto -11px 0; }
+nav a { position: relative; flex-shrink: 0; display: flex; align-items: center; justify-content: center; text-decoration: none; padding: 0 14px; color: var(--dim); font-weight: 600; transition: color 0.15s; }
+nav a::after { content: ''; position: absolute; inset: auto 14px 0; height: 3px; border-radius: 3px 3px 0 0; background: #e4572e; transform: scaleX(0); transition: transform 0.18s; }
+nav a:hover, nav a[aria-current] { color: var(--ink); }
+nav a:hover::after { background: var(--line); transform: none; }
+nav a[aria-current]::after { background: #e4572e; transform: none; }
+nav a:focus-visible { outline-offset: -5px; border-radius: 10px; }
+@media (max-width: 900px) { nav { gap: 0; margin-left: -14px; } nav a { padding: 0 9px; } nav a::after { inset-inline: 9px; } }
 .icon { border: 0; background: none; width: 44px; height: 44px; padding: 11px; }
 .icon svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; }
 footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim); font-size: 14px; }
@@ -145,7 +151,9 @@ summary { cursor: pointer; font-weight: 550; }
   main { padding: 26px 16px 60px; }
   .top { flex-wrap: wrap; padding: 8px 16px; justify-content: space-between; }
   .search { order: 3; flex: 1 0 100%; }
-  nav { order: 4; width: 100%; margin: 0; justify-content: space-between; gap: 10px; }
+  nav { order: 4; width: calc(100% + 32px); margin: -4px -16px -9px; gap: 0; }
+  nav a { flex: 1; min-height: 46px; padding: 0 4px; }
+  nav a::after { inset-inline: 6px; }
   .top { position: static; }
   .rail { margin: 0 -16px; padding-inline: 16px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 22px 14px; }

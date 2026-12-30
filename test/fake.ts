@@ -83,15 +83,17 @@ export async function startFake() {
     // From the timeline. Amazing Spider-Man went back to its old numbers after #58 of 1999.
     { id: 140, gcd: null, name: 'Rann/Thanagar War', year: 2005, count: 6, type: 'Limited Series' },
     { id: 142, gcd: null, name: 'Nightwing Annual', year: 2021, count: 1, type: 'Annual Series' },
+    // Both began in 2015, the second in October.
+    { id: 150, gcd: null, name: 'Silk', year: 2015, count: 7, type: 'Single Issue' }, { id: 151, gcd: null, name: 'Silk', year: 2015, count: 19, type: 'Single Issue', later: 10 },
     { id: 130, gcd: null, name: 'Siege', year: 2010, count: 4, type: 'Limited Series' }, { id: 131, gcd: null, name: 'Siege', year: 2015, count: 4, type: 'Limited Series' },
     { id: 132, gcd: null, name: 'The Amazing Spider-Man', year: 1999, count: 58, type: 'Single Issue' }, { id: 133, gcd: null, name: 'The Amazing Spider-Man', year: 1963, count: 700, type: 'Single Issue' },
   ];
   type MetronEntry = (typeof METRON_SERIES)[number];
   const titled = (s: MetronEntry) => `${s.name}${s.type === 'Trade Paperback' ? ' TPB' : ''} (${s.year})`;
   const kind = (s: MetronEntry) => ({ id: 13, name: s.type });
-  const metronIssue = (s: MetronEntry, n: number) => ({
+  const metronIssue = (s: MetronEntry, n: number, m = n + ('later' in s ? Number(s.later) : 0)) => ({
     id: s.id * 1000 + n, series: { id: s.id, name: s.name, volume: 1, year_began: s.year }, number: String(n), issue: `${titled(s)} #${n}`,
-    cover_date: `${s.year + Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}-01`, store_date: null, image: `${base}/img/${s.id * 1000 + n}.png?verify=a`, cover_hash: '', modified: '2026-01-01T00:00:00Z',
+    cover_date: `${s.year + Math.floor(m / 12)}-${String((m % 12) + 1).padStart(2, '0')}-01`, store_date: null, image: `${base}/img/${s.id * 1000 + n}.png?verify=a`, cover_hash: '', modified: '2026-01-01T00:00:00Z',
   });
   const metronPage = (req: express.Request, all: unknown[]) => {
     const n = Number(req.query.page ?? 1);

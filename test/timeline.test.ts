@@ -40,7 +40,7 @@ test('the last chapters follow the dates, and nothing speaks of the present', ()
   for (const { entries, sections } of Object.values(TIMELINE)) {
     for (const [i, e] of entries.entries()) if (i) assert.ok(e.section >= entries[i - 1]!.section && e.section - entries[i - 1]!.section <= 1, e.id);
     const said = [...sections.flatMap((s) => [s.title, s.lead]), ...entries.flatMap((e) => [e.title, e.about, e.how ?? '', e.when])];
-    for (const words of said) assert.doesNotMatch(words.replace('Marvel NOW!', ''), /\btoday\b|\bnow\b(?! on)|\bcurrent|still running|\bto now\b|\bsince\b|so far|new ultimate/i, words);
+    for (const words of said) assert.doesNotMatch(words.replace(/Marvel NOW!|You Really Got Me Now/, ''), /\btoday\b|\bnow\b(?! on)|\bcurrent|still running|\bto now\b|\bsince\b|so far|new ultimate/i, words);
   }
   const at = (id: string) => TIMELINE.marvel.entries.findIndex((e) => e.id === `marvel-${id}`);
   const order = ['axe', 'inv', 'ithor', 'us1', 'ul1', 'oyi', 'ul2', 'owud', 'imper', 'end', 'fin', 'arm', 'kx', 'av26'].map(at);
@@ -77,6 +77,12 @@ test('two series of the same name are told apart by year, and nothing is asked t
   assert.equal(await match('marvel-alias').then((m) => m.missing), 10);
   assert.deepEqual([once > asked, box.fake.log.length], [true, once]);
   assert.equal((await get('/api/timeline/story/marvel-alias')).parts[0].tried, true);
+});
+
+test('two series of the same name and year are told apart by when their issues came out', async () => {
+  assert.deepEqual([await match('marvel-silk1'), await match('marvel-silk2')], [{ missing: 0 }, { missing: 0 }]);
+  assert.deepEqual(await issues('marvel-silk1'), [1, 2, 3, 4, 5, 6, 7].map((n) => METRON + 150000 + n));
+  assert.deepEqual(await issues('marvel-silk2'), Array.from({ length: 19 }, (_, i) => METRON + 151001 + i));
 });
 
 test('a series that went back to its old numbers is found in both places', async () => {

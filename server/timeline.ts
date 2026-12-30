@@ -12,6 +12,8 @@ import { TIMELINE } from './timeline-data.ts';
 export interface TimelineEntry {
   id: string; section: number; lane: string; also?: string[]; title: string; when: string; years: number[]; by: string; about: string; how?: string; main?: number;
   parts: (string | number | null)[][]; runs: (string | number)[][]; open?: number; out?: string; next?: string[]; of?: string;
+  /** [on sale from, on sale before], where another series of the same name began the same year. */
+  sold?: (string | null)[];
 }
 export interface TimelineData {
   name: string; lanes: { key: string; name: string; color: string; x: number }[]; map: unknown; sections: { title: string; lead: string; lanes: string[] }[]; entries: TimelineEntry[]; sources: string[][];
@@ -49,7 +51,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   const note = <T,>(key: string) => { const row = db.prepare('SELECT value FROM timeline_notes WHERE key = ?').get(key); return row ? (JSON.parse(String(row.value)) as T) : null; };
   const setNote = (key: string, value: unknown) => void (value === null ? db.prepare('DELETE FROM timeline_notes WHERE key = ?').run(key) : db.prepare('INSERT OR REPLACE INTO timeline_notes (key, value) VALUES (?, ?)').run(key, JSON.stringify(value)));
   /** Which series a part stands for. A year makes the name exact, so a correction then holds everywhere. */
-  const seriesKey = (e: Entry, p: Part) => `series:${p.year ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
+  const seriesKey = (e: Entry, p: Part) => `series:${p.year && !e.sold ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
   interface Link { series: number | null; tried: number }
 
   const editsOf = () => new Map((db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'edit:' AND key < 'edit;'").all() as { key: string; value: string }[]).map((r) => [r.key.slice(5), JSON.parse(r.value) as Edit]));
@@ -139,6 +141,11 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
         const [from, to] = e.years as [number, number];
         // An issue you added can be from any year.
         if (!added && (year < from - 1 || year > to + 1)) continue;
+        // Two series of one name can begin the same year. A cover is dated two months late.
+        if (!added && e.sold) {
+          const sold = issue.store ?? (issue.date && new Date(Date.parse(issue.date.replaceAll('-00', '-01')) - 61 * DAY).toISOString().slice(0, 10));
+          if (sold && ((e.sold[0] && sold < e.sold[0]) || (e.sold[1] && sold >= e.sold[1]))) continue;
+        }
         const score = [p.year && s.year ? Math.min(2, Math.abs(p.year - s.year)) : 0, year < from ? from - year : year > to ? year - to : 0, s.mine ? 0 : 1, fromMetron(s.id) ? 0 : 1, -(s.year ?? 0)];
         const first = best ? score.findIndex((n, i) => n !== best!.score[i]) : 0;
         if (first >= 0 && (!best || score[first]! < best.score[first]!)) best = { issue, series: s, score };
