@@ -76,8 +76,8 @@ export function Stats() {
     <>
       <h1>Stats</h1>
       <div className="figures"><p><b>{data.issues}</b>{data.issues === 1 ? 'issue' : 'issues'}</p></div>
-      <div className="columns">{bars('Most-read series', data.series)}{bars('Publishers', data.publishers)}
-        {bars('Characters', data.characters)}{bars('Writers', data.writers)}{bars('Artists', data.artists)}</div>
+      <div className="columns">{bars('Most-read series', data.series)}{bars('Most-read publishers', data.publishers)}
+        {bars('Most-seen characters', data.characters)}{bars('Most-read writers', data.writers)}{bars('Most-read artists', data.artists)}</div>
       {waiting > 0 && <p className="dim" role="status">Characters, writers and artists are based on {data.known} of {data.all} issues. The rest is being fetched, about ten a minute, even with this page closed.</p>}
       <p className="foot"><a className="button" href="/api/export" download>Export everything</a></p>
     </>
