@@ -1,34 +1,28 @@
 name: Deploy
-
 on:
   push:
     branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 concurrency:
   group: deploy
   cancel-in-progress: false
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-
+      - name: Keep the worker named floppies
+        run: |
+          node -e 'const s = require("fs").readFileSync("wrangler.jsonc", "utf8"); const m = s.match(/"name"\s*:\s*"([^"]+)"/); if (!m || m[1] !== "floppies") { console.error(`wrangler.jsonc says ${m && m[1]}: it must stay "floppies", or the deploy starts a second worker with an empty log.`); process.exit(1); } console.log("Worker name: floppies");'
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-
       - run: npm ci
-
       - run: npm run typecheck
-
       - run: npm test
-
       - name: Deploy to Cloudflare
         run: npm run deploy
         env:
