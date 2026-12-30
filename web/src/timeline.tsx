@@ -8,7 +8,7 @@ type Publisher = 'marvel' | 'dc';
 interface Lane { key: string; name: string; color: string; x: number }
 interface MapData {
   h: number; end: number; Y: Record<string, number>; uni: [string, [number, number][], [string, number, 'start' | 'end', number][]][]; cross: [string, string, number][];
-  box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; dot?: { lane: string; at: number; label: string }; years: number[]; from?: number;
+  box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; years: number[]; from?: number;
 }
 interface Entry { id: string; section: number; lane: string; also: string[]; title: string; year: number | null; issues: string[]; total: number; read: number; finished: boolean; passed: boolean; out: boolean; sale: string | null }
 interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
@@ -129,8 +129,9 @@ function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: nu
   const { map, lanes, entries, sections } = page;
   const box = useRef<HTMLDivElement>(null);
   const W = 1180, L = 14, R = 14;
-  const from = map.from ?? 2000;
-  const x = (year: number) => L + ((Math.max(year, from) - from) / (map.end - from)) * (W - L - R);
+  // What came before 2000 is squeezed into a short stretch at the start.
+  const from = map.from ?? 2000, squeeze = from < 2000 ? 2 / (2000 - from) : 1, zero = 2000 - (2000 - from) * squeeze;
+  const x = (year: number) => { const at = Math.max(year, from); return L + (((at < 2000 ? 2000 - (2000 - at) * squeeze : at) - zero) / (map.end - zero)) * (W - L - R); };
   // Battleworld is a box, not a line.
   const y = (key: string) => map.Y[key] ?? map.box!.y + map.box!.h / 2;
   const color = (key: string) => lanes.find((l) => l.key === key)!.color;
@@ -148,7 +149,6 @@ function Rails({ page, at, pick }: { page: Page; at: Entry[]; pick: (section: nu
       {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
       {map.uni.map(([key, spans, labels]) => <g key={key}>{spans.map(([a, b]) => <path key={a} d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" />)}
         {labels.map(([text, year, anchor, dy]) => <text key={text} x={x(year)} y={map.Y[key]! + dy} textAnchor={anchor}>{text}</text>)}</g>)}
-      {map.dot && <><circle cx={x(map.dot.at)} cy={map.Y[map.dot.lane]} r="11" className="station" stroke={color(map.dot.lane)} /><text x={x(map.dot.at)} y={map.Y[map.dot.lane]! + 32} textAnchor="middle">{map.dot.label}</text></>}
       {here.map(({ e, x: spot }) => { const cross = `M${spot - 8} ${y(e.lane) - 8}l16 16m0 -16l-16 16`; return <g key={e.id} className="here"><path d={cross} /><path d={cross} /></g>; })}
       {bounds.map(([a, b], n) => b > a && <rect key={n} className="hit" x={x(a)} y="0" width={x(b) - x(a)} height={map.h} onClick={() => pick(n)}><title>{sections[n]!.title}</title></rect>)}
     </svg></div>

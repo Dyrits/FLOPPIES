@@ -76,16 +76,19 @@ dc:{from:9,list:[
  ['DC K.O.','2025–26. An event in the main line. The two lines stay independent.','pa','bf af2 ae ag2 ko jlub ab3 aw3 as3 mm2'],
  ['After DC K.O.','2026. New series in both lines.','pa','lobo bwom dstr afg su6 fire agg ab4 zata aga aca aws4 su7 asn byd teent cass btw su8 bark'],
  ['Absolute Justice','2027. The heroes of the Absolute line in one event.','pa','ab5 abc aj']]}};
-// Stories the artifact doesn't have, each placed after another one, or at the very start.
+// Stories the artifact doesn't have, each placed after another one, or in a chapter of its own at the start.
 const EXTRA={marvel:{list:[
  ['sym99',{id:'ava',lane:'o',title:'Aliens vs. Avengers',years:[2024,2025],by:'Jonathan Hickman, Esad Ribić',about:'Xenomorphs reach an Earth many years in the future, and the Avengers left to face them have grown old.',how:'Stands alone. Horror, by the writer and artist of Secret Wars.',parts:[['Aliens vs. Avengers',null]],runs:[[0,'1 2 3 4']]}]]},
-dc:{lead:'Optional. From 2000 on, except for The Long Halloween.',first:[
- {id:'tlh',lane:'n',title:'Batman: The Long Halloween',years:[1996,1997],by:'Jeph Loeb, Tim Sale',about:'A killer strikes on every holiday, while Gotham’s crime families are at war.',how:'Set early in Batman’s career, so no other reading needed. Stylised art, full of shadows.',parts:[['Batman: The Long Halloween',null]],runs:[[0,'1 2 3 4 5 6 7 8 9 10 11 12 13']]}],
+dc:{first:{title:'Batman before 2000',lead:'1987–2000. Optional. Four older stories that later Batman writers keep coming back to.',lanes:['n'],list:[
+ {id:'by1',lane:'n',title:'Batman, Year One',years:[1987,1987],by:'Frank Miller, David Mazzucchelli',about:'Bruce Wayne and Jim Gordon each spend a first year in a corrupt Gotham.',how:'Easy to start here. Sober 1980s art.',parts:[['Batman',null]],runs:[[0,'404 405 406 407']]},
+ {id:'tkj',lane:'n',title:'Batman: The Killing Joke',years:[1988,1988],by:'Alan Moore, Brian Bolland',about:'The Joker tries to prove that one bad day can break anyone.',how:'A one-shot. Set later in Batman’s career than the other stories here. Read it before Three Jokers. Content warning: graphic violence, including against a woman.',parts:[['Batman: The Killing Joke',null]],runs:[[0,'1']]},
+ {id:'tlh',lane:'n',title:'Batman: The Long Halloween',years:[1996,1997],by:'Jeph Loeb, Tim Sale',about:'A killer strikes on every holiday, while Gotham’s crime families are at war.',how:'Best after Year One, but it also works on its own. Stylised art, full of shadows.',parts:[['Batman: The Long Halloween',null]],runs:[[0,'1 2 3 4 5 6 7 8 9 10 11 12 13']]},
+ {id:'dv',lane:'n',title:'Batman: Dark Victory',years:[1999,2000],by:'Jeph Loeb, Tim Sale',about:'A new killer is at work in Gotham after the Holiday murders.',how:'The sequel to The Long Halloween, so read that first.',parts:[['Batman: Dark Victory',null]],runs:[[0,'0 1 2 3 4 5 6 7 8 9 10 11 12 13']]}]},
  list:[
  ['wk',{id:'cotn',lane:'o',title:'Batman: Creature of the Night',years:[2017,2019],by:'Kurt Busiek, John Paul Leon',about:'In 1968 Boston, a boy who loves Batman comics loses his parents, and a familiar figure appears.',how:'Stands alone, but goes best after Superman: Secret Identity, by the same writer.',parts:[['Batman: Creature of the Night',null]],runs:[[0,'1 2 3 4']]}],
  ['bz3',{id:'com',lane:'o',title:'Batman: City of Madness',years:[2023,2024],by:'Christian Ward',about:'Something gets out of the other Gotham, buried far below the city.',how:'Read Court of Owls first. Cosmic horror, for adult readers.',parts:[['Batman: City of Madness',null]],runs:[[0,'1 2 3']]}]]}};
 // The timeline has no "today": what was said about the present is said about the story instead.
-const TIMELESS={'marvel-smls':{about:'Peter Parker ages in real time from the 1960s on.'},'marvel-inv':{how:'Start of the second Ultimate line. It opens in 616.'},'marvel-inc':{about:'Miles Morales visits the Ultimate universe of 6160.'},'marvel-fin':{about:'A farewell to the Ultimate universe of 6160.'},
+const TIMELESS={'dc-tj':{how:'Read The Killing Joke and Under the Red Hood first. Sits a little outside the main continuity.'},'marvel-smls':{about:'Peter Parker ages in real time from the 1960s on.'},'marvel-inv':{how:'Start of the second Ultimate line. It opens in 616.'},'marvel-inc':{about:'Miles Morales visits the Ultimate universe of 6160.'},'marvel-fin':{about:'A farewell to the Ultimate universe of 6160.'},
 'marvel-dmd99':{about:'The Doom of 2099 travels back to face the Doom of the present.'},'marvel-cap25':{about:'Chip Zdarsky’s Captain America.'},'marvel-av26':{about:'Chip Zdarsky’s Avengers.'},'marvel-dd':{how:'Easy to start here. The story ends in Devil’s Reign. Drawn by the artist of the 2024 Ultimate Spider-Man.'},
 'marvel-immx':{how:'Read Hickman’s X-Men first, up to Inferno. #5–7 run alongside A.X.E.: Judgment Day. The story ends in Fall of the House of X.'},
 'dc-wyo':{about:'Two stories told in turns: Diana’s present, and her origin.',how:'Read the issues in number order. The Lies is the present, Year One is the origin. If you only want the origin, read #2–14, even numbers only.'},
@@ -104,9 +107,14 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  {const {from,list}=CHAPTERS[p];const rest=new Map(E.splice(E.findIndex(e=>e.section===from)).map(e=>[e.id,e]));chapters.length=from;
   for(const [title,lead,lanes,ids] of list){chapters.push({title,lead,lanes:[...lanes]});for(const id of ids.split(' ')){const e=rest.get(p+'-'+id);if(!e)throw new Error('Not in the artifact: '+id);rest.delete(e.id);E.push({...e,section:chapters.length-1})}}
   if(rest.size)throw new Error('Give these a chapter: '+[...rest.keys()].join(' '))}
- {const {first,lead,list}=EXTRA[p];const own=(e,section)=>({...e,id:p+'-'+e.id,section,plain:false,author:''});
+ {const {first,list}=EXTRA[p];const own=(e,section)=>({...e,id:p+'-'+e.id,section,plain:false,author:''});
   for(const [after,e] of list){const at=E.findIndex(o=>o.id===p+'-'+after);if(at<0)throw new Error('Not in the artifact: '+after);E.splice(at+1,0,own(e,E[at].section))}
-  if(first)E.unshift(...first.map(e=>own(e,0)));if(lead)chapters[0].lead=lead}
+  if(first){const {list,...chapter}=first;for(const e of E)e.section++;chapters.unshift(chapter);E.unshift(...list.map(e=>own(e,0)))}
+  // The artifact's first DC chapter is three here, each from a story on.
+  if(p==='dc'){const cuts=[['ryo','Gotham and Metropolis','2000–04. Optional. New starts for Batman’s allies, Superman and Wonder Woman.'],['cw3','Identity Crisis','2004–05. Optional. A murder shakes the heroes, and Green Lantern begins again.'],['nyo','The road to Infinite Crisis','2005–07. Optional. The last stories before the event, some of them running alongside it.']];
+   const at=cuts.map(([id])=>E.findIndex(e=>e.id==='dc-'+id)),end=E.findIndex(e=>e.section===2);if(at.some((n,i)=>n<0||n>=end||(i&&n<=at[i-1])))throw new Error('The first DC chapter changed');
+   E.forEach((e,i)=>{if(i>=end)e.section+=2;else if(i>=at[0])e.section=i>=at[2]?3:i>=at[1]?2:1});
+   chapters.splice(1,1,...cuts.map(([,title,lead])=>({title,lead,lanes:['n']})))}}
  for(const e of E){Object.assign(e,TIMELESS[e.id]);if(e.how)e.how=e.how.replace(/ ?Still running\./,'').trim();if(!e.how)delete e.how;
   const [a,b]=e.years;e.when=b===9999?`from ${a}`:a===b?String(a):`${a}–${String(a).slice(0,2)===String(b).slice(0,2)?String(b).slice(2):b}`;
   for(const f of ['title','about','how'])if(PRESENT.test(e[f]||''))throw new Error(`${e.id} speaks of the present: ${e[f]}`)}
@@ -124,7 +132,7 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  for(const e of E){delete e.plain;delete e.author}
  const map=JSON.parse(JSON.stringify(T.map));const other=map.uni.find(u=>u[0]==='o')[1];
  if(p==='marvel')other.find(x=>x[0]===2025)[0]=2024.5;
- else{other.find(x=>x[0]===2017)[1]=2024.1;map.from=1996;map.years.unshift(1996);map.uni.find(u=>u[0]==='n')[1][0][0]=1996}
+ else{other.find(x=>x[0]===2017)[1]=2024.1;delete map.dot;map.from=1987;map.years.unshift(1987);map.uni.find(u=>u[0]==='n')[1][0][0]=1987}
 res[p]={name:T.name,lanes:Object.entries(T.L).map(([k,[name,color,x]])=>({key:k,name:name.replace('New Ultimate','Ultimate'),color,x})),map:JSON.parse(JSON.stringify(map).replace('6160 New Ultimate','6160 Ultimate')),sections:chapters,entries:E,sources:[...T.sources.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(m=>[text(m[2]),m[1].replace(/&amp;/g,'&')])}}
 if(out)fs.writeFileSync(out,`// The reading order of the "Timeline - Marvel and DC" artifact, issue by issue. Made by scripts/timeline.cjs: change the artifact or that script, then run it again.\n// parts: [series, first year]. runs: [part, issue numbers], in reading order.\nimport type { TimelineData } from './timeline.ts';\nexport const TIMELINE: Record<'marvel' | 'dc', TimelineData> = ${JSON.stringify(res)};\n`);
 if(process.env.LOG){console.log(log.join('\n'));for(const p in res)for(const e of res[p].entries)console.log(e.id,'|',e.title,'|',e.parts.map(q=>q.join('/')).join('; '),'|',e.runs.length>8?e.runs.length+' runs':JSON.stringify(e.runs).slice(0,160));for(const p in res)console.log(p,res[p].entries.length,res[p].entries.reduce((n,e)=>n+e.runs.reduce((m,r)=>m+r[1].split(' ').length,0),0),'issues')}

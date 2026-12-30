@@ -194,7 +194,6 @@ summary { cursor: pointer; font-weight: 550; }
 .map .tick-label { fill: var(--dim); font: 14px 'Geist Variable', system-ui, sans-serif; }
 .map .year { stroke: var(--line); }
 .map .cross { stroke: var(--dim); stroke-width: 2.5; stroke-dasharray: 2 6; stroke-linecap: round; }
-.map .station { fill: var(--card); stroke-width: 6; }
 /* A cross, on a wider one in the colour of the card so it stands out from any line. */
 .map .here path { stroke: var(--card); stroke-width: 11; stroke-linecap: round; }
 .map .here path + path { stroke: var(--ink); stroke-width: 5; }
