@@ -106,11 +106,11 @@ test('the timeline one is the first unread issue, shown only when no card has it
   await read([METRON + 102003]);
   p = await page();
   assert.deepEqual([p.reading[0].number, p.direct.entry, p.direct.number], ['4', added, '2'], 'a gap left behind is the first unread one');
-  for (const hold of ['paused', 'dropped']) {
-    await box.call('PATCH', `/api/series/${FERRY}`, { hold });
-    p = await page();
-    assert.deepEqual([p.reading.some((c: any) => c.entry === added), p.direct.entry, p.direct.number], [false, added, '2'], `a ${hold} series keeps its place in the order`);
-  }
+  await box.call('PATCH', `/api/series/${FERRY}`, { hold: 'paused' });
+  p = await page();
+  assert.deepEqual([p.reading.some((c: any) => c.entry === added), p.direct.entry, p.direct.number], [false, added, '2'], 'a paused series keeps its place in the order');
+  await box.call('PATCH', `/api/series/${FERRY}`, { hold: 'dropped' });
+  assert.equal((await page()).direct.entry, FIRST, 'a dropped one does not');
   await box.call('PATCH', `/api/series/${FERRY}`, { hold: 'reading' });
   await box.call('POST', '/api/reads/remove', { items: [{ ref: METRON + 102003 }] });
   await box.call('POST', '/api/reads/undo', undo);
@@ -228,4 +228,44 @@ test('a mixed reading order survives a change', () => {
   assert.equal(says([{ from: 0, numbers: ['0', '1', '4'] }, { from: 1, numbers: ['8'] }]), '0/0 0/1 1/8 0/4');
   assert.equal(says([{ from: 1, numbers: null }, { from: null, numbers: ['5'] }]), '0/7 0/8 1/5');
   assert.deepEqual(expand('1-3, 5, ½ 8+'), { numbers: ['1', '2', '3', '5', '½', '8'], from: '8' });
+});
+
+test('a story and the library share one status for each series', async () => {
+  const id = (await box.call('POST', '/api/timeline/marvel', { title: 'Both', about: '', lane: 'm', after: '', parts: [{ series: FERRY, numbers: '1-2' }, { series: HARBOUR, numbers: '20-22' }] })).body.id;
+  for (const s of [FERRY, HARBOUR]) await box.call('PATCH', `/api/series/${s}`, { inLibrary: false });
+  const shelf = async (s: number) => { const x = (await get('/api/series')).find((y: any) => y.id === s); return x ? x.hold : 'out'; };
+  const set = async (body: object) => (await box.call('PATCH', `/api/timeline/story/${id}`, body)).body.undo;
+  const here = async () => (await page()).reading.some((c: any) => c.entry === id);
+  assert.equal(await shelf(FERRY), 'out');
+  const undo = await set({ reading: true });
+  assert.deepEqual([await shelf(FERRY), await shelf(HARBOUR), await here()], ['reading', 'out', true], 'starting it puts its series in the library');
+  await box.call('POST', '/api/timeline/restore', { status: undo });
+  assert.deepEqual([await shelf(FERRY), await here()], ['out', false]);
+  await set({ reading: true });
+  await set({ reading: false });
+  assert.deepEqual([await shelf(FERRY), await here()], [null, false], 'paused with nothing read is to read');
+  await box.call('PATCH', `/api/series/${FERRY}`, { hold: 'reading' });
+  assert.equal(await here(), true, 'started in the library, started here');
+  await box.call('PATCH', `/api/series/${FERRY}`, { hold: 'paused' });
+  assert.deepEqual([await shelf(FERRY), await here()], [null, false]);
+  // Reading on brings in the next series.
+  const { undo: one } = (await read([METRON + 102001])).body;
+  assert.deepEqual([await shelf(FERRY), await shelf(HARBOUR), await here()], [null, 'out', true]);
+  await set({ reading: false });
+  assert.deepEqual([await shelf(FERRY), await here()], ['paused', false]);
+  const { undo: two } = (await read([METRON + 102002])).body;
+  assert.deepEqual([await shelf(HARBOUR), await here()], ['reading', true], 'the next one joins the library');
+  let s = await get(`/api/timeline/story/${id}`);
+  assert.deepEqual(s.parts.map((p: any) => [p.series.done, p.series.total, p.series.hold]), [[2, 6, null], [0, 250, 'reading']]);
+  await set({ series: HARBOUR, hold: 'paused' });
+  assert.deepEqual([await shelf(HARBOUR), await here()], [null, false], 'pausing the next series puts the story aside');
+  await set({ series: HARBOUR, hold: 'reading' });
+  assert.equal(await here(), true);
+  await set({ series: HARBOUR, hold: 'dropped' });
+  assert.deepEqual([await shelf(HARBOUR), await here(), (await page()).direct?.entry === id], ['dropped', false, false]);
+  assert.equal((await box.call('PATCH', `/api/timeline/story/${id}`, { series: 1, hold: 'paused' })).status, 404);
+  await box.call('POST', '/api/reads/undo', two);
+  assert.equal(await shelf(HARBOUR), 'out');
+  await box.call('POST', '/api/reads/undo', one);
+  await box.call('DELETE', `/api/timeline/story/${id}`);
 });

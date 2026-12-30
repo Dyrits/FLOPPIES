@@ -197,7 +197,15 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   });
 
   /** Your word on a story: suggest it, or leave it alone. Reading an issue of it afterwards makes up for a pause. */
+  /** A story started or put aside by hand, until something in it is read. Everything else follows from the status of its series. */
   interface Wish { on: boolean; after: number }
+  // A wrapped series counts as read, and an issue nobody has can't be waited for.
+  const waits = (i: Placed) => !i.read && !i.skipped && !i.lost && i.series?.hold !== 'wrapped';
+  /** What is waiting in a story: what follows the furthest issue read, then gaps before it. */
+  const waiting = (list: Placed[]) => {
+    const cut = list.findLastIndex((i) => i.read) + 1;
+    return [...list.slice(cut), ...list.slice(0, cut)].filter((i) => i.out && waits(i));
+  };
 
   function page(publisher: Publisher) {
     const { items, links, reads, skipped } = look();
@@ -205,8 +213,6 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     const noted = (kind: string) => (db.prepare('SELECT key, value FROM timeline_notes WHERE key >= ? AND key < ?').all(`${kind}:`, `${kind};`) as { key: string; value: string }[]).map((r) => [r.key.slice(kind.length + 1), JSON.parse(r.value)] as const);
     const passed = new Set(noted('passed').map(([key]) => key));
     const wishes = new Map(noted('reading') as [string, Wish][]);
-    // A wrapped series counts as read, and an issue nobody has can't be waited for.
-    const waits = (i: Placed) => !i.read && !i.skipped && !i.lost && i.series?.hold !== 'wrapped';
     const all = entriesOf(publisher).map((e) => {
       const { list, used } = items(e);
       const last = Math.max(0, ...list.map((i) => i.read));
@@ -228,12 +234,9 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       }
       return known;
     };
-    const ready = (x: Story) => (i: Placed) => i.out && waits(i) && (x.wish === true || !i.series || statusOf(i.series) !== 'aside');
+    const ready = (i: Placed) => i.out && waits(i) && (!i.series || statusOf(i.series) !== 'aside');
     /** What is left of a story: what follows the furthest issue read, then gaps before it. */
-    const left = (x: Story) => {
-      const cut = x.list.findLastIndex((i) => i.read) + 1;
-      return [...x.list.slice(cut), ...x.list.slice(0, cut)].filter(ready(x));
-    };
+    const left = (x: Story) => waiting(x.list).filter(ready);
     const show = (x: Story, i: Placed) => {
       const p = x.e.parts[i.part]!;
       return { entry: x.e.id, title: x.e.title, name: p.name, part: i.part, number: i.number, issue: i.issue, hasCover: i.hasCover, tried: lately(links.get(seriesKey(x.e, p))) };
@@ -252,10 +255,10 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     const follow: { x: Story; series: SeriesRow }[] = [];
     for (const [series, list] of Map.groupBy(timeline, ({ i }) => i.series!)) {
       if (statusOf(series) !== 'reading' || (series.hold !== 'reading' && !list.some(({ i }) => i.read))) continue;
-      const next = list.slice(list.findLastIndex(({ i }) => i.read) + 1).find(({ x, i }) => !x.passed && ready(x)(i));
+      const next = list.slice(list.findLastIndex(({ i }) => i.read) + 1).find(({ x, i }) => !x.passed && ready(i));
       if (next) follow.push({ x: next.x, series });
     }
-    for (const { x, series } of follow) if (![...picked].some((o) => o !== x && o.wish !== false && o.list.some((i) => i.series === series && ready(o)(i)))) picked.add(x);
+    for (const { x, series } of follow) if (![...picked].some((o) => o !== x && o.wish !== false && o.list.some((i) => i.series === series && ready(i)))) picked.add(x);
 
     const keyOf = (x: Story, i: Placed) => `${i.issue ?? `${x.e.id}/${i.part}/${i.number}`}`;
     const offered = new Set<string>();
@@ -267,8 +270,8 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       return [{ x, card: { ...show(x, first), read: x.read, total: x.list.length } }];
     });
     // Always the first unread issue of the whole order, gaps included. Left out when a card shows that very issue.
-    // Pausing takes a story or a series off the top, not out of the order: a long series can hold many stories. Skipping is what passes one over.
-    const unread = (i: Placed) => i.out && waits(i);
+    // Pausing takes a story or a series off the top, not out of the order: a long series can hold many stories. Skipping a story or dropping a series is what passes one over.
+    const unread = (i: Placed) => i.out && waits(i) && i.series?.hold !== 'dropped';
     const direct = all.find((x) => !x.passed && x.list.some(unread));
     const first = direct && direct.list.find(unread)!;
     const apart = first && !offered.has(keyOf(direct, first));
@@ -302,19 +305,107 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   };
   function story(id: string) {
     const e = entry(id);
-    const { items, links } = look();
+    const { items, links, reads, skipped } = look();
     const { list, used } = items(e);
+    const counts = (s: SeriesRow) => {
+      const all = issuesOf(s).inOrder;
+      return { hold: s.hold, inLibrary: s.mine, total: all.length, done: all.filter((i) => reads.has(i.id)).length, skipped: all.filter((i) => skipped.has(i.id) && !reads.has(i.id)).length };
+    };
     return {
-      id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)), wish: note<Wish>(`reading:${id}`)?.on ?? null,
+      id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)),
       out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ?? null, edited: Boolean(e.edited),
       parts: e.parts.map((p, part) => {
         const s = used.get(part);
         const mine = list.filter((i) => i.part === part);
         const link = links.get(seriesKey(e, p));
-        return { name: p.name, year: p.year, numbers: ranges(mine.map((i) => i.number)), written: written(e, part, mine), fixed: Boolean(p.series), series: s ? { id: s.id, name: s.name, year: s.year } : null, missing: mine.filter((i) => !i.issue && i.out).length, tried: lately(link), corrected: Boolean(link?.series) };
+        return { name: p.name, year: p.year, numbers: ranges(mine.map((i) => i.number)), written: written(e, part, mine), fixed: Boolean(p.series), series: s ? { id: s.id, name: s.name, year: s.year, ...counts(s) } : null, missing: mine.filter((i) => !i.issue && i.out).length, tried: lately(link), corrected: Boolean(link?.series) };
       }),
       items: list.map(({ series: _, lost: __, sold: ___, ...i }) => i),
     };
+  }
+
+  // ---- starting and pausing: one status for each series, the same as in the library
+  interface Before { id: string; wish: Wish | null; passed: boolean; series: { id: number; hold: string | null; inLibrary: number }[] }
+  const setSeries = (s: SeriesRow, hold: string | null) => void db.prepare('UPDATE series SET hold = ?, in_library = 1, updated_at = ? WHERE id = ?').run(hold, Date.now(), s.id);
+  const lastRead = () => Number(db.prepare('SELECT MAX(id) AS n FROM reads').get()!.n ?? 0);
+  /** What puts everything back as it was. */
+  const before = (id: string, list: Placed[]): Before => ({
+    id, wish: note<Wish>(`reading:${id}`), passed: Boolean(note(`passed:${id}`)),
+    series: [...new Set(list.flatMap((i) => i.series ?? []))].map((s) => ({ id: s.id, hold: s.hold, inLibrary: s.mine })),
+  });
+  const started = (s: SeriesRow) => { const { reads } = look(); return issuesOf(s).inOrder.some((i) => reads.has(i.id)); };
+  /** The series of the next issue joins the library as being read. The others follow when their turn comes. */
+  function begin(list: Placed[]) {
+    const left = waiting(list);
+    const next = left.find((i) => i.series?.hold !== 'dropped') ?? left[0];
+    if (next?.series && !(next.series.mine && next.series.hold === 'reading')) setSeries(next.series, 'reading');
+  }
+  /** Nothing read yet means it goes back to the ones to read. */
+  const pause = (s: SeriesRow) => setSeries(s, started(s) ? 'paused' : null);
+  function read(id: string, on: boolean) {
+    const { list } = look().items(entry(id));
+    const undo = before(id, list);
+    const series = new Set(waiting(list).flatMap((i) => i.series ?? []));
+    db.transaction(() => {
+      if (on) {
+        setNote(`passed:${id}`, null);
+        for (const s of series) if (s.hold === 'paused' || (!s.mine && started(s))) setSeries(s, 'reading');
+        begin(list);
+      } else for (const s of series) if (s.mine && (s.hold === 'reading' || (!s.hold && started(s)))) pause(s);
+      setNote(`reading:${id}`, { on, after: lastRead() } satisfies Wish);
+    });
+    return { undo };
+  }
+  /** Starts, pauses or drops one series of a story. */
+  function status(id: string, key: number, hold: 'reading' | 'paused' | 'dropped') {
+    const { list } = look().items(entry(id));
+    const s = list.find((i) => i.series?.id === key)?.series;
+    if (!s) throw new HttpError(404, 'That series is not in this story.');
+    const undo = before(id, list);
+    db.transaction(() => {
+      if (hold === 'paused') pause(s); else setSeries(s, hold);
+      // The rest of a story goes on without a dropped series.
+      if (hold !== 'dropped') changed(key, hold === 'reading');
+      if (hold === 'reading') { setNote(`passed:${id}`, null); setNote(`reading:${id}`, { on: true, after: lastRead() } satisfies Wish); }
+    });
+    return { undo };
+  }
+  /** A series got another status: the stories you started or put aside by hand go along. */
+  function changed(key: number, on: boolean) {
+    const { items, byId } = look();
+    const s = byId.get(key);
+    if (!s || (!on && started(s))) return;
+    for (const publisher of Object.keys(shipped) as Publisher[]) for (const e of entriesOf(publisher)) {
+      const wish = note<Wish>(`reading:${e.id}`);
+      if (on && wish?.on !== false) continue;
+      const { list } = items(e);
+      if (on) { if (list.some((i) => i.series === s)) setNote(`reading:${e.id}`, null); continue; }
+      if (waiting(list)[0]?.series !== s) continue;
+      // Without anything read, the series can't say that it was paused. A story already on its way has to.
+      if (list.some((i) => i.read)) setNote(`reading:${e.id}`, { on: false, after: lastRead() } satisfies Wish);
+      else if (wish) setNote(`reading:${e.id}`, null);
+    }
+  }
+  /** What is next in a story you read on in is in the library as well. Gives what that series was before. */
+  function advance(issue: number): Before['series'] {
+    const { items } = look();
+    for (const publisher of Object.keys(shipped) as Publisher[]) for (const e of entriesOf(publisher)) {
+      const { list } = items(e);
+      if (!list.some((i) => i.issue === issue)) continue;
+      const s = note(`passed:${e.id}`) ? null : waiting(list)[0]?.series;
+      if (!s || s.mine || s.hold || started(s)) return [];
+      setSeries(s, 'reading');
+      return [{ id: s.id, hold: s.hold, inLibrary: s.mine }];
+    }
+    return [];
+  }
+  function putBack(b: Before) {
+    entry(b.id);
+    db.transaction(() => {
+      setNote(`reading:${b.id}`, b.wish && { on: Boolean(b.wish.on), after: Number(b.wish.after) || 0 });
+      setNote(`passed:${b.id}`, b.passed ? 1 : null);
+      for (const s of b.series) db.prepare('UPDATE series SET hold = ?, in_library = ? WHERE id = ?').run(s.hold, s.inLibrary, s.id);
+    });
   }
 
   // ---- looking series up
@@ -344,6 +435,8 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       }
     }
     setNote(key, { series: link?.series ?? null, tried: Date.now() } satisfies Link);
+    // Started before its series was known.
+    if (note<Wish>(`reading:${id}`)?.on) begin(look().items(entry(id)).list);
     return { missing: missing() };
   }
   /** Your correction of a match, or null to go back to the automatic one. */
@@ -516,11 +609,17 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     });
   }
 
+  // Once: stories were started here without their series, and a series could be paused before it was begun.
+  if (!note('synced')) db.transaction(() => {
+    db.prepare("UPDATE series SET hold = NULL WHERE hold = 'paused' AND NOT EXISTS (SELECT 1 FROM reads r JOIN issues i ON r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT) WHERE i.series_id = series.id)").run();
+    for (const publisher of Object.keys(shipped) as Publisher[]) for (const e of entriesOf(publisher)) if (note<Wish>(`reading:${e.id}`)?.on) begin(look().items(e).list);
+    setNote('synced', 1);
+  });
+
   return {
     page, story, match, correct, save, change, reset, redo, remove, restore, publisherOf,
     pass: (id: string, on: boolean) => { entry(id); setNote(`passed:${id}`, on ? 1 : null); },
-    /** Suggests a story, or stops suggesting it. Null leaves it to the log again. */
-    read: (id: string, on: boolean | null) => { entry(id); if (on) setNote(`passed:${id}`, null); setNote(`reading:${id}`, on === null ? null : { on, after: Number(db.prepare('SELECT MAX(id) AS n FROM reads').get()!.n ?? 0) } satisfies Wish); },
+    read, status, changed, advance, putBack,
     exported: () => ({ added: db.prepare('SELECT * FROM timeline_added').all(), notes: db.prepare('SELECT * FROM timeline_notes').all() }),
   };
 }

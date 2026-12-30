@@ -1,6 +1,6 @@
 import { type CSSProperties, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, Redirect, useLocation, useParams } from 'wouter';
-import { call, named, plural, type Series, useApi, write } from './api.ts';
+import { call, type Hold, named, plural, type Series, seriesStatus, STATUS, useApi, write } from './api.ts';
 import { IssueTile, IssueViewer, type Shown } from './comics.tsx';
 import { Cover, Icon, IconButton, issueCover, Modal, Pills, useReads, useShared, Wait } from './ui.tsx';
 
@@ -14,9 +14,10 @@ interface Entry { id: string; section: number; lane: string; also: string[]; tit
 interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
 interface Card extends Next { read: number; total: number }
 interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: string; lead: string; lanes: string[] }[]; sources: [string, string][]; reading: Card[]; direct: Card | null; then: Next[]; entries: Entry[] }
-interface Part { name: string; year: number | null; numbers: string; written: string; /** You chose its series yourself. */ fixed: boolean; series: { id: number; name: string; year: number | null } | null; missing: number; tried: boolean; corrected: boolean }
+interface Status { id: number; name: string; year: number | null; hold: Hold; inLibrary: number; total: number; done: number; skipped: number }
+interface Part { name: string; year: number | null; numbers: string; written: string; /** You chose its series yourself. */ fixed: boolean; series: Status | null; missing: number; tried: boolean; corrected: boolean }
 interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
-interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; wish: boolean | null; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[] }
+interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[] }
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -194,8 +195,28 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
   const waiting = s.items.filter((i) => i.issue && !i.read && !i.skipped && i.out).map((i) => i.issue!);
   const read = s.items.filter((i) => i.read).map((i) => i.issue!);
   const lost = s.parts.map((p, part) => ({ ...p, part })).filter((p) => p.missing && p.tried);
-  const suggest = async (reading: boolean) => { await patch({ reading }); say(reading ? `${s.title} is on top` : `${s.title} paused`, () => patch({ reading: s!.wish })); };
   const patch = (body: object) => guard(() => write('PATCH', `/api/timeline/story/${id}`, body));
+  // One status for each series, the same as in the library.
+  const change = (body: object, label: string) => guard(async () => {
+    const { undo } = await write<{ undo: unknown }>('PATCH', `/api/timeline/story/${id}`, body);
+    say(label, () => guard(() => write('POST', '/api/timeline/restore', { status: undo })));
+  });
+  const series = [...new Map(s.parts.flatMap((p) => p.series ?? []).map((x) => [x.id, x])).values()];
+  const suggest = (reading: boolean) => change({ reading }, reading ? `${s.title} is on top` : `${s.title} paused`);
+  const line = (x: Status) => {
+    const part = s.parts.findIndex((p) => p.series?.id === x.id), p = s.parts[part]!;
+    const status = x.inLibrary ? seriesStatus(x) : null;
+    const to = (hold: 'reading' | 'paused' | 'dropped', label: string) => change({ series: x.id, hold }, `${x.name}: ${label}`);
+    const button = (icon: 'play' | 'pause' | 'drop', label: string, onClick: () => unknown, on?: boolean) => <button className={`button act pick-${icon}`} aria-pressed={on} aria-label={`${label}: ${x.name}`} title={label} onClick={onClick}><Icon name={icon} /></button>;
+    return (
+      <li key={x.id}><div><Link href={`/series/${x.id}`}>{x.name}{x.year ? ` (${x.year})` : ''}</Link>
+        <span className="dim">{status ? STATUS[status] : 'Not in your library'} · {x.done} of {x.total} read{!p.fixed && <> · <button className="link" aria-label={`${p.name}: wrong series`} onClick={() => setFixing(part)}>wrong series?</button></>}</span></div>
+        {status !== 'read' && <div className="row status" role="group" aria-label={x.name}>
+          {/* Play stays where it is once pressed: a second click must not land on drop. */}
+          {status && button('drop', status === 'dropped' ? 'Take back the drop' : 'Drop', () => (status === 'dropped' ? to('reading', 'reading') : to('dropped', 'dropped')), status === 'dropped')}
+          {status === 'reading' ? button('pause', 'Pause', () => to('paused', x.done ? 'paused' : 'back in To read')) : button('play', x.done ? 'Resume reading' : 'Start reading', () => to('reading', 'reading'))}</div>}</li>
+    );
+  };
   const pass = async (passed: boolean) => { await patch({ passed }); say(passed ? `${s.title} skipped` : `${s.title} is back`, () => patch({ passed: !passed })); };
   const remove = () => guard(async () => {
     close();
@@ -210,13 +231,15 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
       {s.how && <p className="dim">{s.how}</p>}
       {s.coming && <p className="dim">#{s.coming[0]}: on sale {day(s.coming[1])}.</p>}
       <div className="row status">
-        {here ? <IconButton icon="pause" label="Pause this story" onClick={() => suggest(false)} /> : (waiting.length > 0 || left.length > 0) && <IconButton icon="play" label="Read this story now" onClick={() => suggest(true)} />}
+        {/* With one series, its own line has these. */}
+        {series.length === 1 && s.parts.every((p) => p.series) ? null : here ? <IconButton icon="pause" label="Pause this story" onClick={() => suggest(false)} /> : (waiting.length > 0 || left.length > 0) && <IconButton icon="play" label="Read this story now" onClick={() => suggest(true)} />}
         {waiting.length > 0 ? <IconButton icon="check" label={waiting.length === 1 ? 'Mark the last one read' : 'Mark all read'} onClick={() => mark(waiting, `${s.title}: marked read`)} /> : read.length > 0 && <button className="button act pick-check" aria-pressed="true" aria-label="Mark all unread" title="Mark all unread" onClick={(e) => { if (e.detail < 2) void unmark(read, `${s.title}: marked unread`); }}><Icon name="check" /></button>}
         {(s.passed || s.items.some((i) => !i.read)) && <button className="button act pick-skip" aria-pressed={s.passed} aria-label={s.passed ? "Don't skip this story" : 'Skip this story'} title={s.passed ? "Don't skip this story" : 'Skip this story'} onClick={(e) => { if (e.detail < 2) void pass(!s.passed); }}><Icon name="skip" /></button>}
         <IconButton icon="plus" label="Add a story after this" onClick={add} />
         <IconButton icon="edit" label="Edit" onClick={() => edit(s)} />
         {s.own && <IconButton icon="bin" label="Remove from the timeline" onClick={remove} />}
       </div>
+      {series.length > 0 && (series.length > 4 ? <details className="lines"><summary>{series.length} series</summary><ul>{series.map(line)}</ul></details> : <ul className="lines">{series.map(line)}</ul>)}
       {lookup.error ? <div className="note row">{lookup.error}<button className="button" onClick={lookup.retry}>Try again</button></div> : left.length > 0 && <p className="dim" role="status">Looking up {left[0]!.name}{left.length > 1 ? `, then ${left.length - 1} more` : ''}…</p>}
       {lost.map((p) => <div key={p.part} className="note row"><span>{p.missing === p.numbers.split(', ').length || !p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!p.fixed && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}
       <div className="grid issues">{s.items.map((i, n) => {
@@ -226,7 +249,6 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
         return issue && i.out ? <IssueTile key={n} issue={label === name ? { ...issue, number: '[nn]', title: name } : issue} name={several ? name : undefined} onOpen={() => setOpen(known.indexOf(issue))} onToggle={() => i.read ? unmark([i.issue!], `${label} marked unread`) : mark([i.issue!], `${label} marked read`)} />
           : <div key={n} className="issue waiting"><Cover src={issue && i.hasCover ? issueCover(i.issue) : null} label={label} /><b>{several || label === name ? label : `#${i.number}`}</b><span className="dim">{!i.out && s.coming?.[0] === i.number ? day(s.coming[1]) : ''}</span></div>;
       })}</div>
-      {s.parts.some((p) => p.series) && <p className="dim from">From {s.parts.map((p, part) => p.series && <span key={part}><Link href={`/series/${p.series.id}`}>{p.series.name}{p.series.year ? ` (${p.series.year})` : ''}</Link>{!p.fixed && <button className="link" aria-label={`${p.name}: wrong series`} onClick={() => setFixing(part)}>wrong series?</button>}</span>)}</p>}
       {open !== null && known[open] && <IssueViewer issues={known} index={open} go={setOpen} upTo={upTo} />}
       {fixing !== null && <Modal label="Choose the series" onClose={() => setFixing(null)}><div className="stack"><h2>Which series is {s.parts[fixing]!.name}?</h2>
         <SeriesPicker start={s.parts[fixing]!.name} pick={(found) => { const part = fixing; setFixing(null); void guard(async () => { await write('PUT', `/api/timeline/story/${id}/series`, { part, series: found.id }); say(`${s.parts[part]!.name} is ${found.name} (${found.year})`); }); }} />

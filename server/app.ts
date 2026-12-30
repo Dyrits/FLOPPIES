@@ -77,7 +77,11 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
     if ('hold' in b && !HOLD.includes(b.hold)) throw new HttpError(400, 'That status is not valid.');
     const set = (column: string, value: string | number | null) => db.prepare(`UPDATE series SET ${column} = ?, updated_at = ? WHERE id = ?`).run(value, Date.now(), key);
     if ('inLibrary' in b) set('in_library', b.inLibrary ? 1 : 0);
-    if ('hold' in b) set('hold', b.hold);
+    // Pausing what was never begun leaves it to read.
+    const begun = () => db.prepare("SELECT 1 FROM reads r JOIN issues i ON r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT) WHERE i.series_id = ? LIMIT 1").get(key);
+    if ('hold' in b) set('hold', b.hold === 'paused' && !begun() ? null : b.hold);
+    if (b.hold === 'reading') timeline.changed(key, true);
+    else if ('hold' in b ? b.hold === 'paused' || b.hold === null : b.inLibrary === false) timeline.changed(key, false);
     res.json({ ok: true });
   });
   app.get('/api/issues/:id', async (req, res) => void res.json(await comics.issueDetails(id(req.params.id))));
@@ -125,6 +129,7 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
         touchSeries.run(Date.now(), Number(r.ref));
         unskip.run(Number(r.ref));
       }
+      undo.series.push(...timeline.advance(Number(list.at(-1)!.ref)));
     });
     res.json({ added: undo.drop.length, undo });
   });
@@ -172,7 +177,8 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
   app.get('/api/timeline/story/:id', (req, res) => void res.json(timeline.story(story(req))));
   app.patch('/api/timeline/story/:id', (req, res) => {
     if (typeof req.body?.passed === 'boolean') timeline.pass(story(req), req.body.passed);
-    else if (typeof req.body?.reading === 'boolean' || req.body?.reading === null) timeline.read(story(req), req.body.reading);
+    else if (typeof req.body?.reading === 'boolean') return void res.json(timeline.read(story(req), req.body.reading));
+    else if (req.body?.series && ['reading', 'paused', 'dropped'].includes(req.body.hold)) return void res.json(timeline.status(story(req), id(req.body.series), req.body.hold));
     else throw new HttpError(400, 'Nothing to change.');
     res.json({ ok: true });
   });
@@ -189,7 +195,13 @@ export function createApp({ db, metron = {}, gcd = {} }: AppOptions) {
   });
   app.delete('/api/timeline/story/:id', (req, res) => void res.json(story(req).startsWith('own-') ? timeline.remove(story(req)) : timeline.reset(story(req))));
   app.post('/api/timeline/restore', (req, res) => {
-    const { row, followers } = req.body ?? {};
+    const { row, followers, status } = req.body ?? {};
+    if (status) {
+      const series = (Array.isArray(status.series) ? status.series : []).map((x: Record<string, unknown>) => ({ id: id(x?.id), hold: (x.hold ?? null) as string | null, inLibrary: x.inLibrary ? 1 : 0 }));
+      if (series.some((x: { hold: string | null }) => !HOLD.includes(x.hold))) throw new HttpError(400, 'That status is not valid.');
+      timeline.putBack({ id: text(status.id, 40), wish: status.wish ?? null, passed: Boolean(status.passed), series });
+      return void res.json({ ok: true });
+    }
     if (!row) timeline.redo(text(req.body?.id, 40));
     else timeline.restore({ row: { ...row, id: id(row?.id), publisher: publisher(row?.publisher) }, followers: (Array.isArray(followers) ? followers : []).map(id) });
     res.json({ ok: true });
