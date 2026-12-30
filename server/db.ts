@@ -40,6 +40,8 @@ export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS timeline_notes (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   -- Who is in an issue and who made it, as lists of names. See people.ts.
   CREATE TABLE IF NOT EXISTS people (issue INTEGER PRIMARY KEY, characters TEXT NOT NULL, writers TEXT NOT NULL, artists TEXT NOT NULL, at INTEGER NOT NULL);
+  -- The issues of a series in one row, so that showing them reads one row and not hundreds. Made from \`issues\` when needed. See state.ts.
+  CREATE TABLE IF NOT EXISTS lists (series INTEGER PRIMARY KEY, synced_at INTEGER NOT NULL, body TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS cache (url TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS covers (name TEXT PRIMARY KEY, type TEXT NOT NULL, body BLOB NOT NULL);
 `;

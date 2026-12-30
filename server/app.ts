@@ -6,7 +6,8 @@ import type { Db, Read } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createGcd, type GcdOptions } from './gcd.ts';
 import { createMetron, type MetronOptions } from './metron.ts';
-import { createPeople } from './people.ts';
+import { createPeople, rank } from './people.ts';
+import { createState } from './state.ts';
 import { createTimeline } from './timeline.ts';
 
 export interface AppOptions { db: Db; metron?: MetronOptions; gcd?: GcdOptions;
@@ -30,13 +31,18 @@ const date = (value: unknown) => {
 /** Half of what Metron allows in a minute. */
 export const PACE = 6000;
 
-export function createApp({ db, metron = {}, gcd = {}, pace = PACE, wake = () => {} }: AppOptions) {
-  // Lists of issues are copied into the database, and nothing here is used after 30 days.
-  db.prepare("DELETE FROM cache WHERE at < ? OR (at < ? AND (url LIKE '/issues/?%' OR url LIKE 'metron:%/issue_list/%' OR url LIKE 'metron:/issue/?store%'))").run(Date.now() - 30 * DAY, Date.now() - DAY);
+export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake = () => {} }: AppOptions) {
+  const state = createState(given);
+  const { db } = state;
+  // Lists of issues are copied into the database, and nothing here is used after 30 days. Looking for them reads the whole table, so once a day will do.
+  if (Number(state.note('swept') ?? 0) < Date.now() - DAY) {
+    db.prepare("DELETE FROM cache WHERE at < ? OR (at < ? AND (url LIKE '/issues/?%' OR url LIKE 'metron:%/issue_list/%' OR url LIKE 'metron:/issue/?store%'))").run(Date.now() - 30 * DAY, Date.now() - DAY);
+    db.prepare("INSERT OR REPLACE INTO timeline_notes (key, value) VALUES ('swept', ?)").run(String(Date.now()));
+  }
   const source = metron.token || (metron.username && metron.password) ? createMetron(db, metron) : null;
-  const comics = createComics(db, createGcd(db, gcd), source);
-  const people = createPeople(db, { details: comics.issueDetails, metron: Boolean(source), pace });
-  const timeline = createTimeline(db, comics);
+  const comics = createComics(state, createGcd(db, gcd), source);
+  const people = createPeople(state, { details: comics.issueDetails, metron: Boolean(source), pace });
+  const timeline = createTimeline(state, comics);
   const cover = createCovers(db);
   const app = express();
   app.use(express.json({ limit: '1mb' }));
@@ -55,7 +61,7 @@ export function createApp({ db, metron = {}, gcd = {}, pace = PACE, wake = () =>
   app.get('/api/new', async (req, res) => {
     const week = text(req.query.week);
     if (!/^\d{4}-W\d\d$/.test(week)) throw new HttpError(400, 'Give a week to look at.');
-    const mine = new Set((db.prepare('SELECT id FROM series WHERE in_library = 1').all() as { id: number }[]).map((r) => r.id));
+    const mine = new Set([...state.series().values()].filter((s) => s.mine).map((s) => s.id));
     const issues = await comics.released(week, (series) => mine.has(series));
     for (const i of issues) if (i.image) weekly.set(i.id, i.image);
     res.json(issues.map(({ image, ...i }) => ({ ...i, hasCover: Boolean(image), mine: mine.has(i.seriesId) }))
@@ -64,13 +70,11 @@ export function createApp({ db, metron = {}, gcd = {}, pace = PACE, wake = () =>
 
   // ---- comics
   app.get('/api/series', (_req, res) => {
-    const series = db.prepare('SELECT id, name, year, year_end AS yearEnd, publisher, hold, updated_at AS updatedAt FROM series WHERE in_library = 1 ORDER BY updated_at DESC').all();
-    interface Line { series: number; id: number; number: string; skipped: number; cover: number; read: number }
-    const issues = db.prepare(`SELECT i.series_id AS series, i.id, i.number, i.skipped, i.image IS NOT NULL AS cover, EXISTS (SELECT 1 FROM reads r WHERE r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT)) AS read
-      FROM series s JOIN issues i ON i.series_id = s.id WHERE s.in_library = 1 ORDER BY i.series_id, i.sort`).all() as unknown as Line[];
-    const inside = Map.groupBy(issues, (i) => i.series);
-    res.json(series.map((s) => {
-      const list = inside.get(Number(s.id)) ?? [];
+    const series = [...state.series().values()].filter((s) => s.mine).sort((a, b) => b.updatedAt - a.updatedAt);
+    const [reads, skips] = [state.reads(), state.skipped()];
+    interface Line { id: number; number: string; skipped: boolean; cover: boolean; read: boolean }
+    res.json(series.map(({ mine: _, syncedAt: __, ...s }) => {
+      const list = state.list(s.id).map((i): Line => ({ id: i.id, number: i.number, skipped: skips.has(i.id), cover: i.hasCover, read: reads.has(i.id) }));
       const waiting = (i: Line) => !i.read && !i.skipped;
       // Next is the first one waiting after the last one read, or else a gap left behind.
       const next = list.slice(list.findLastIndex((i) => i.read) + 1).find(waiting) ?? list.find(waiting);
@@ -89,8 +93,7 @@ export function createApp({ db, metron = {}, gcd = {}, pace = PACE, wake = () =>
     const set = (column: string, value: string | number | null) => db.prepare(`UPDATE series SET ${column} = ?, updated_at = ? WHERE id = ?`).run(value, Date.now(), key);
     if ('inLibrary' in b) set('in_library', b.inLibrary ? 1 : 0);
     // Pausing what was never begun leaves it to read.
-    const begun = () => db.prepare("SELECT 1 FROM reads r JOIN issues i ON r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT) WHERE i.series_id = ? LIMIT 1").get(key);
-    if ('hold' in b) set('hold', b.hold === 'paused' && !begun() ? null : b.hold);
+    if ('hold' in b) set('hold', b.hold === 'paused' && !state.started(key) ? null : b.hold);
     if (b.hold === 'reading') timeline.changed(key, true);
     else if ('hold' in b ? b.hold === 'paused' || b.hold === null : b.inLibrary === false) timeline.changed(key, false);
     res.json({ ok: true });
@@ -155,10 +158,10 @@ export function createApp({ db, metron = {}, gcd = {}, pace = PACE, wake = () =>
     exists(list);
     const undo = before(list);
     db.transaction(() => {
-      const every = db.prepare("DELETE FROM reads WHERE kind = 'issue' AND ref = ? RETURNING ref, date");
-      for (const r of list) undo.add.push(...(every.all(r.ref) as unknown as Read[]));
+      const every = db.prepare("DELETE FROM reads WHERE kind = 'issue' AND ref = ? RETURNING *");
+      for (const r of list) undo.add.push(...every.all(r.ref).map((x) => ({ ref: String(x.ref), date: x.date as string | null })));
       // A series with nothing read any more starts over.
-      for (const s of undo.series) db.prepare("UPDATE series SET hold = NULL WHERE id = ? AND NOT EXISTS (SELECT 1 FROM reads r JOIN issues i ON r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT) WHERE i.series_id = series.id)").run(s.id);
+      for (const s of undo.series) if (!state.started(s.id)) db.prepare('UPDATE series SET hold = NULL WHERE id = ?').run(s.id);
     });
     res.json({ removed: undo.add, undo });
   });
@@ -227,9 +230,12 @@ export function createApp({ db, metron = {}, gcd = {}, pace = PACE, wake = () =>
 
   // ---- looking back
   app.get('/api/stats', (_req, res) => {
-    const FROM = "FROM reads r JOIN issues i ON r.ref = CAST(i.id AS TEXT) JOIN series s ON s.id = i.series_id WHERE r.kind = 'issue'";
-    const top = (label: string) => db.prepare(`SELECT ${label} AS label, COUNT(*) AS n ${FROM} AND ${label} IS NOT NULL AND ${label} != '' GROUP BY ${label} ORDER BY n DESC LIMIT 8`).all();
-    res.json({ issues: (db.prepare(`SELECT COUNT(*) AS n ${FROM}`).get() as { n: number }).n, series: top("s.name || ' (' || s.year || ')'"), publishers: top('s.publisher'), ...people.ranked() });
+    const [reads, owners, series] = [state.reads(), state.ownersOfReads(), state.series()];
+    const known = [...reads].flatMap(([issue, all]) => { const s = series.get(owners.get(issue) ?? 0); return s ? [{ s, n: all.length }] : []; });
+    res.json({
+      issues: known.reduce((sum, { n }) => sum + n, 0), series: rank(known.flatMap(({ s, n }) => (s.year ? [[`${s.name} (${s.year})`, n] as const] : [])), 8),
+      publishers: rank(known.flatMap(({ s, n }) => (s.publisher ? [[s.publisher, n] as const] : [])), 8), ...people.ranked(),
+    });
   });
   app.get('/api/export', (_req, res) => {
     res.attachment('floppies.json').json({

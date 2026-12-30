@@ -29,7 +29,9 @@ Later versions go out with `npm run deploy`, and your log stays. *Export everyth
 
 The log on your computer and the one on Cloudflare are separate.
 
-The app was first called Longbox. `wrangler.jsonc`, `LONGBOX_PASSWORD` and `data/longbox.db` keep that name on purpose: with another `name` in `wrangler.jsonc`, Cloudflare would start a second app with an empty log.
+The app was first called Longbox. The class `Longbox`, `LONGBOX_PASSWORD` and `data/longbox.db` keep that name on purpose. The `name` in `wrangler.jsonc` has to be that of the worker that holds your log: with another one, Cloudflare would start a second app with an empty log.
+
+Cloudflare's free plan allows 5 million rows read a day. So the app reads what its pages need once, keeps it in memory, and follows each write from there (`server/state.ts`). Every write to those tables goes through it.
 
 ## Your data
 

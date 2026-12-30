@@ -87,6 +87,6 @@ export function createClient(db: Db, { name, base, authorization, prefix, limite
     return out;
   }
   /** Lists already fetched whose address starts this way, without asking again. */
-  const kept = <T>(start: string) => db.prepare('SELECT body FROM cache WHERE substr(url, 1, ?) = ?').all((prefix + start).length, prefix + start).flatMap((r) => (JSON.parse(String(r.body)) as Page<T>).results);
+  const kept = <T>(start: string) => db.prepare('SELECT body FROM cache WHERE url >= ? AND url < ?').all(prefix + start, `${prefix + start}\uffff`).flatMap((r) => (JSON.parse(String(r.body)) as Page<T>).results);
   return { get, pages, kept };
 }

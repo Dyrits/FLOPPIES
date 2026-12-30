@@ -1,11 +1,11 @@
 import { DAY } from './client.ts';
 import type { createComics } from './comics.ts';
-import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import { WRITER } from './people.ts';
 import { annual, plain } from './ranking.ts';
 import { expand, ranges, rearrange, type Step } from './ranges.ts';
+import type { Listed, SeriesRow, State } from './state.ts';
 import { TIMELINE } from './timeline-data.ts';
 
 /** `parts` are [series, first year if it's needed to tell it apart, first year to show until the series is known, writers]. `runs` are [part, issue numbers], in reading order. `of` is the longer story this one was cut from. */
@@ -27,8 +27,6 @@ interface Part { name: string; year: number | null; began?: number; writers?: st
 interface Entry extends Omit<TimelineEntry, 'parts' | 'runs'> { parts: Part[]; list: Step[]; own?: { id: number; after: string }; edited?: boolean; /** What it was put after, if that was your choice. */ after?: string }
 /** What you changed in a story that came with the app. The rest still follows the app. */
 interface Edit { title?: string; about?: string; how?: string; lane?: string; after?: string; issues?: { parts: Part[]; list: Step[]; open: boolean } }
-interface Known { id: number; number: string; hasCover: boolean; date: string | null; store: string | null }
-interface SeriesRow { id: number; name: string; year: number | null; mine: number; hold: string | null; syncedAt: number }
 interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
 /** `series` is null while nothing is found. `lost` means looked for in vain, though the rest of the story was found. */
 interface Placed extends Item { /** When it went on sale, or else its cover date. */ sold: string | null; series: SeriesRow | null; lost: boolean }
@@ -41,27 +39,30 @@ const clean = (n: string) => {
 const today = () => new Date().toISOString().slice(0, 10);
 
 /** The reading order of two universes. It holds issues, never editions, and what you have read of it follows from your log. */
-export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) {
+export function createTimeline(state: State, comics: ReturnType<typeof createComics>) {
+  const { db } = state;
   const shipped = Object.fromEntries(Object.entries(TIMELINE).map(([key, t]) => [key, t.entries.map((e): Entry => ({
     ...e, parts: e.parts.map(([name, year, began, writers]) => ({ name: String(name), year: year as number | null, ...(began && { began: Number(began) }), ...(writers && { writers: String(writers) }), series: null })),
     list: e.runs.flatMap(([part, numbers]) => String(numbers).split(' ').map((number) => ({ part: Number(part), number }))),
   }))])) as Record<Publisher, Entry[]>;
 
   // ---- what is stored
-  const note = <T,>(key: string) => { const row = db.prepare('SELECT value FROM timeline_notes WHERE key = ?').get(key); return row ? (JSON.parse(String(row.value)) as T) : null; };
+  const note = <T,>(key: string) => { const value = state.note(key); return value === null ? null : (JSON.parse(value) as T); };
   const setNote = (key: string, value: unknown) => void (value === null ? db.prepare('DELETE FROM timeline_notes WHERE key = ?').run(key) : db.prepare('INSERT OR REPLACE INTO timeline_notes (key, value) VALUES (?, ?)').run(key, JSON.stringify(value)));
   /** Which series a part stands for. A year makes the name exact, so a correction then holds everywhere. */
   const seriesKey = (e: Entry, p: Part) => `series:${p.year && !e.sold ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
+  const linkKey = (e: Entry, p: Part) => seriesKey(e, p).slice('series:'.length);
   interface Link { series: number | null; tried: number }
 
-  const editsOf = () => new Map((db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'edit:' AND key < 'edit;'").all() as { key: string; value: string }[]).map((r) => [r.key.slice(5), JSON.parse(r.value) as Edit]));
+  /** Every note of one kind, by what follows "kind:". */
+  const noted = <T,>(kind: string) => new Map([...state.notes()].flatMap(([key, value]) => (key.startsWith(`${kind}:`) ? [[key.slice(kind.length + 1), JSON.parse(value) as T] as const] : [])));
   const edited = (e: Entry, { issues, after, ...rest }: Edit): Entry => ({
     ...e, ...rest, ...(rest.lane && { also: e.also?.filter((k) => k !== rest.lane) }), edited: true, ...(after !== undefined && { after }),
     ...(issues && { parts: issues.parts, list: issues.list, when: '', open: issues.open ? 1 : undefined }),
   });
   /** The whole order: what came with the app, with your changes, and your own entries. Those you placed go right after the one they follow. */
   function entriesOf(publisher: Publisher): Entry[] {
-    const edits = editsOf();
+    const edits = noted<Edit>('edit');
     const all = shipped[publisher].map((e) => { const edit = edits.get(e.id); return edit ? edited(e, edit) : e; });
     const mine: Entry[] = [];
     for (const row of db.prepare('SELECT * FROM timeline_added WHERE publisher = ? ORDER BY id').all(publisher) as unknown as OwnRow[]) {
@@ -102,38 +103,38 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   };
 
   // ---- from names and numbers to the issues in the log
-  // The issues of a series only change when it is fetched again, so they are read from the database once.
-  const lists = new Map<number, { syncedAt: number; byNumber: Map<string, Known>; inOrder: Known[] }>();
+  const lists = new Map<number, { byNumber: Map<string, Listed>; inOrder: Listed[] }>();
   function issuesOf(s: SeriesRow) {
+    const inOrder = state.list(s.id);
     const hit = lists.get(s.id);
-    if (hit?.syncedAt === s.syncedAt) return hit;
-    const inOrder = (db.prepare('SELECT id, number, image IS NOT NULL AS hasCover, cover_date AS date, store_date AS store FROM issues WHERE series_id = ? ORDER BY sort').all(s.id) as unknown as Known[]).map((i) => ({ ...i, hasCover: Boolean(i.hasCover) }));
-    const byNumber = new Map<string, Known>();
+    if (hit?.inOrder === inOrder) return hit;
+    const byNumber = new Map<string, Listed>();
     for (const i of inOrder) { const n = i.number === '[nn]' ? '1' : clean(i.number); if (!byNumber.has(n)) byNumber.set(n, i); }
-    const list = { syncedAt: s.syncedAt, byNumber, inOrder };
+    const list = { byNumber, inOrder };
     lists.set(s.id, list);
     return list;
   }
 
   /** Everything one request needs to know about the log. */
   function look() {
-    const series = db.prepare('SELECT id, name, year, in_library AS mine, hold, synced_at AS syncedAt FROM series').all() as unknown as SeriesRow[];
+    // A copy: what is looked at stays as it was, whatever is written meanwhile.
+    const series = [...state.series().values()];
     const byId = new Map(series.map((s) => [s.id, s]));
     const byName = Map.groupBy(series, (s) => plain(s.name));
-    const reads = new Map((db.prepare("SELECT id, ref FROM reads WHERE kind = 'issue' ORDER BY id").all() as { id: number; ref: string }[]).map((r) => [Number(r.ref), r.id]));
-    const skipped = new Set((db.prepare('SELECT id FROM issues WHERE skipped = 1').all() as { id: number }[]).map((r) => r.id));
-    const links = new Map((db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]).map((r) => [r.key, JSON.parse(r.value) as Link]));
+    const reads = new Map([...state.reads()].map(([issue, ids]) => [issue, ids.at(-1)!]));
+    const skipped = new Set(state.skipped());
+    const links = noted<Link>('series');
 
-    const chosen = (e: Entry, p: Part) => byId.get(p.series ?? links.get(seriesKey(e, p))?.series ?? 0);
+    const chosen = (e: Entry, p: Part) => byId.get(p.series ?? links.get(linkKey(e, p))?.series ?? 0);
     /** The issue meant by a number: from the series you chose, or the one of that name with that number out in the right years. */
-    const find = (e: Entry, p: Part, number: string, added = false): { issue: Known; series: SeriesRow } | null => {
+    const find = (e: Entry, p: Part, number: string, added = false): { issue: Listed; series: SeriesRow } | null => {
       const wanted = clean(number);
       const pick = chosen(e, p);
       const inside = pick && issuesOf(pick);
       // A one-shot you chose is meant whatever its number: "Annual 2001" may be a series with one #1.
       const direct = inside && (inside.byNumber.get(wanted) ?? (inside.inOrder.length === 1 && e.list.filter((i) => e.parts[i.part] === p).length === 1 ? inside.inOrder[0] : undefined));
       if (direct) return { issue: direct, series: pick };
-      let best: { issue: Known; series: SeriesRow; score: number[] } | null = null;
+      let best: { issue: Listed; series: SeriesRow; score: number[] } | null = null;
       for (const s of byName.get(plain(p.name)) ?? []) {
         const issue = issuesOf(s).byNumber.get(wanted);
         if (!issue) continue;
@@ -159,7 +160,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       }
       return null;
     };
-    const isOut = (e: Entry, number: string, issue: Known | null) => {
+    const isOut = (e: Entry, number: string, issue: Listed | null) => {
       const now = today();
       if (issue?.store) return issue.store <= now;
       if (e.out && e.out > now) return false;
@@ -169,7 +170,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     };
     const items = (e: Entry) => {
       const used = new Map<number, SeriesRow>();
-      const item = (part: number, number: string, issue: Known | null, series: SeriesRow | null): Placed => ({
+      const item = (part: number, number: string, issue: Listed | null, series: SeriesRow | null): Placed => ({
         series, lost: false, sold: issue?.store ?? issue?.date ?? null,
         part, number, issue: issue?.id ?? null, read: issue ? (reads.get(issue.id) ?? 0) : 0, skipped: Boolean(issue && skipped.has(issue.id)), hasCover: Boolean(issue?.hasCover), date: issue?.date ?? null, out: isOut(e, number, issue),
       });
@@ -186,7 +187,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
         const at = all.findIndex((i) => i.id === list.at(-1)!.issue);
         if (at >= 0) for (const i of all.slice(at + 1)) list.push(item(end.part, clean(i.number), i, running));
       }
-      if (used.size) for (const i of list) i.lost = !i.issue && i.out && lately(links.get(seriesKey(e, e.parts[i.part]!)));
+      if (used.size) for (const i of list) i.lost = !i.issue && i.out && lately(links.get(linkKey(e, e.parts[i.part]!)));
       return { list, used };
     };
     return { items, find, links, byId, reads, skipped };
@@ -225,9 +226,8 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   function page(publisher: Publisher) {
     const { items, links, reads, skipped } = look();
     const { name, lanes, map, sections, sources } = TIMELINE[publisher];
-    const noted = (kind: string) => (db.prepare('SELECT key, value FROM timeline_notes WHERE key >= ? AND key < ?').all(`${kind}:`, `${kind};`) as { key: string; value: string }[]).map((r) => [r.key.slice(kind.length + 1), JSON.parse(r.value)] as const);
-    const passed = new Set(noted('passed').map(([key]) => key));
-    const wishes = new Map(noted('reading') as [string, Wish][]);
+    const passed = noted('passed');
+    const wishes = noted<Wish>('reading');
     const all = entriesOf(publisher).map((e) => {
       const { list, used } = items(e);
       const last = Math.max(0, ...list.map((i) => i.read));
@@ -254,7 +254,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     const left = (x: Story) => waiting(x.list).filter(ready);
     const show = (x: Story, i: Placed) => {
       const p = x.e.parts[i.part]!;
-      return { entry: x.e.id, title: x.e.title, name: p.name, part: i.part, number: i.number, issue: i.issue, hasCover: i.hasCover, tried: lately(links.get(seriesKey(x.e, p))) };
+      return { entry: x.e.id, title: x.e.title, name: p.name, part: i.part, number: i.number, issue: i.issue, hasCover: i.hasCover, tried: lately(links.get(linkKey(x.e, p))) };
     };
 
     // Stories can share issues. Such an issue counts for the first one it is in.
@@ -332,7 +332,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
       parts: e.parts.map((p, part) => {
         const s = used.get(part);
         const mine = list.filter((i) => i.part === part);
-        const link = links.get(seriesKey(e, p));
+        const link = links.get(linkKey(e, p));
         return { name: p.name, year: p.year, numbers: ranges(mine.map((i) => i.number)), written: written(e, part, mine), fixed: Boolean(p.series), series: s ? { id: s.id, name: s.name, year: s.year, ...counts(s) } : null, missing: mine.filter((i) => !i.issue && i.out).length, tried: lately(link), corrected: Boolean(link?.series) };
       }),
       items: list.map(({ series: _, lost: __, sold: ___, ...i }) => i),
@@ -348,7 +348,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
     id, wish: note<Wish>(`reading:${id}`), passed: Boolean(note(`passed:${id}`)),
     series: [...new Set(list.flatMap((i) => i.series ?? []))].map((s) => ({ id: s.id, hold: s.hold, inLibrary: s.mine })),
   });
-  const started = (s: SeriesRow) => { const { reads } = look(); return issuesOf(s).inOrder.some((i) => reads.has(i.id)); };
+  const started = (s: SeriesRow) => state.started(s.id);
   /** The series of the next issue joins the library as being read. The others follow when their turn comes. */
   function begin(list: Placed[]) {
     const left = waiting(list);
@@ -632,14 +632,14 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
 
   // Once: stories were started here without their series, and a series could be paused before it was begun.
   if (!note('synced')) db.transaction(() => {
-    db.prepare("UPDATE series SET hold = NULL WHERE hold = 'paused' AND NOT EXISTS (SELECT 1 FROM reads r JOIN issues i ON r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT) WHERE i.series_id = series.id)").run();
+    for (const s of state.series().values()) if (s.hold === 'paused' && !started(s)) db.prepare('UPDATE series SET hold = NULL WHERE id = ?').run(s.id);
     for (const publisher of Object.keys(shipped) as Publisher[]) for (const e of entriesOf(publisher)) if (note<Wish>(`reading:${e.id}`)?.on) begin(look().items(e).list);
     setNote('synced', 1);
   });
 
   // Once: what was not found before the search knew other spellings is looked for again.
   if (note<number>('synced') === 1) db.transaction(() => {
-    for (const { key, value } of db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]) if (!(JSON.parse(value) as Link).series) setNote(key, null);
+    for (const [key, link] of noted<Link>('series')) if (!link.series) setNote(`series:${key}`, null);
     setNote('synced', 2);
   });
 
@@ -651,7 +651,7 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
 
   // Once: what Metron doesn't have is now looked for in the Grand Comics Database, and annuals under their other names.
   if (note<number>('synced')! < 5) db.transaction(() => {
-    for (const { key, value } of db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]) if (!(JSON.parse(value) as Link).series) setNote(key, null);
+    for (const [key, link] of noted<Link>('series')) if (!link.series) setNote(`series:${key}`, null);
     setNote('synced', 5);
   });
 

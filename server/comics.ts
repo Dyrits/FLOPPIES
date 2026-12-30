@@ -1,8 +1,8 @@
-import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import { annual, plain } from './ranking.ts';
 import type { Found, Source, SourceSeries } from './source.ts';
+import type { State } from './state.ts';
 
 /** SELECT list for an issue. `reads` counts its readings. */
 export const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, i.cover_date AS coverDate, i.store_date AS storeDate, i.skipped, i.image IS NOT NULL AS hasCover,
@@ -11,7 +11,8 @@ export const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, 
 export interface IssueRow { id: number; seriesId: number; number: string; title: string; coverDate: string | null; storeDate: string | null; skipped: number; hasCover: number; reads: number }
 
 /** Comics come from Metron when Floppies has a login for it, otherwise from the Grand Comics Database. Series keep the source they came from. */
-export function createComics(db: Db, gcd: Source, metron: Source | null) {
+export function createComics(state: State, gcd: Source, metron: Source | null) {
+  const { db } = state;
   const main = metron ?? gcd;
   const running = new Map<number, Promise<void>>();
   const sourceOf = (id: number) => {
@@ -35,6 +36,8 @@ export function createComics(db: Db, gcd: Source, metron: Source | null) {
         const put = db.prepare(`INSERT INTO issues (id, series_id, number, title, sort, cover_date, store_date, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET series_id = excluded.series_id, number = excluded.number, title = excluded.title, sort = excluded.sort,
             cover_date = excluded.cover_date, store_date = excluded.store_date, image = excluded.image`);
+        const from = db.prepare('SELECT DISTINCT series_id AS id FROM issues WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(issues.map((i) => i.id)));
+        for (const s of from) if (s.id !== id) state.forget(Number(s.id));
         issues.forEach((i, position) => put.run(i.id, id, i.number, i.title, position, i.coverDate, i.storeDate, i.image));
         adopt(series);
       });
@@ -45,8 +48,12 @@ export function createComics(db: Db, gcd: Source, metron: Source | null) {
 
   const seriesRow = (id: number) =>
     db.prepare('SELECT id, name, year, year_end AS yearEnd, publisher, type, language, description, in_library AS inLibrary, hold, synced_at AS syncedAt FROM series WHERE id = ?').get(id);
-  const issuesOf = (id: number) =>
-    db.prepare(`SELECT ${ISSUE_COLUMNS} FROM issues i WHERE i.series_id = ? ORDER BY i.sort`).all(id) as unknown as IssueRow[];
+  const issuesOf = (id: number) => {
+    const [reads, skipped] = [state.reads(), state.skipped()];
+    return state.list(id).map((i): IssueRow => ({
+      id: i.id, seriesId: id, number: i.number, title: i.title, coverDate: i.date, storeDate: i.store, skipped: Number(skipped.has(i.id)), hasCover: Number(i.hasCover), reads: reads.get(i.id)?.length ?? 0,
+    }));
+  };
 
   /**
    * Moves what you recorded on the Grand Comics Database's copy of a series over to Metron's, matching issues by number.
@@ -94,7 +101,7 @@ export function createComics(db: Db, gcd: Source, metron: Source | null) {
 
   async function search(name: string, language: string) {
     const { best, more } = await main.search(name, language);
-    const show = ({ gcdId, ...s }: Found) => ({ ...s, inLibrary: Boolean(db.prepare('SELECT 1 FROM series WHERE id IN (?, ?) AND in_library = 1').get(s.id, gcdId)) });
+    const show = ({ gcdId, ...s }: Found) => ({ ...s, inLibrary: [s.id, gcdId].some((id) => id && state.series().get(id)?.mine) });
     return { best: best.map(show), more: more.map(show) };
   }
 
