@@ -1,7 +1,7 @@
 import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
-import { plain } from './ranking.ts';
+import { annual, plain } from './ranking.ts';
 import type { Found, Source, SourceSeries } from './source.ts';
 
 /** SELECT list for an issue. `reads` counts its readings. */
@@ -115,6 +115,17 @@ export function createComics(db: Db, gcd: Source, metron: Source | null) {
     return found.length || apart === words ? found : look(apart);
   }
 
-  return { getSeries, renewCovers, search, named, issueDetails: (id: number) => sourceOf(id).details(id), released: main.released,
+  /** Series that can hold the annual of one year, under any of the names it may be filed under. */
+  async function annuals(name: string, number: string): Promise<Found[]> {
+    const wanted = annual(name, number);
+    for (const q of wanted?.searches ?? []) {
+      const { best, more } = await main.search(q, main === metron ? '' : 'en', { far: true });
+      const found = [...best, ...more].flatMap((s) => { const fit = wanted!.fits(s); return fit ? [{ s, dated: fit.dated }] : []; });
+      if (found.length) return found.sort((a, b) => Number(b.dated) - Number(a.dated)).slice(0, 3).map((f) => f.s);
+    }
+    return [];
+  }
+
+  return { getSeries, renewCovers, search, named, annuals, issueDetails: (id: number) => sourceOf(id).details(id), released: main.released,
     firstCovers: async (name: string) => (await main.firstCovers?.(name)) ?? [], coversLately: main.coversLately };
 }

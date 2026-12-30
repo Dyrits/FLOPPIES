@@ -41,3 +41,28 @@ export function rank<T extends Entry>(query: string, found: T[]): { best: T[]; m
   const best = (same.some((s) => !single(s)) ? same.filter((s) => !single(s)) : same).sort((a, b) => a.year_began - b.year_began);
   return { best, more: longest(kept.filter((s) => !best.includes(s))) };
 }
+
+/** Titles under which the annuals of a series were also filed. New X-Men was called X-Men in the small print. */
+const ALSO: Record<string, string[]> = { 'new x men': ['x men'] };
+/**
+ * The annual of one year, which every source files its own way: "Annual #2001", "2001 Annual #1", "Annual 2001", or just
+ * the title and the year. Null when `name` and `number` don't say which year.
+ */
+export function annual(name: string, number: string) {
+  const words = plain(name);
+  if (!/\bannual\b/.test(words)) return null;
+  const year = Number(/\b((?:19|20)\d\d) annual\b|\bannual ((?:19|20)\d\d)\b/.exec(words)?.slice(1).find(Boolean) ?? /^(?:19|20)\d\d$/.exec(number.trim())?.[0]);
+  if (!year) return null;
+  const bare = (t: string) => t.replace(new RegExp(`\\b(annual|${year})\\b`, 'g'), ' ').replace(/\s+/g, ' ').trim();
+  const bases = [bare(words), ...(ALSO[bare(words)] ?? [])];
+  return {
+    year,
+    searches: bases.flatMap((b) => [`${b} annual`, `${b} ${year}`]),
+    /** Whether a series can hold it. `dated` tells that its name or its first year is the right one, so that its #1 is the annual. */
+    fits(series: { name: string; year: number | null }) {
+      const t = plain(series.name);
+      const named = new RegExp(`\\b${year}\\b`).test(t);
+      return (named || /\bannual\b/.test(t)) && bases.includes(bare(t)) ? { dated: named || series.year === year } : null;
+    },
+  };
+}

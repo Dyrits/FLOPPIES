@@ -3,7 +3,7 @@ import type { createComics } from './comics.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
-import { plain } from './ranking.ts';
+import { annual, plain } from './ranking.ts';
 import { expand, ranges, rearrange, type Step } from './ranges.ts';
 import { TIMELINE } from './timeline-data.ts';
 
@@ -142,7 +142,14 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
         const first = best ? score.findIndex((n, i) => n !== best!.score[i]) : 0;
         if (first >= 0 && (!best || score[first]! < best.score[first]!)) best = { issue, series: s, score };
       }
-      return best;
+      if (best || pick) return best;
+      const yearly = annual(p.name, number);
+      for (const s of yearly ? series : []) {
+        const fit = yearly!.fits(s);
+        const issue = fit && (issuesOf(s).byNumber.get(String(yearly!.year)) ?? (fit.dated ? issuesOf(s).byNumber.get('1') ?? (issuesOf(s).inOrder.length === 1 ? issuesOf(s).inOrder[0] : undefined) : undefined));
+        if (issue) return { issue, series: s };
+      }
+      return null;
     };
     const isOut = (e: Entry, number: string, issue: Known | null) => {
       const now = today();
@@ -434,6 +441,8 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
         }
       }
     }
+    const lost = chosen ? undefined : look().items(e).list.find((i) => i.part === index && !i.issue && i.out);
+    if (lost) for (const s of await comics.annuals(p.name, lost.number)) await comics.getSeries(s.id);
     setNote(key, { series: link?.series ?? null, tried: Date.now() } satisfies Link);
     // Started before its series was known.
     if (note<Wish>(`reading:${id}`)?.on) begin(look().items(entry(id)).list);
@@ -626,6 +635,12 @@ export function createTimeline(db: Db, comics: ReturnType<typeof createComics>) 
   if (note<number>('synced') === 2) db.transaction(() => {
     for (const entries of Object.values(shipped)) for (const e of entries) if (e.of && note(`passed:${e.of}`)) setNote(`passed:${e.id}`, 1);
     setNote('synced', 3);
+  });
+
+  // Once: annuals are now looked for under their other names too.
+  if (note<number>('synced') === 3) db.transaction(() => {
+    for (const { key, value } of db.prepare("SELECT key, value FROM timeline_notes WHERE key >= 'series:' AND key < 'series;'").all() as { key: string; value: string }[]) if (key.includes('annual') && !(JSON.parse(value) as Link).series) setNote(key, null);
+    setNote('synced', 4);
   });
 
   return {
