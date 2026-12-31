@@ -93,7 +93,7 @@ test('the parts of a run know each other, in the order of the timeline', async (
     }
   }
   const { before, after } = (await box.call('GET', '/api/timeline/story/marvel-bota')).body;
-  assert.deepEqual([before, after], [['marvel-anxm', 'marvel-uxr1'], ['marvel-anx2', 'marvel-uxr2']]);
+  assert.deepEqual([before, after], [['marvel-anxm', 'marvel-uxr1', 'marvel-wolverine-x-men-3'], ['marvel-anx2', 'marvel-uxr2']]);
   assert.deepEqual((await box.call('GET', '/api/timeline/story/marvel-hom')).body.after, []);
 });
 
