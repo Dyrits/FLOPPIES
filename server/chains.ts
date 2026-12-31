@@ -80,7 +80,7 @@ export const CHAINS: Record<Publisher, string[]> = {
   dc: [
     'tlh dv tlhw', 'plan plan2', 'cw1 cw2 cw3', 'gc gcb gcc gcd gc37', 'pe sbsg sb2 sbv', 'sb3 sbm', 'sfk sb5 sbd', 'wwr1 wwr2 wwr3', 'wyo wyb', 'hush h2',
     'gl1a glnf glrv glw gl1 glal gl2a glrr glao gl2 glbd gl3 gl4 glbh glend', 'glrc glc1 glc2 glc3 glc4 glc5 glc6', 'jsa jsab jsac', 'sx1 sx2 sx3 sx4', 'gm1 gm1b rip fc gm2 gm2b inc1 inc2 inc3', 'rr1 rr2 rr3', 'bgs1 bgs2', 'gcs1 gcs2',
-    'frb fl FP', 'jl1 tw fe dw', 'ss1 ss1b ss1c ss2 ss2b', 'wwa wwb wwc', 'fm fmb', 'bnr bnrb bnrc bnrd', 'aqua aqb aqc', 'am1 rot am2', 'st1 rot', 'eleg bwo1 bwo2', 'nwh1 nwh2 nwh3 gr1 gr2', 'arrow2 arrow2b',
+    'frb fl FP', 'wfl1 wfl2 wfl3 wfl4 wfl5 wfl6 wfl7 wfl8', 'tt1 tt2 tt3 tt4 tt5', 'tt6 tt7 tt8', 'jl1 tw fe dw', 'ss1 ss1b ss1c ss2 ss2b', 'wwa wwb wwc', 'fm fmb', 'bnr bnrb bnrc bnrd', 'aqua aqb aqc', 'am1 rot am2', 'st1 rot', 'eleg bwo1 bwo2', 'nwh1 nwh2 nwh3 gr1 gr2', 'arrow2 arrow2b',
     'tk tk2 tkb tkc tkd tkd2 tkd3 bcw', 'spr sprb sprc sprd', 'fw fw2 fwb fwb2 fwc fwd fwe fwf fwg', 'reb but dc', 'met dm', 'wk cwk bwk', 'jls jlsa jlsb jlsc', 'jty1 jty2', 'fa fab fac', 'nw nw2 nwb nwc', 'wws wws2',
     'wf wf2 wfb wfc wfd', 'fs bz2 bz3 bz4 bz5 bz6', 'noc noc2 noc3', 'su1 su2 su3 su4 su5 su6 su7 su8', 'byo byd', 'jlu jlub',
     'ab1 ab2 ab3 ab4 ab5', 'aw1 aw2 aw3 aws4', 'as1 as2 as3 asn', 'af1 af2 afg', 'mm mm2', 'ag1 ag2 agg',
