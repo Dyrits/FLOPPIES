@@ -158,6 +158,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   app.patch('/api/timeline/story/:id', (req, res) => {
     if (typeof req.body?.passed === 'boolean') timeline.pass(story(req), req.body.passed);
     else if (typeof req.body?.removed === 'boolean') timeline.hide(story(req), req.body.removed);
+    else if (req.body?.library === true) return void res.json(timeline.collect(story(req)));
     else if (typeof req.body?.reading === 'boolean') return void res.json(timeline.startOrPause(story(req), req.body.reading));
     else if (req.body?.series && ['reading', 'paused', 'dropped'].includes(req.body.hold)) return void res.json(timeline.status(story(req), id(req.body.series), req.body.hold));
     else throw new HttpError(400, 'Nothing to change.');

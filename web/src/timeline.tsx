@@ -43,7 +43,7 @@ type Only = 'all' | 'left' | 'read';
 /** What the list is narrowed down to: some words, or one universe, whose name is then the text. */
 interface Find { text: string; lane: string | null; of?: Publisher }
 /** The story being added or edited. */
-type Adding = { after?: string; edit?: Story } | null;
+type Adding = { edit?: Story } | null;
 function useFound(page: Page | undefined, text: string) {
   const search = useMemo(() => (page ? finder(page.entries, page) : null), [page]);
   return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
@@ -121,7 +121,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
             <h2><button aria-expanded={isOpen} onClick={() => (flat ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{all.filter((e) => e.finished).length} of {all.length} read</span></button></h2>
             {isOpen && <>{!flat && <p className="dim lead">{s.lead}</p>}
               <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={through} columns={through.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !through.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
-                {story === e.id && <StoryView key={e.id} id={e.id} entries={page.entries} show={show} here={active.has(e.id)} close={() => setStory(null)} add={() => setAdding({ after: e.id })} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}
+                {story === e.id && <StoryView key={e.id} id={e.id} entries={page.entries} show={show} here={active.has(e.id)} close={() => setStory(null)} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}
           </section>
         );
       })}
