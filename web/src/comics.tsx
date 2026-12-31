@@ -16,7 +16,8 @@ export function Library() {
   );
   return (
     <>
-      <h1>Library</h1>
+      <NewIssues />
+      <h1 id="comics">Library</h1>
       <p className="lede">{plural(data.reduce((n, s) => n + s.done, 0), 'issue')} read across {data.length} series.</p>
       <Shelf name="comics" items={data} status={seriesStatus} sorts={[['Title', (a, b) => a.name.localeCompare(b.name)], ['Closest to done', (a, b) => (a.total - a.done - a.skipped || 1e9) - (b.total - b.done - b.skipped || 1e9)]]} tile={(s, row) => {
         // In the Reading row, the cover is the issue to read next.
@@ -147,17 +148,18 @@ const week = (offset: number) => {
   const number = 1 + Math.floor(Math.round((thursday.getTime() - new Date(thursday.getFullYear(), 0, 1).getTime()) / 86_400_000) / 7);
   return { from: monday, to: day(6), name: `${thursday.getFullYear()}-W${String(number).padStart(2, '0')}` };
 };
-export function NewIssues() {
+/** What comes out in a week, as a row of the library. */
+function NewIssues() {
   const [offset, setOffset] = useState(0);
   const { from, to, name } = week(offset);
   const { data, error } = useApi<{ id: number; seriesId: number; name: string; number: string; hasCover: boolean; mine: boolean }[]>(`/api/new?week=${name}`);
-  const show = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  const show = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   return (
-    <>
-      <h1>{offset === 0 ? 'New this week' : 'New issues'}</h1><p className="lede">{show(from)} to {show(to)}. Series in your library come first.</p>
-      <div className="row"><button className="button" onClick={() => setOffset(offset - 1)}>Earlier</button><button className="button" onClick={() => setOffset(offset + 1)}>Later</button></div>
-      {!data ? <Wait error={error} /> : !data.length ? <Wait>No issues recorded for this week yet. Volunteers add them, often a few days after release.</Wait> : <div className="grid">{data.map((i) => (
+    <section className={`new${data || error ? '' : ' loading'}`}>
+      <div className="bar"><h2>{offset === 0 ? 'New this week' : 'New issues'} <span className="dim">{show(from)} to {show(to)}</span></h2>
+        <div className="row"><button className="link" onClick={() => setOffset(offset - 1)}>Earlier</button><button className="link" onClick={() => setOffset(offset + 1)}>Later</button></div></div>
+      {!data ? <Wait error={error} /> : !data.length ? <Wait>No issues recorded for this week yet. Volunteers add them, often a few days after release.</Wait> : <div className="rail" key={name}>{data.map((i) => (
         <Link key={i.id} className="tile" href={`/series/${i.seriesId}`}><Cover src={i.hasCover ? issueCover(i.id) : null} label={named(i.name, i.number)} /><b>{named(i.name, i.number)}</b>{i.mine && <span className="mine">In your library</span>}</Link>))}</div>}
-    </>
+    </section>
   );
 }

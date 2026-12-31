@@ -93,7 +93,7 @@ export function Shelf<T extends { id: string | number }>({ name, items, status, 
       <div className="bar"><Pills label="View" value={view} onChange={(v) => show(v)} options={[['rows', 'By status'], ['grid', 'Grid']]} />
         <select aria-label="Sort" value={sort} onChange={(e) => setSort(Number(e.target.value))}><option value={-1}>Latest activity</option>{sorts.map(([label], n) => <option key={label} value={n}>{label}</option>)}</select></div>
       {view === 'rows' ? ORDER.map((s) => { const row = of(s); return row.length > 0 && <section key={s} className="shelf">
-        <div className="bar"><h2>{STATUS[s]} <span className="dim">{row.length}</span></h2><button className="link" aria-label={`See all: ${STATUS[s]}`} onClick={() => { show('grid', s); scrollTo(0, 0); }}>See all</button></div>
+        <div className="bar"><h2>{STATUS[s]} <span className="dim">{row.length}</span></h2><button className="link" aria-label={`See all: ${STATUS[s]}`} onClick={() => { show('grid', s); document.getElementById(name)?.scrollIntoView(); }}>See all</button></div>
         <div className="rail">{row.map((i) => <div key={i.id} className="cell">{tile(i, true)}</div>)}</div></section>; })
         : <><div className="pills small" role="group" aria-label="Status">{(['all', ...ORDER] as const).map((s) => <button key={s} className="pill" aria-pressed={s === filter} onClick={() => setFilter(s)}>{s === 'all' ? 'All' : STATUS[s]}</button>)}</div>
           <div className="grid">{grid.map((i) => <div key={i.id} className="cell">{tile(i, false)}</div>)}</div>{!grid.length && <Wait>Nothing here.</Wait>}</>}

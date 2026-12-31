@@ -48,9 +48,13 @@ export function Timeline() {
   const last = recall('timeline') === 'dc' ? 'dc' : 'marvel';
   // A search goes along from one publisher to the other. A universe belongs to one of them.
   const [find, setFind] = useState<Find>({ text: '', lane: null });
-  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} /> : <Redirect to={`/timeline/${last}`} replace />;
+  const kept = recall('timeline-only');
+  const [only, setOnly] = useState<Only>(kept === 'left' || kept === 'read' ? kept : 'all');
+  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} /> : <Redirect to={`/timeline/${last}`} replace />;
 }
 
+/** Every story, those left to read, or those you have read. A story you skip is in neither. */
+type Only = 'all' | 'left' | 'read';
 /** What the list is narrowed down to: some words, or one universe, whose name is then the text. */
 interface Find { text: string; lane: string | null; of?: Publisher }
 function useFound(page: Page | undefined, text: string) {
@@ -58,7 +62,7 @@ function useFound(page: Page | undefined, text: string) {
   return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
 }
 
-function Universe({ publisher, find, setFind }: { publisher: Publisher; find: Find; setFind: (f: Find) => void }) {
+function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void }) {
   const [, go] = useLocation();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
   useEffect(() => remember('timeline', publisher), [publisher]);
@@ -76,7 +80,12 @@ function Universe({ publisher, find, setFind }: { publisher: Publisher; find: Fi
   const narrow = (text: string, lane: string | null = null) => { setFind({ text, lane }); setWide(false); setShut(new Set()); };
   const sure = fits?.filter((n) => n === 2).length ?? 0, maybe = fits?.filter((n) => n === 1).length ?? 0;
   const chosen = (e: Entry, i: number) => (find.lane ? [e.lane, ...e.also].includes(find.lane) : !fits || fits[i]! >= (wide || !sure ? 1 : 2));
-  const shown = page?.entries.filter(chosen) ?? [];
+  const found = page?.entries.filter(chosen) ?? [];
+  const listed = (e: Entry) => only === 'all' || (only === 'read' ? e.finished : !e.finished && !e.passed);
+  // The story that is open stays, even when you have just read its last issue.
+  const shown = found.filter((e) => listed(e) || e.id === story);
+  // Few enough to see them all at once.
+  const flat = on || only === 'read';
   const active = new Set(page?.reading.map((n) => n.entry));
   const suggested = page?.entries.filter((e) => active.has(e.id) || e.id === page.direct?.entry) ?? [];
   const sections = open ?? new Set(suggested.length ? suggested.map((e) => e.section) : [0]);
@@ -85,7 +94,8 @@ function Universe({ publisher, find, setFind }: { publisher: Publisher; find: Fi
   const show = (id: string) => {
     const e = page?.entries.find((x) => x.id === id);
     if (!e) return;
-    if (on && !shown.includes(e)) narrow('');
+    if (on && !found.includes(e)) narrow('');
+    if (!listed(e)) setOnly('all');
     setShut((s) => new Set([...s].filter((n) => n !== e.section)));
     setOpen(new Set(sections).add(e.section));
     setStory(id);
@@ -102,23 +112,25 @@ function Universe({ publisher, find, setFind }: { publisher: Publisher; find: Fi
       <Pills label="Publisher" value={publisher} onChange={(p) => go(`/timeline/${p}`)} options={[['marvel', 'Marvel'], ['dc', 'DC']]} />
       <UpNext page={page} show={show} />
       <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }}
-        pick={(n) => { if (on) narrow(''); setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
+        pick={(n) => { if (on) narrow(''); if (!page.entries.some((e) => e.section === n && listed(e))) setOnly('all'); setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
       <div className="find"><input type="text" value={find.text} onChange={(e) => narrow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') narrow(''); }} aria-label="Find in the timeline" placeholder="Find a title, writer, year or #issue" autoComplete="off" enterKeyHint="search" />
         {find.text && <button aria-label="Show everything again" title="Show everything again" onClick={(e) => { narrow(''); e.currentTarget.parentElement!.querySelector('input')!.focus({ preventScroll: true }); }}>×</button>}
-        {on && <p className="dim"><span role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : 'No story matches'}</span>
+        <div className="pills small" role="group" aria-label="Stories to show">{([['all', 'All'], ['left', 'To read'], ['read', 'Read']] as const).map(([o, label]) => <button key={o} className="pill" aria-pressed={o === only} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}>{label}</button>)}</div>
+        {(on || only !== 'all') && <p className="dim"><span role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</span>
           {sure > 0 && maybe > 0 && <button className="link" onClick={() => setWide(!wide)}>{wide ? 'Hide those that only mention it' : `Show ${maybe} more that mention${maybe === 1 ? 's' : ''} it`}</button>}
           {there > 0 && <button className="link" onClick={() => go(`/timeline/${other}`)}>{there} in {elsewhere!.name}</button>}</p>}</div>
-      <div className={on ? 'found' : undefined}>
+      <div className={on || only !== 'all' ? 'found' : undefined}>
       {page.sections.map((s, n) => {
         const list = shown.filter((e) => e.section === n);
-        if (on && !list.length) return null;
+        if (!list.length) return null;
+        const all = found.filter((e) => e.section === n);
         // With one universe chosen, only its line goes all the way down.
         const through = find.lane ? [find.lane] : s.lanes;
-        const isOpen = on ? !shut.has(n) : sections.has(n);
+        const isOpen = flat ? !shut.has(n) : sections.has(n);
         return (
           <section key={n} id={`part-${n}`} className="chapter">
-            <h2><button aria-expanded={isOpen} onClick={() => (on ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{list.filter((e) => e.finished).length} of {list.length} read</span></button></h2>
-            {isOpen && <>{!on && <p className="dim lead">{s.lead}</p>}
+            <h2><button aria-expanded={isOpen} onClick={() => (flat ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{all.filter((e) => e.finished).length} of {all.length} read</span></button></h2>
+            {isOpen && <>{!flat && <p className="dim lead">{s.lead}</p>}
               <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={through} columns={through.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !through.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
                 {story === e.id && <StoryView id={e.id} here={active.has(e.id)} close={() => setStory(null)} add={() => setAdding({ after: e.id })} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}
           </section>
