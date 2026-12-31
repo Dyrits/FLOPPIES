@@ -89,7 +89,9 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
       if (later.length === waiting.length) { const last = list.at(-1)!.section; list.push(...later.map((e) => ({ ...e, section: last }))); break; }
       waiting = later;
     }
-    return list;
+    // Only now, so that what follows a story you removed stays in its place.
+    const gone = noted<1>('gone');
+    return gone.size ? list.filter((e) => !gone.has(e.id)) : list;
   }
   const publisherOf = (id: string): Publisher => {
     const own = /^own-(\d+)$/.exec(id);
@@ -327,7 +329,7 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     }
 
     return {
-      name, lanes, map, sections, sources, reading: reading.map(({ card }) => card), direct: apart ? cards.at(-1)! : null, then,
+      name, lanes, map, sections, sources, gone: shipped[publisher].filter((e) => note(`gone:${e.id}`)).map((e) => ({ id: e.id, title: note<Edit>(`edit:${e.id}`)?.title ?? e.title })), reading: reading.map(({ card }) => card), direct: apart ? cards.at(-1)! : null, then,
       entries: all.map(({ e, list, used, read, passed, finished }) => ({
         id: e.id, section: e.section, lane: e.lane, also: e.also ?? [], title: e.title, by: e.by, about: e.about, how: e.how ?? '', year: e.years[0] || Number(span(list).slice(0, 4)) || null,
         issues: described(e, list, used), total: list.length, read, finished, passed, out: list.some((i) => i.out), sale: e.out && e.out > today() ? e.out : null,
@@ -350,7 +352,7 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     };
     return {
       id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)),
-      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ?? null, edited: Boolean(e.edited), ...around(id),
+      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ?? null, edited: Boolean(e.edited), ...around(id, (other) => Boolean(note(`gone:${other}`))),
       parts: e.parts.map((p, part) => {
         const s = used.get(part);
         const mine = list.filter((i) => i.part === part);
@@ -631,6 +633,11 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     if (!edit) throw new HttpError(404, 'There is nothing to put back.');
     db.transaction(() => { setNote(`edit:${id}`, edit); setNote(`was:${id}`, null); });
   }
+  /** Takes a story that came with the app out of the timeline, or puts it back where it was. What you read stays read. */
+  function hide(id: string, on: boolean) {
+    if (!shipped[publisherOf(id)].some((e) => e.id === id)) throw new HttpError(404, 'That is not in the timeline.');
+    setNote(`gone:${id}`, on ? 1 : null);
+  }
   /** Whatever followed it now follows what it followed. The answer puts it back. */
   function remove(id: string) {
     const own = Number(/^own-(\d+)$/.exec(id)?.[1] ?? 0);
@@ -678,7 +685,7 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
   });
 
   return {
-    page, story, match, correct, save, change, reset, redo, remove, restore, publisherOf,
+    page, story, match, correct, save, change, reset, redo, remove, hide, restore, publisherOf,
     pass: (id: string, on: boolean) => { entry(id); setNote(`passed:${id}`, on ? 1 : null); },
     read, status, changed, advance, putBack,
     exported: () => ({ added: db.prepare('SELECT * FROM timeline_added').all(), notes: db.prepare('SELECT * FROM timeline_notes').all() }),

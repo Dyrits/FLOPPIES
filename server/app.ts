@@ -52,6 +52,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
 
   // ---- finding things
   app.get('/api/search/comics', async (req, res) => void res.json(await comics.search(text(req.query.q, 200).trim(), /^[a-z]{2}$/.test(text(req.query.lang)) ? text(req.query.lang) : '')));
+  app.get('/api/search/names', (req, res) => void res.json(people.named(text(req.query.q, 200))));
   /** The first issue of each series a search finds, for its cover. Asked for after the results, so they never wait for it. */
   app.get('/api/search/covers', async (req, res) => {
     const found = await comics.firstCovers(text(req.query.q, 200).trim());
@@ -196,6 +197,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   app.get('/api/timeline/story/:id', (req, res) => void res.json(timeline.story(story(req))));
   app.patch('/api/timeline/story/:id', (req, res) => {
     if (typeof req.body?.passed === 'boolean') timeline.pass(story(req), req.body.passed);
+    else if (typeof req.body?.removed === 'boolean') timeline.hide(story(req), req.body.removed);
     else if (typeof req.body?.reading === 'boolean') return void res.json(timeline.read(story(req), req.body.reading));
     else if (req.body?.series && ['reading', 'paused', 'dropped'].includes(req.body.hold)) return void res.json(timeline.status(story(req), id(req.body.series), req.body.hold));
     else throw new HttpError(400, 'Nothing to change.');
@@ -232,8 +234,9 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   app.get('/api/stats', (_req, res) => {
     const [reads, owners, series] = [state.reads(), state.ownersOfReads(), state.series()];
     const known = [...reads].flatMap(([issue, all]) => { const s = series.get(owners.get(issue) ?? 0); return s ? [{ s, n: all.length }] : []; });
+    const ids = new Map(known.map(({ s }) => [`${s.name} (${s.year})`, s.id]));
     res.json({
-      issues: known.reduce((sum, { n }) => sum + n, 0), series: rank(known.flatMap(({ s, n }) => (s.year ? [[`${s.name} (${s.year})`, n] as const] : [])), 8),
+      issues: known.reduce((sum, { n }) => sum + n, 0), series: rank(known.flatMap(({ s, n }) => (s.year ? [[`${s.name} (${s.year})`, n] as const] : [])), 8).map((b) => ({ ...b, id: ids.get(b.label) })),
       publishers: rank(known.flatMap(({ s, n }) => (s.publisher ? [[s.publisher, n] as const] : [])), 8), ...people.ranked(),
     });
   });

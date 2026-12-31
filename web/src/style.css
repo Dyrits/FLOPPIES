@@ -144,7 +144,7 @@ summary { cursor: pointer; font-weight: 550; }
 
 .figures { display: flex; flex-wrap: wrap; gap: 20px 72px; }
 .figures p { font-size: 18px; color: var(--dim); }
-.figures b { display: block; font: 600 clamp(64px, 11vw, 116px)/1 Fredoka, sans-serif; color: var(--ink); }
+.figures b { margin-right: 14px; font: 600 clamp(64px, 11vw, 116px)/1 Fredoka, sans-serif; color: var(--ink); }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 56px; }
 .bars { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .bars li { display: grid; grid-template-columns: minmax(90px, 40%) 1fr; gap: 14px; align-items: center; }
@@ -309,5 +309,16 @@ summary { cursor: pointer; font-weight: 550; }
 .parts .after { text-align: right; }
 .parts .dim { font-size: 14px; }
 .parts b { font-weight: 600; }
-.bars .link { text-align: left; }
+.bars a { color: inherit; text-underline-offset: 3px; padding: 4px 0; }
+/* Stories you removed */
+.removed ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.removed li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.removed .button { flex: none; }
+.removed + .foot { margin-top: 0; }
+/* Stories in the search */
+.stories { list-style: none; margin: 0 0 14px; padding: 0; }
+.stories li { border-bottom: 1px solid var(--line); }
+.stories button { display: grid; gap: 2px; width: 100%; padding: 12px 0; border: 0; background: none; text-align: left; line-height: 1.35; }
+.stories button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.stories .dim { font-size: 14px; }
 @media (max-width: 720px) { .parts { grid-template-columns: 1fr; } .parts > div:empty { display: none; } .parts .after { text-align: left; } }

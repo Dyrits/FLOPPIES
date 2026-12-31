@@ -93,6 +93,22 @@ test('the parts of a run know each other, in the order of the timeline', async (
   assert.deepEqual((await box.call('GET', '/api/timeline/story/marvel-hom')).body.after, []);
 });
 
+test('any story can be taken out and put back in its place, and the parts around it meet', async () => {
+  const ids = async () => (await page()).entries.map((e: any) => e.id);
+  const all = await ids();
+  const own = (await box.call('POST', '/api/timeline/marvel', { title: 'After it', about: '', lane: 'm', after: 'marvel-newx2', parts: [{ series: FERRY, numbers: '1' }] })).body.id;
+  assert.equal((await box.call('PATCH', '/api/timeline/story/marvel-newx2', { removed: true })).status, 200);
+  const at = all.indexOf('marvel-newx2');
+  assert.deepEqual(await ids(), [...all.slice(0, at), own, ...all.slice(at + 1)], 'what followed it stays there');
+  assert.deepEqual((await page()).gone, [{ id: 'marvel-newx2', title: 'New X-Men, New Worlds / Riot at Xavier’s' }]);
+  assert.equal((await box.call('GET', '/api/timeline/story/marvel-newx2')).status, 404);
+  assert.deepEqual((await box.call('GET', '/api/timeline/story/marvel-newx')).body.after, ['marvel-newx3']);
+  await box.call('DELETE', `/api/timeline/story/${own}`);
+  await box.call('PATCH', '/api/timeline/story/marvel-newx2', { removed: false });
+  assert.deepEqual([await ids(), (await page()).gone], [all, []]);
+  assert.equal((await box.call('PATCH', '/api/timeline/story/marvel-nothing', { removed: true })).status, 404);
+});
+
 test('a series that belongs to another story of the same name is not mistaken for this one', async () => {
   // Only the one of 2018 is known, and its first issues came out within a year of the older story.
   await box.call('GET', `/api/series/${METRON + 152}`);

@@ -58,5 +58,29 @@ export function createPeople(state: State, { details, metron, pace }: { details:
     const all = read();
     return { characters: top('characters'), writers: top('writers'), artists: top('artists'), known: all.filter((id) => people.has(id)).length, all: all.length };
   }
-  return { note, step, ranked };
+  /** What you read by someone, or with a character in it. "Bendis" finds Brian Michael Bendis, but a character needs the whole name. */
+  function named(query: string) {
+    const simple = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const q = simple(query);
+    if (!q) return [];
+    const [reads, owners, series] = [state.reads(), state.ownersOfReads(), state.series()];
+    const found = new Map<string, { name: string; role: 'writers' | 'artists' | 'characters'; n: number; series: Map<number, { issue: number; n: number }> }>();
+    for (const [issue, p] of state.people()) {
+      const owner = owners.get(issue);
+      if (!reads.has(issue) || !owner || !series.has(owner)) continue;
+      for (const role of ['writers', 'artists', 'characters'] as const) for (const name of p[role]) {
+        const it = simple(name);
+        if (it !== q && (role === 'characters' || !it.endsWith(` ${q}`))) continue;
+        const key = `${role} ${name}`;
+        if (!found.has(key)) found.set(key, { name, role, n: 0, series: new Map() });
+        const f = found.get(key)!, s = f.series.get(owner);
+        f.n++;
+        f.series.set(owner, { issue: Math.min(issue, s?.issue ?? issue), n: (s?.n ?? 0) + 1 });
+      }
+    }
+    return [...found.values()].sort((a, b) => b.n - a.n).slice(0, 6).map((f) => ({
+      name: f.name, role: f.role, series: [...f.series].map(([id, s]) => ({ id, name: series.get(id)!.name, year: series.get(id)!.year, ...s })).sort((a, b) => b.n - a.n || (a.year ?? 0) - (b.year ?? 0)),
+    }));
+  }
+  return { note, step, ranked, named };
 }

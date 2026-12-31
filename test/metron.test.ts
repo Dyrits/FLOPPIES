@@ -91,6 +91,10 @@ test('stats rank characters, writers and artists, fetched on their own and only 
   assert.deepEqual([s.known, s.all], [3, 3]);
   assert.deepEqual(s.characters, [{ label: 'Mr Gull', n: 3 }, { label: 'The Keeper', n: 3 }]);
   assert.deepEqual([s.writers, s.artists], [[{ label: 'Ines Calder', n: 3 }], [{ label: 'Tom Arrieta', n: 3 }]]);
+  assert.ok(s.series.every((b: any) => b.id > 0));
+  const named = async (q: string) => (await own.call('GET', `/api/search/names?q=${encodeURIComponent(q)}`)).body.map((k: any) => [k.role, k.name, k.series.reduce((sum: number, x: any) => sum + x.n, 0)]);
+  assert.deepEqual([await named('calder'), await named('TOM ARRIETA'), await named('ines'), await named('')], [[['writers', 'Ines Calder', 3]], [['artists', 'Tom Arrieta', 3]], [], []]);
+  assert.deepEqual(await named(s.characters[0].label), [['characters', s.characters[0].label, s.characters[0].n]]);
   const pages = () => own.fake.log.filter((u) => /\/issue\/\d+\/$/.test(u)).length;
   assert.equal(pages(), 3);
   await own.call('POST', '/api/reads/remove', { items: [{ ref: first.id }] });

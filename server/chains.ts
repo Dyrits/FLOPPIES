@@ -24,9 +24,15 @@ export const CHAINS: Record<'marvel' | 'dc', string[]> = {
   ],
 };
 
-/** The stories right before and right after one. */
-export function around(id: string) {
-  const [publisher, key] = [id.slice(0, id.indexOf('-')), id.slice(id.indexOf('-') + 1)];
-  const step = (by: number) => [...new Set((CHAINS[publisher as 'marvel' | 'dc'] ?? []).flatMap((c) => { const list = c.split(' '), at = list.indexOf(key); return at < 0 || !list[at + by] ? [] : [`${publisher}-${list[at + by]}`]; }))];
+/** The stories right before and right after one. One you removed is stepped over. */
+export function around(id: string, gone: (id: string) => boolean = () => false) {
+  const publisher = id.split('-')[0];
+  const step = (by: number) => [...new Set((CHAINS[publisher as 'marvel' | 'dc'] ?? []).flatMap((c) => {
+    const list = c.split(' ').map((k) => `${publisher}-${k}`);
+    let at = list.indexOf(id);
+    if (at < 0) return [];
+    do at += by; while (list[at] && gone(list[at]!));
+    return list[at] ?? [];
+  }))];
   return { before: step(-1), after: step(1) };
 }
