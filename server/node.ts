@@ -31,11 +31,27 @@ function openDb(path: string): Db {
 /** Floppies on a computer: SQLite in the data folder, and the built pages from `dist`. */
 export function startNode({ data, dist = resolve('dist'), pace = PACE, ...options }: { data: string; dist?: string } & Omit<Parameters<typeof createApp>[0], 'db'>) {
   let timer: NodeJS.Timeout | undefined;
+  /** When the timer goes off. */
+  let at = Infinity;
+  let running = false, woken = false;
   const wait = (ms: number) => {
-    timer = setTimeout(() => void (app.locals.gather as () => Promise<number | null>)().catch((e: unknown) => { console.error(e); return null; })
-      .then((next) => { timer = undefined; if (next !== null) wait(next); }), ms).unref();
+    clearTimeout(timer);
+    at = Date.now() + ms;
+    timer = setTimeout(() => {
+      [running, woken] = [true, false];
+      void (app.locals.gather as () => Promise<number | null>)().catch((e: unknown) => { console.error(e); return null; }).then((next) => {
+        [running, at] = [false, Infinity];
+        const soon = woken ? Math.min(next ?? pace, pace) : next;
+        if (soon !== null) wait(soon);
+      });
+    }, ms).unref();
   };
-  const wake = () => { if (pace && !timer) wait(pace); };
+  // Work that is hours away is brought forward.
+  const wake = () => {
+    if (!pace) return;
+    if (running) woken = true;
+    else if (at > Date.now() + pace) wait(pace);
+  };
   const app = createApp({ db: openDb(join(data, 'longbox.db')), pace, wake, ...options });
   wake();
   if (existsSync(dist)) {

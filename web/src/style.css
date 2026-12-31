@@ -21,6 +21,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 .button, .pill, select, input { min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); padding: 9px 18px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+input[hidden] { display: none; }
 .button, .pill { font-weight: 550; background: var(--soft); }
 .button:hover, .pill:hover { border-color: var(--dim); }
 .button.dark, .pill[aria-pressed='true'], .pill[aria-current] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -188,6 +189,13 @@ summary { cursor: pointer; font-weight: 550; }
 
 /* ---- timeline */
 .bar.first { margin: 0 0 18px; }
+.publishers { gap: 10px; }
+.publishers .pill { padding: 5px 14px; transition: border-color 0.15s, background 0.15s; }
+.publishers .pill svg { display: block; height: 28px; width: auto; opacity: 0.45; filter: grayscale(1); transition: opacity 0.15s, filter 0.15s; }
+.publishers .pill.dc svg { height: 32px; }
+.publishers .pill:hover svg { opacity: 0.85; filter: grayscale(0.2); }
+.publishers .pill[aria-pressed='true'] { background: var(--card); border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.publishers .pill[aria-pressed='true'] svg { opacity: 1; filter: none; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 16px; margin-top: 26px; }
 .cards > p, .cards > .note { grid-column: 1 / -1; margin: 0; }
 .hero .kicker { font-weight: 600; opacity: 0.85; }
