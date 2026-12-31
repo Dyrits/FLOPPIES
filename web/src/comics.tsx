@@ -121,19 +121,28 @@ export function IssueViewer({ issues, index, go, upTo }: { issues: Shown[]; inde
     return () => removeEventListener('keydown', key);
   }, [index, last, go]);
   const d = details?.id === issue.id ? details : undefined;
+  const short = num(issue.number) || series.name;
+  const readLabel = issue.reads ? 'Mark unread' : 'Mark read';
+  const skipLabel = issue.skipped ? "Don't skip" : 'Skip';
   return (
     <Modal label={named(series.name, issue.number)} onClose={() => go(null)}>
       <div className="viewer"><Cover src={issue.hasCover ? issueCover(issue.id) : null} label={named(series.name, issue.number)} />
         <div className="stack"><div><h2>{named(series.name, issue.number)}</h2><p className="dim">{[d?.data?.stories.join(' / '), issue.coverDate && format(issue.coverDate, { month: 'long', year: 'numeric' }), d?.data?.pages && plural(d.data.pages, 'page')].filter(Boolean).join(' · ')}</p></div>
-          <div className="row">{issue.reads ? <button className="button" onClick={() => unmark([issue.id], `${num(issue.number) || series.name} marked unread`)}>Mark unread</button> : <button className="button dark" onClick={() => mark([issue.id], `${num(issue.number) || series.name} marked read`)}>Mark read</button>}
-            <button className="button" onClick={() => upTo(index)}>Read up to here</button>
-            {!issue.reads && <button className="button" onClick={() => skip(issue.id, !issue.skipped, `${named(series.name, issue.number)} ${issue.skipped ? 'is no longer skipped' : 'skipped'}`)}>{issue.skipped ? "Don't skip" : 'Skip'}</button>}</div>
+          <div className="row status">
+            {/* Filled in once read, and pressing it again takes that back. A double click must not do both. */}
+            <button className="button act pick-check" aria-pressed={issue.reads > 0} aria-label={readLabel} title={readLabel}
+              onClick={(e) => { if (e.detail < 2) void (issue.reads ? unmark([issue.id], `${short} marked unread`) : mark([issue.id], `${short} marked read`)); }}><Icon name="check" /></button>
+            <IconButton icon="upto" label="Read up to here" onClick={() => upTo(index)} />
+            {!issue.reads && <button className="button act pick-skip" aria-pressed={Boolean(issue.skipped)} aria-label={skipLabel} title={skipLabel}
+              onClick={(e) => { if (e.detail < 2) void skip(issue.id, !issue.skipped, `${named(series.name, issue.number)} ${issue.skipped ? 'is no longer skipped' : 'skipped'}`); }}><Icon name="skip" /></button>}</div>
           {issue.reads > 1 && <span className="dim">Read {issue.reads} times</span>}
           {!d ? <p className="dim">Getting the credits…</p> : d.error ? <p className="dim">{d.error}</p> : <>
             {(d.data!.synopsis || d.data!.characters) && <details><summary>Story and characters (may contain spoilers)</summary>{d.data!.synopsis && <p>{d.data!.synopsis}</p>}{d.data!.characters && <p className="dim">{d.data!.characters}</p>}</details>}
             <dl>{d.data!.credits.map((c) => <div key={c.name}><dt>{c.name}</dt><dd>{c.roles.join(', ')}</dd></div>)}</dl>{!d.data!.credits.length && <p className="dim">No credits recorded yet.</p>}</>}
           {d?.data && <a className="dim" href={d.data.link} target="_blank" rel="noreferrer">See it on {d.data.from}</a>}
-          <div className="row"><button className="button" disabled={!index} onClick={() => go(index - 1)}>Previous</button><button className="button" disabled={index === last} onClick={() => go(index + 1)}>Next</button></div>
+          {/* Not IconButton: quick clicks must each turn a page. */}
+          <div className="row status"><button className="button act" aria-label="Previous" title="Previous" disabled={!index} onClick={() => go(index - 1)}><Icon name="prev" /></button>
+            <button className="button act" aria-label="Next" title="Next" disabled={index === last} onClick={() => go(index + 1)}><Icon name="next" /></button></div>
         </div></div>
     </Modal>
   );
