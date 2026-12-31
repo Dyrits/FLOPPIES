@@ -1,4 +1,3 @@
-import { ISSUE_COLUMNS } from './comics.ts';
 import type { Restored } from './contract.ts';
 import { HttpError } from './errors.ts';
 import type { State } from './state.ts';
@@ -18,6 +17,10 @@ const word = (value: unknown) => (typeof value === 'string' ? value : null);
 const count = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : null);
 /** The notes that are yours. The others say what this copy of the app has done. */
 const NOTES = /^(series|passed|reading|edit|was|gone):/;
+
+/** SELECT list for an issue. `reads` counts its readings. */
+const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, i.cover_date AS coverDate, i.store_date AS storeDate, i.skipped, i.image IS NOT NULL AS hasCover,
+  (SELECT COUNT(*) FROM reads r WHERE r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT)) AS reads`;
 
 /** Everything you recorded, as one file, and back again. */
 export function createBackup(state: State) {

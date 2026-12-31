@@ -41,7 +41,6 @@ export function createViews({ shipped, entriesOf, entry, publisherOf }: Order, {
       const wish = wishes.get(e.id);
       return { e, list, used, last, read: list.filter((i) => i.read).length, passed: passed.has(e.id), finished: !list.some(waits), wish: wish && (wish.on || wish.after >= last) ? wish.on : null };
     });
-    type Story = (typeof all)[number];
     return {
       name, lanes, map: map as MapData, sections, sources: sources as [string, string][], gone: shipped[publisher].filter((e) => note(`gone:${e.id}`)).map((e) => ({ id: e.id, title: note<Edit>(`edit:${e.id}`)?.title ?? e.title })), ...suggest(all, { reads, skipped, links, issuesOf }),
       entries: all.map(({ e, list, used, read, passed, finished }) => ({
