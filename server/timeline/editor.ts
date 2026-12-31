@@ -9,6 +9,9 @@ import type { Notes } from './notes.ts';
 import { type Order, ownNumber, written } from './order.ts';
 import type { Edit, Entry, OwnPart, OwnRow, Part, Publisher, Wanted } from './types.ts';
 
+/** What was typed for a part, whatever way it was spaced. */
+const same = (text: string) => text.replace(/\s*[-–]\s*/g, '-').replace(/[,;\s]+/g, ' ').trim();
+
 /** Your own entries, and your changes to the stories that came with the app. */
 export function createEditor(state: State, comics: ReturnType<typeof createComics>, { shipped, entriesOf, entry, publisherOf }: Order, { issuesOf, look }: Matcher, { note, setNote }: Notes) {
   const { db } = state;
@@ -47,12 +50,14 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
     if (!w.parts.length || w.parts.length > 30) throw new HttpError(400, 'Choose at least one series.');
   }
   /** After itself, or after something that follows it, would lose both. */
-  function checkPlace(order: Entry[], after: string, id: string) {
-    for (let up = after; up; ) {
-      const e = order.find((o) => o.id === up);
-      if (!e && up === after) throw new HttpError(400, 'Choose where it goes.');
+  function checkPlace(publisher: Publisher, after: string, id: string) {
+    if (after && !entriesOf(publisher).some((o) => o.id === after)) throw new HttpError(400, 'Choose where it goes.');
+    // A story you removed still stands between the one before it and the one behind it.
+    const all = entriesOf(publisher, true);
+    const seen = new Set<string>();
+    for (let up = after; up && !seen.has(up); up = all.find((o) => o.id === up)?.after ?? '') {
       if (up === id) throw new HttpError(400, 'It can’t go after itself, or after a story placed behind it.');
-      up = e?.after ?? '';
+      seen.add(up);
     }
   }
   /** One of your parts, from a series and what you typed. */
@@ -65,11 +70,29 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
   }
   async function save(publisher: Publisher, w: Wanted, own?: number) {
     check(publisher, w);
-    checkPlace(entriesOf(publisher), w.after, `own-${own}`);
-    const before = own ? (JSON.parse(String(db.prepare('SELECT parts FROM timeline_added WHERE id = ?').get(own)?.parts ?? '[]')) as OwnPart[]) : [];
+    const row = own ? db.prepare('SELECT after, parts FROM timeline_added WHERE id = ?').get(own) : undefined;
+    let after = w.after;
+    if (row) {
+      const order = entriesOf(publisher);
+      // What the form holds when you leave the place alone. A story you removed isn't listed there, and yours stays behind it.
+      const shown = order.find((o) => o.id === row.after)?.id ?? order[order.findIndex((o) => o.id === `own-${own}`) - 1]?.id ?? '';
+      if (w.after === shown) after = String(row.after);
+    }
+    if (after === w.after) checkPlace(publisher, after, `own-${own}`);
+    const before = JSON.parse(String(row?.parts ?? '[]')) as OwnPart[];
+    const e = before.length ? entry(`own-${own}`) : null;
+    const now = e ? look().items(e).list : [];
     const parts: OwnPart[] = [];
-    for (const { series, numbers } of w.parts) parts.push(await partFrom(series, numbers, before));
-    const values = [publisher, w.after, w.lane, w.title, w.main ? 1 : 0, w.about, JSON.stringify(parts)] as const;
+    for (const { from, series, numbers } of w.parts) {
+      const old = from === null || from === undefined ? undefined : before[from];
+      // A part you left as it was stays exactly that: reading its range again could take in issues that came out since.
+      const kept = old && (series === old[2] || series === note<number>(`moved:${old[2]}`)) && same(written(e!, from!, now.filter((i) => i.part === from))) === same(numbers);
+      if (!kept) { parts.push(await partFrom(series, numbers, before)); continue; }
+      // Only the last part grows. One that becomes the last by this save doesn't start to.
+      const becomesLast = parts.length === w.parts.length - 1 && from !== before.length - 1;
+      parts.push(becomesLast ? [old[0], old[1], old[2], old[3], 0, old[5]] : old);
+    }
+    const values = [publisher, after, w.lane, w.title, w.main ? 1 : 0, w.about, JSON.stringify(parts)] as const;
     if (!own) return `own-${db.prepare('INSERT INTO timeline_added (publisher, after, lane, title, main, about, parts) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...values).lastInsertRowid}`;
     db.prepare('UPDATE timeline_added SET publisher = ?, after = ?, lane = ?, title = ?, main = ?, about = ?, parts = ? WHERE id = ?').run(...values, own);
     return `own-${own}`;
@@ -79,7 +102,6 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
     const e = entry(id);
     const base = shipped[publisher].find((o) => o.id === id)!;
     check(publisher, w);
-    const same = (text: string) => text.replace(/\s*[-–]\s*/g, '-').replace(/[,;\s]+/g, ' ').trim();
     const { items } = look();
     const { list: now, used } = items(e);
     const parts: Part[] = [], wanted: { from: number | null; numbers: string[] | null }[] = [];
@@ -125,7 +147,7 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
     const order = entriesOf(publisher);
     const before = order[order.findIndex((o) => o.id === id) - 1]?.id ?? '';
     const last = note<Edit>(`edit:${id}`);
-    if (w.after !== before) checkPlace(order, w.after, id);
+    if (w.after !== before) checkPlace(publisher, w.after, id);
     const after = w.after !== before ? w.after : last?.after;
     // A story that keeps growing has issues that are not in its list yet.
     const list = touched ? rearrange(now.map(({ part, number }, i) => ({ part, number, ...(e.list[i]?.added && { added: 1 as const }) })), wanted) : [];

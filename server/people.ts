@@ -57,7 +57,7 @@ export function createPeople(state: State, { details, metron, pace }: { details:
     const [reads, people] = [state.reads(), state.people()];
     const top = (what: 'characters' | 'writers' | 'artists') => rank([...reads].flatMap(([issue, all]) => (people.get(issue)?.[what] ?? []).map((name) => [name, all.length] as const)), 10);
     const all = read();
-    return { characters: top('characters'), writers: top('writers'), artists: top('artists'), known: all.filter((id) => people.has(id)).length, all: all.length };
+    return { characters: top('characters'), writers: top('writers'), artists: top('artists'), known: all.filter((id) => people.has(id)).length, all: all.length, quick: all.every((id) => people.has(id) || fromMetron(id)) };
   }
   /** What you read by someone, or with a character in it. "Bendis" finds Brian Michael Bendis, but a character needs the whole name. */
   function named(query: string): Known[] {

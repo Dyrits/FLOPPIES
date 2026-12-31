@@ -10,7 +10,7 @@ import type { createTimeline } from './timeline.ts';
 export interface Undo { drop: number[]; add: Read[]; series: Standing[]; skipped: number[] }
 
 /** Your reading log, and what each change to it does to a series. */
-export function createLog(state: State, timeline: Pick<ReturnType<typeof createTimeline>, 'advance' | 'followSeries'>) {
+export function createLog(state: State, timeline: Pick<ReturnType<typeof createTimeline>, 'advance' | 'followSeries' | 'lastRead'>) {
   const { db } = state;
 
   /** The series in your library, latest activity first, each with what comes next. */
@@ -28,11 +28,11 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
 
   const before = (list: Read[]): Undo => {
     const issues = [...new Set(list.map((r) => Number(r.ref)))];
-    const owner = db.prepare('SELECT s.id, s.hold, s.in_library AS inLibrary, i.skipped FROM issues i JOIN series s ON s.id = i.series_id WHERE i.id = ?');
-    const rows = issues.map((i) => ({ issue: i, ...(owner.get(i) as { id: number; hold: string | null; inLibrary: number; skipped: number }) }));
+    const owner = db.prepare('SELECT s.id, s.hold, s.in_library AS inLibrary, s.updated_at AS updatedAt, i.skipped FROM issues i JOIN series s ON s.id = i.series_id WHERE i.id = ?');
+    const rows = issues.map((i) => ({ issue: i, ...(owner.get(i) as unknown as Required<Standing> & { skipped: number }) }));
     return {
       drop: [], add: [], skipped: rows.filter((r) => r.skipped).map((r) => r.issue),
-      series: [...new Map(rows.map((r) => [r.id, { id: r.id, hold: r.hold, inLibrary: r.inLibrary }])).values()],
+      series: [...new Map(rows.map((r) => [r.id, { id: r.id, hold: r.hold, inLibrary: r.inLibrary, updatedAt: r.updatedAt }])).values()],
     };
   };
   const exists = (list: Read[]) => {
@@ -45,11 +45,13 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
     exists(list);
     const undo = before(list);
     db.transaction(() => {
-      const insert = db.prepare("INSERT INTO reads (kind, ref) VALUES ('issue', ?)");
+      const insert = db.prepare("INSERT INTO reads (id, kind, ref) VALUES (?, 'issue', ?)");
+      let last = timeline.lastRead();
       const touchSeries = db.prepare("UPDATE series SET in_library = 1, hold = CASE hold WHEN 'wrapped' THEN hold END, updated_at = ? WHERE id = (SELECT series_id FROM issues WHERE id = ?)");
       const unskip = db.prepare('UPDATE issues SET skipped = 0 WHERE id = ? AND skipped');
       for (const r of list) {
-        undo.drop.push(Number(insert.run(r.ref).lastInsertRowid));
+        insert.run(++last, r.ref);
+        undo.drop.push(last);
         touchSeries.run(Date.now(), Number(r.ref));
         unskip.run(Number(r.ref));
       }
@@ -64,7 +66,7 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
     const undo = before(list);
     db.transaction(() => {
       const every = db.prepare("DELETE FROM reads WHERE kind = 'issue' AND ref = ? RETURNING *");
-      for (const r of list) undo.add.push(...every.all(r.ref).map((x) => ({ ref: String(x.ref), date: x.date as string | null })));
+      for (const r of list) undo.add.push(...every.all(r.ref).map((x) => ({ ref: String(x.ref), date: x.date as string | null, id: Number(x.id) })));
       // A series with nothing read any more starts over.
       for (const s of undo.series) if (!state.started(s.id)) db.prepare('UPDATE series SET hold = NULL WHERE id = ?').run(s.id);
     });
@@ -74,7 +76,9 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
   function undo({ drop, add, series, skipped }: Undo) {
     db.transaction(() => {
       for (const n of drop) db.prepare('DELETE FROM reads WHERE id = ?').run(n);
-      for (const r of add) db.prepare("INSERT INTO reads (kind, ref, date) VALUES ('issue', ?, ?)").run(r.ref, r.date);
+      // Under its old number where that is free: whether a story was read on since a pause goes by it.
+      const taken = db.prepare('SELECT 1 FROM reads WHERE id = ?');
+      for (const r of add) db.prepare("INSERT INTO reads (id, kind, ref, date) VALUES (?, 'issue', ?, ?)").run(r.id && !taken.get(r.id) ? r.id : null, r.ref, r.date);
       putStandings(db, series);
       for (const n of skipped) db.prepare('UPDATE issues SET skipped = 1 WHERE id = ?').run(n);
     });

@@ -124,7 +124,7 @@ export function Stats() {
     return () => clearInterval(timer);
   }, [waiting]);
   if (!data) return <Wait error={error} />;
-  const bars = (title: string, list: Bar[], href?: (b: Bar) => string) => <section key={title}><h2>{title}</h2>{list.length ? <ul className="bars">{list.map((b) => <li key={b.label}>{href ? <Link href={href(b)}>{b.label}</Link> : <span>{b.label}</span>}<span><i style={{ width: `${(b.n / list[0]!.n) * 85}%` }} />{b.n}</span></li>)}</ul> : <p className="dim">Nothing yet.</p>}</section>;
+  const bars = (title: string, list: Bar[], href?: (b: Bar) => string) => <section key={title}><h2>{title}</h2>{list.length ? <ul className="bars">{list.map((b) => <li key={b.id ?? b.label}>{href ? <Link href={href(b)}>{b.label}</Link> : <span>{b.label}</span>}<span><i style={{ width: `${(b.n / list[0]!.n) * 85}%` }} />{b.n}</span></li>)}</ul> : <p className="dim">Nothing yet.</p>}</section>;
   const search = (b: Bar) => `/search?q=${encodeURIComponent(b.label)}`;
   return (
     <>
@@ -132,7 +132,7 @@ export function Stats() {
       <div className="figures"><p><b>{data.issues}</b>{data.issues === 1 ? 'issue' : 'issues'}</p></div>
       <div className="columns">{bars('Most-read series', data.series, (b) => `/series/${b.id}`)}{bars('Most-read publishers', data.publishers)}
         {bars('Most-seen characters', data.characters, search)}{bars('Most-read writers', data.writers, search)}{bars('Most-read artists', data.artists, search)}</div>
-      {waiting > 0 && <p className="dim" role="status">Characters, writers and artists are based on {data.known} of {data.all} issues. The rest is being fetched, about ten a minute, even with this page closed.</p>}
+      {waiting > 0 && <p className="dim" role="status">Characters, writers and artists are based on {data.known} of {data.all} issues. The rest is being fetched{data.quick ? ', about ten a minute' : ' a few at a time'}, even with this page closed.</p>}
       <div className="row foot"><a className="button" href="/api/export" download>Export everything</a><Restore /></div>
     </>
   );

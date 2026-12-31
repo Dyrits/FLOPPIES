@@ -2,14 +2,16 @@ import type { FoundSeries, Issue, Series, SeriesInfo } from './contract.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import { annual, plain } from './ranking.ts';
+import { clean, numberOf } from './ranges.ts';
 import type { Found, Source, SourceSeries } from './source.ts';
 import type { State } from './state.ts';
+import { namedByStories } from './timeline/moved.ts';
 
 /** Comics come from Metron when Floppies has a login for it, otherwise from the Grand Comics Database. Series keep the source they came from. */
 export function createComics(state: State, gcd: Source, metron: Source | null) {
   const { db } = state;
   const main = metron ?? gcd;
-  const running = new Map<number, Promise<void>>();
+  const running = new Map<number, { job: Promise<void>; fresh: boolean }>();
   const sourceOf = (id: number) => {
     if (!fromMetron(id)) return gcd;
     if (!metron) throw new HttpError(503, 'This comes from Metron. Give Floppies your Metron login again to see it.');
@@ -18,9 +20,11 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
 
   /** Copies a series and every issue in it. Never touches your reads or skips. */
   function sync(id: number, fresh = false): Promise<void> {
+    // One fetch at a time. Asked for anew while one that may answer from what is kept is on its way, it goes again after that.
     const existing = running.get(id);
-    if (existing) return existing;
-    const job = (async () => {
+    if (existing && (existing.fresh || !fresh)) return existing.job;
+    const job: Promise<void> = (async () => {
+      await existing?.job.catch(() => {});
       const { series, issues } = await sourceOf(id).series(id, fresh);
       const now = Date.now();
       db.transaction(() => {
@@ -37,8 +41,8 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
         issues.forEach((i, position) => put.run(i.id, id, i.number, i.title, position, i.coverDate, i.storeDate, i.image));
         adopt(series);
       });
-    })().finally(() => running.delete(id));
-    running.set(id, job);
+    })().finally(() => { if (running.get(id)?.job === job) running.delete(id); });
+    running.set(id, { job, fresh });
     return job;
   }
 
@@ -53,19 +57,28 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
 
   /**
    * Moves what you recorded on the Grand Comics Database's copy of a series over to Metron's, matching issues by number.
-   * If a single issue you read or skipped has no match, nothing moves and the old copy stays as it is.
+   * If a single issue you read, skipped or named in a story has no match, nothing moves and the old copy stays as it is.
+   * Otherwise it is noted that the series moved, so that stories you gave the old copy look at the new one.
    */
   function adopt({ id, gcdId }: SourceSeries) {
     const old = gcdId ? seriesRow(gcdId) : undefined;
     if (!old) return;
     const from = issuesOf(gcdId!);
-    const marked = from.filter((i) => i.reads || i.skipped);
-    if (!old.inLibrary && !marked.length) return;
     const to = issuesOf(id);
+    if (!to.length) return;
     const bare = (n: string) => n.trim().toLowerCase().replace(/^0+(?=\d)/, '');
     const match = new Map(to.map((i) => [bare(i.number), i.id]));
-    const target = (i: Issue) => (from.length === 1 && to.length === 1 ? to[0]!.id : match.get(bare(i.number)));
-    if (marked.some((i) => !target(i))) return;
+    // Written another way, such as "30 [471]" for 30: only where that means one issue on each side.
+    // Not numberOf: an issue without a number is not thereby #1.
+    const sole = (list: Issue[]) => { const by = Map.groupBy(list, (i) => clean(i.number)); return (n: string) => (by.get(n)?.length === 1 ? by.get(n)![0] : undefined); };
+    const [mine, theirs] = [sole(from), sole(to)];
+    const target = (i: Issue) => (from.length === 1 && to.length === 1 ? to[0]!.id : (match.get(bare(i.number)) ?? (mine(clean(i.number)) && theirs(clean(i.number))?.id)));
+    const marked = from.filter((i) => i.reads || i.skipped);
+    const named = namedByStories(state, gcdId!);
+    if (from.some((i) => (i.reads || i.skipped || named.has(numberOf(i))) && !target(i))) return;
+    const at = `moved:${gcdId}`;
+    if (state.note(at) !== String(id)) db.prepare('INSERT OR REPLACE INTO timeline_notes (key, value) VALUES (?, ?)').run(at, String(id));
+    if (!old.inLibrary && !marked.length) return;
     for (const i of marked) {
       db.prepare("UPDATE reads SET ref = ? WHERE kind = 'issue' AND ref = ?").run(String(target(i)), String(i.id));
       if (i.skipped) db.prepare('UPDATE issues SET skipped = 1 WHERE id = ?').run(target(i)!);
@@ -81,7 +94,8 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
       // Followed since before Metron. If Metron has it too, answer with that copy: the page follows its id.
       const twin = await metron.twin?.(id).catch(() => null);
       if (twin) {
-        await sync(twin, fresh);
+        // Should that fail, the copy you have still shows.
+        await sync(twin, fresh).catch((error: unknown) => { if (!(error instanceof HttpError)) throw error; });
         if (!seriesRow(id)!.inLibrary) return getSeries(twin);
       }
     }

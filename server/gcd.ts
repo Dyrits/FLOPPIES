@@ -26,8 +26,10 @@ export function createGcd(db: Db, { username, password, base = 'https://www.comi
   });
   const WEEK = '/issues/?on_sale_iso_week=';
   return {
-    async search(search, language) {
-      const { results } = await get<{ results: GcdSeries[] }>(`/series/?${query({ search, ...(language && { language }), page_size: 100 })}`, DAY);
+    async search(search, language, options) {
+      // What you type is read a few pages deep. A story's own lookup stops at one, so the hourly limit goes further.
+      // Where the limit runs out on the way, what was read is the answer.
+      const results = await pages<GcdSeries>(`/series/?${query({ search, ...(language && { language }), page_size: 100 })}`, DAY, options ? 1 : 3, true);
       const { best, more } = rank(search, results);
       const show = (s: GcdSeries) => ({ id: s.id, gcdId: null, name: s.name, year: s.year_began, yearEnd: s.year_ended, publisher: s.publisher?.name ?? null, language: s.language, count: s.issue_count });
       return { best: best.map(show), more: more.map(show) };
