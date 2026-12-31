@@ -70,7 +70,6 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .shelf > .grid { margin-top: 4px; }
 .shelf h2 { margin: 0; }
 .shelf h2 .dim { font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
-.pills.small .pill { min-height: 38px; padding: 6px 15px; font-size: 15px; }
 .tile { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-decoration: none; line-height: 1.3; }
 .tile .cover { margin-bottom: 8px; transition: transform 0.18s; }
 .tile > a { text-decoration: none; }
@@ -109,10 +108,13 @@ a.tile:hover .cover, .tile > a:hover .cover, .pick:hover:not(:disabled) .cover, 
 .act .pause { color: light-dark(#b36b00, #ffc14d); stroke-width: 3; }
 .act .check, .act .upto { color: light-dark(#1f5fd0, #8db4ff); stroke-width: 2.6; }
 .act .drop { color: light-dark(#7a3fc4, #c5a0ff); }
+.act .book { color: light-dark(#13803f, #5fd38d); }
 .act .skip { color: light-dark(#0b7285, #66d0e0); }
 .solid { fill: currentColor; }
 .act .bin { color: light-dark(#c42b2b, #ff8f8a); }
 /* Read and dropped are filled in while they apply. */
+.pick-everything { --c: var(--ink); }
+.pick-book { --c: light-dark(#13803f, #5fd38d); }
 .pick-play { --c: light-dark(#13803f, #5fd38d); }
 .pick-pause { --c: light-dark(#b36b00, #ffc14d); }
 .pick-check { --c: light-dark(#1f5fd0, #8db4ff); }
@@ -233,7 +235,9 @@ summary { cursor: pointer; font-weight: 550; }
 .find { position: relative; margin-top: 18px; scroll-margin-block: 80px 260px; }
 .find input { width: 100%; padding-right: 48px; background: var(--soft); justify-content: start; }
 .find > button { position: absolute; right: 2px; top: 0; width: 44px; height: 44px; border: 0; background: none; font-size: 24px; line-height: 1; }
-.find .pills { margin-top: 12px; }
+.find .status { margin-top: 12px; }
+/* Gives way to the button that empties the field. */
+.find > svg { position: absolute; right: 14px; top: 12px; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
 .find p { margin: 6px 4px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; font-size: 15px; min-height: 36px; }
 /* Fewer results must not make the page jump up. */
 .found { min-height: 90vh; }
