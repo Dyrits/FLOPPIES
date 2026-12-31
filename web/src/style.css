@@ -300,3 +300,36 @@ summary { cursor: pointer; font-weight: 550; }
   .chosen { grid-template-columns: 1fr auto; }
   .chosen > div { grid-column: 1 / -1; }
 }
+
+/* The ranking */
+.unranked { margin-top: 26px; }
+.ranked { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.ranked > a:not(.button) { font-weight: 650; }
+.ranked:has(> a:not(.button)) { display: block; }
+.duel { max-width: 720px; margin: 0 auto; text-align: center; }
+.duel .row { justify-content: center; margin-top: 26px; }
+.fighters { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(14px, 5vw, 56px); max-width: 600px; margin: 22px auto 0; }
+.fighter { border: 0; background: none; padding: 0; display: flex; flex-direction: column; gap: 4px; line-height: 1.3; }
+.fighter .cover { margin-bottom: 10px; transition: transform 0.18s; }
+.fighter b { font: 600 clamp(17px, 2.4vw, 22px)/1.2 Fredoka, sans-serif; }
+@media (hover: hover) { .fighter:hover .cover { transform: translateY(-6px); outline: 3px solid var(--ok); outline-offset: 3px; } }
+.ranks { list-style: none; margin: 18px 0 0; padding: 0; }
+.ranks li { display: grid; grid-template-columns: 44px 52px 1fr auto; gap: 16px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); background: var(--bg); scroll-margin-top: 120px; }
+.ranks.dragging li { transition: transform 0.15s; }
+.ranks.dragging .held { position: relative; z-index: 2; transition: none; box-shadow: 0 10px 30px -8px #0007; border-radius: 10px; }
+.ranks .cover { border-radius: 6px; }
+.ranks li > div:not(.row) { display: grid; gap: 2px; line-height: 1.3; min-width: 0; }
+.ranks b { font: 600 19px/1.2 Fredoka, sans-serif; }
+.ranks .dim { font-size: 15px; }
+.place { font: 600 26px/1 Fredoka, sans-serif; text-align: right; }
+.ranks li:nth-child(n + 4) .place { color: var(--dim); }
+.ranks .row { flex-wrap: nowrap; }
+.grip { width: 44px; height: 46px; border: 0; background: none; padding: 0; display: grid; place-items: center; cursor: grab; touch-action: none; }
+.grip:active { cursor: grabbing; }
+.grip svg { width: 24px; height: 24px; fill: none; stroke: var(--dim); stroke-width: 2.2; stroke-linecap: round; }
+@media (max-width: 720px) {
+  .ranks li { grid-template-columns: 26px 46px 1fr auto; gap: 6px 10px; }
+  .ranks .row { grid-column: 3 / -1; justify-self: start; }
+  .ranks li > .row { margin-top: 0; }
+  .place { font-size: 20px; }
+}

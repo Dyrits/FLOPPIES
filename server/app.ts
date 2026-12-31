@@ -8,6 +8,7 @@ import { createGcd, type GcdOptions } from './gcd.ts';
 import { createMetron, type MetronOptions } from './metron.ts';
 import { createPeople, rank } from './people.ts';
 import { createState } from './state.ts';
+import { type Item, placed, ranking } from './ranked.ts';
 import { createTimeline } from './timeline.ts';
 
 export interface AppOptions { db: Db; metron?: MetronOptions; gcd?: GcdOptions;
@@ -150,7 +151,8 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
       }
       undo.series.push(...timeline.advance(Number(list.at(-1)!.ref)));
     });
-    res.json({ added: undo.drop.length, undo });
+    const read = list.map((r) => Number(r.ref)), owners = state.ownersOfReads();
+    res.json({ added: undo.drop.length, undo, offer: ranks().offer(read, [...new Set(read.flatMap((i) => owners.get(i) ?? []))]) });
   });
   /** Unmarks: removes every reading of the issues. */
   app.post('/api/reads/remove', (req, res) => {
@@ -193,7 +195,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
     title: text(b.title, 160).trim(), about: text(b.about, 2000).trim(), how: text(b.how ?? '', 2000).trim(), lane: text(b.lane, 1), main: true, after: text(b.after, 40),
     parts: (Array.isArray(b.parts) ? b.parts : []).map((p) => ({ from: p?.from === undefined || p.from === null ? null : part(p.from), series: p?.series ? id(p.series) : 0, numbers: text(p?.numbers, 2000) })),
   });
-  app.get('/api/timeline/story/:id', (req, res) => void res.json(timeline.story(story(req))));
+  app.get('/api/timeline/story/:id', (req, res) => void res.json({ ...timeline.story(story(req)), rank: ranks().about(story(req)) }));
   app.patch('/api/timeline/story/:id', (req, res) => {
     if (typeof req.body?.passed === 'boolean') timeline.pass(story(req), req.body.passed);
     else if (typeof req.body?.reading === 'boolean') return void res.json(timeline.read(story(req), req.body.reading));
@@ -227,6 +229,44 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   });
   app.get('/api/timeline/:publisher', (req, res) => void res.json(timeline.page(publisher(req.params.publisher))));
   app.post('/api/timeline/:publisher', async (req, res) => void res.json({ id: await timeline.save(publisher(req.params.publisher), wanted(req.body)) }));
+
+  // ---- the ranking: ids from best to worst, in one note
+  const order = () => JSON.parse(state.note('ranking') ?? '[]') as string[];
+  const setOrder = (ids: string[]) => void db.prepare("INSERT OR REPLACE INTO timeline_notes (key, value) VALUES ('ranking', ?)").run(JSON.stringify(ids));
+  function ranks() {
+    const stories = timeline.stories();
+    const inside = new Set(stories.flatMap((s) => s.issues.flatMap((i) => i.issue ?? [])));
+    const [owners, reads, skipped] = [state.ownersOfReads(), state.reads(), state.skipped()];
+    // A series nothing of which is in a story is ranked as a whole.
+    const loose = [...Map.groupBy([...reads.keys()].filter((i) => owners.has(i)), (i) => owners.get(i)!)].flatMap(([key, read]): Item[] => {
+      const s = state.series().get(key);
+      if (!s || read.some((i) => inside.has(i))) return [];
+      const all = state.list(key);
+      return [{
+        id: `series-${key}`, title: s.year ? `${s.name} (${s.year})` : s.name, by: '', publisher: s.publisher ?? '', cover: (all.find((i) => i.hasCover) ?? all[0])?.id ?? null, stories: 1, done: 0, read: read.length, total: all.length,
+        finished: s.hold === 'wrapped' || all.every((i) => reads.has(i.id) || skipped.has(i.id)), last: Math.max(...read.map((i) => reads.get(i)!.at(-1)!)),
+      }];
+    });
+    return ranking(stories, loose, order());
+  }
+  app.get('/api/ranking', (_req, res) => { const { ranked, waiting } = ranks(); res.json({ ranked, waiting }); });
+  /** What puts it back where it was: the one before it, null for first place, or nothing when it wasn't ranked. */
+  const spot = (ids: string[], id: string) => { const at = ids.indexOf(id); return at < 0 ? undefined : (ids[at - 1] ?? null); };
+  app.post('/api/ranking', (req, res) => {
+    const all = ranks();
+    const [id, after] = [all.place(text(req.body?.id, 40)), req.body?.after === null ? null : all.place(text(req.body?.after, 40))];
+    const ids = [...new Set(order().map(all.place))];
+    if (!all.has(id)) throw new HttpError(404, 'That can’t be ranked.');
+    if (after !== null && (after === id || !ids.includes(after))) throw new HttpError(400, 'Choose where it goes.');
+    setOrder(placed(ids, id, after));
+    res.json({ before: spot(ids, id) });
+  });
+  app.delete('/api/ranking/:id', (req, res) => {
+    const all = ranks(), id = all.place(text(req.params.id, 40));
+    const ids = [...new Set(order().map(all.place))];
+    setOrder(ids.filter((i) => i !== id));
+    res.json({ before: spot(ids, id) });
+  });
 
   // ---- looking back
   app.get('/api/stats', (_req, res) => {

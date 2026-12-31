@@ -20,7 +20,8 @@ interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: s
 interface Status { id: number; name: string; year: number | null; hold: Hold; inLibrary: number; total: number; done: number; skipped: number }
 interface Part { name: string; year: number | null; numbers: string; written: string; /** You chose its series yourself. */ fixed: boolean; series: Status | null; missing: number; tried: boolean; corrected: boolean }
 interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
-interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[] }
+interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[];
+  /** Its place in your ranking, or an offer to rank it. */ rank: { id: string; title: string; by: string; run: boolean; at: number | null; of: number } | null }
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -294,6 +295,8 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
         <IconButton icon="edit" label="Edit" onClick={() => edit(s)} />
         {s.own && <IconButton icon="bin" label="Remove from the timeline" onClick={remove} />}
       </div>
+      {s.rank && <p className="ranked">{s.rank.at ? <><Link href="/ranking">#{s.rank.at} of {s.rank.of}</Link> in your ranking{s.rank.run && <span className="dim">, as {s.rank.title} by {s.rank.by}</span>}</>
+        : <>{s.rank.run ? `That’s all of ${s.rank.title} by ${s.rank.by}.` : 'You’ve read it all.'} <Link className="button" href={`/ranking/${s.rank.id}`}>Rank it</Link></>}</p>}
       {series.length > 0 && (series.length > 4 ? <details className="lines"><summary>{series.length} series</summary><ul>{series.map(line)}</ul></details> : <ul className="lines">{series.map(line)}</ul>)}
       {lookup.error ? <div className="note row">{lookup.error}<button className="button" onClick={lookup.retry}>Try again</button></div> : left.length > 0 && <p className="dim" role="status">Looking up {left[0]!.name}{left.length > 1 ? `, then ${left.length - 1} more` : ''}…</p>}
       {lost.map((p) => <div key={p.part} className="note row"><span>{p.missing === p.numbers.split(', ').length || !p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!p.fixed && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}

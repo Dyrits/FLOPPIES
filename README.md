@@ -41,6 +41,8 @@ Floppies keeps no catalogue of its own to look after. The database (`data/longbo
 
 A reading order for Marvel and DC from 2000 on, with a few older DC stories first, story by story and issue by issue. *Reading - Next* is the next issue of each thing you are reading. *Timeline - Next* is the first unread issue of the whole order, and only shows when it is another one. A wrapped series counts as read. A series has one status, shared with the library: starting a story puts the series of its next issue in the library as being read, and pausing it pauses the series. A series paused with nothing read goes back to *To read*. A dropped series is passed over, and skip leaves a story out of the order. The field under the map finds stories by title, series, writer, year, universe or issue number, and a click on a line of the map shows that universe only. Any story can be edited: its title, notes, place, universe and issues. One that came with the app can go back to the original.
 
+**Ranking** puts what you read in order without grades: it asks which of two you preferred until the new one has found its place. A run, one series by one writer, counts as one (`server/runs.ts`), and so does a story that is in no run.
+
 - Issues tick themselves off from your log, wherever you marked them read.
 - A series you have never opened is looked up when its story comes up, one at a time. If it picked the wrong one, press *wrong series?* in the story.
 - *Add a story* puts your own entry in: choose a series, the issues (`1-6, 8`, or `12+` to keep up with new ones), and what it comes after. Its years and writers are filled in from the comics database.

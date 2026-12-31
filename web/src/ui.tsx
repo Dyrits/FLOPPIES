@@ -1,5 +1,6 @@
 import { createPortal } from 'react-dom';
 import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'wouter';
 import { STATUS, type Status, write } from './api.ts';
 
 // ---- covers
@@ -14,13 +15,15 @@ export const issueCover = (id: number | null | undefined) => (id ? `/covers/issu
 
 
 // ---- messages
-interface Shared { say: (message: string, undo?: () => unknown) => void }
+interface Shared { say: (message: string, undo?: () => unknown, also?: Also) => void }
+/** Something else to do from a message. */
+interface Also { label: string; run: () => unknown }
 const Context = createContext<Shared>(null!);
 export const useShared = () => useContext(Context);
 
 const WINDOWS = 'floppies:windows';
 export function Provider({ children }: { children: ReactNode }) {
-  const [toast, setToast] = useState<{ message: string; undo?: () => unknown } | null>(null);
+  const [toast, setToast] = useState<{ message: string; undo?: () => unknown; also?: Also } | null>(null);
   const [host, setHost] = useState<Element>(document.body);
   const box = useRef<HTMLDivElement>(null);
   // An open window makes the rest of the page unclickable, so the message moves into the topmost one.
@@ -33,13 +36,14 @@ export function Provider({ children }: { children: ReactNode }) {
   useEffect(() => { if (box.current?.isConnected) box.current.showPopover?.(); }, [toast, host]);
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), toast.undo ? 9000 : 6000);
+    const timer = setTimeout(() => setToast(null), toast.also ? 14000 : toast.undo ? 9000 : 6000);
     return () => clearTimeout(timer);
   }, [toast]);
   return (
-    <Context value={{ say: (message, undo) => setToast({ message, undo }) }}>
+    <Context value={{ say: (message, undo, also) => setToast({ message, undo, also }) }}>
       {children}
       {toast && createPortal(<div key={toast.message} ref={box} popover="manual" className="toast" role="status">{toast.message}
+        {toast.also && <button onClick={() => { setToast(null); toast.also!.run(); }}>{toast.also.label}</button>}
         {toast.undo && <button onClick={() => { toast.undo!(); setToast(null); }}>Undo</button>}</div>, host)}
     </Context>
   );
@@ -50,14 +54,15 @@ let last = { key: '', until: 0 };
 /** Marking and unmarking. Undo puts back exactly what was there before, status and skips included. */
 export function useReads() {
   const { say } = useShared();
+  const [, go] = useLocation();
   const guard = (work: () => Promise<unknown>) => work().catch((e: Error) => say(e.message));
   const change = (path: string, body: object, label: string) => guard(async () => {
     const key = label + path + JSON.stringify(body);
     if (key === last.key && Date.now() < last.until) return;
     last = { key, until: Infinity };
     try {
-      const { undo } = await write<{ undo: unknown }>('POST', path, body);
-      say(label, () => { last.until = 0; return guard(() => write('POST', '/api/reads/undo', undo)); });
+      const { undo, offer } = await write<{ undo: unknown; offer?: { id: string; title: string; by: string } | null }>('POST', path, body);
+      say(offer ? `That’s all of ${offer.title}${offer.by && ` by ${offer.by}`}.` : label, () => { last.until = 0; return guard(() => write('POST', '/api/reads/undo', undo)); }, offer ? { label: 'Rank it', run: () => go(`/ranking/${offer.id}`) } : undefined);
     } finally {
       last = { key, until: Date.now() + 700 };
     }
@@ -107,6 +112,7 @@ const ICONS = {
   check: <path d="M5 12.5l4.7 4.7L19.5 7" />,
   drop: <><circle cx="12" cy="12" r="7.5" /><path d="M6.8 6.8l10.4 10.4" /></>,
   skip: <><path className="solid" d="M5.5 6v12l9-6z" /><path d="M18 6v12" /></>,
+  duel: <><path d="M8.500 5L5 8.500 8.500 12M5 8.500h13" /><path d="M15.500 12l3.500 3.500-3.500 3.500M19 15.500H6" /></>,
   edit: <path d="M5 19l1-4.5L16.500 4l3.500 3.500L9.500 18z" />,
   plus: <path d="M12 5v14M5 12h14" />,
   bin: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5" />,

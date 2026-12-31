@@ -6,6 +6,7 @@ import { WRITER } from './people.ts';
 import { annual, plain } from './ranking.ts';
 import { expand, ranges, rearrange, type Step } from './ranges.ts';
 import type { Listed, SeriesRow, State } from './state.ts';
+import type { Ranking } from './ranked.ts';
 import { TIMELINE } from './timeline-data.ts';
 
 /** `parts` are [series, first year if it's needed to tell it apart, first year to show until the series is known, writers]. `runs` are [part, issue numbers], in reading order. `of` is the longer story this one was cut from. */
@@ -311,6 +312,15 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
         issues: described(e, list, used), total: list.length, read, finished, passed, out: list.some((i) => i.out), sale: e.out && e.out > today() ? e.out : null,
       })),
     };
+  }
+
+  /** Every story of both, for the ranking. */
+  function stories(): Ranking[] {
+    const { items } = look();
+    const passed = noted('passed');
+    return (Object.keys(shipped) as Publisher[]).flatMap((publisher) => entriesOf(publisher).map((e) => ({
+      id: e.id, publisher, title: e.title, by: e.by, passed: passed.has(e.id), issues: items(e).list.map((i) => ({ issue: i.issue, read: i.read, out: i.out, waits: waits(i), hasCover: i.hasCover })),
+    })));
   }
 
   /** The issues of a part as you would type them, with a plus when new ones join. */
@@ -656,7 +666,7 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
   });
 
   return {
-    page, story, match, correct, save, change, reset, redo, remove, restore, publisherOf,
+    page, story, stories, match, correct, save, change, reset, redo, remove, restore, publisherOf,
     pass: (id: string, on: boolean) => { entry(id); setNote(`passed:${id}`, on ? 1 : null); },
     read, status, changed, advance, putBack,
     exported: () => ({ added: db.prepare('SELECT * FROM timeline_added').all(), notes: db.prepare('SELECT * FROM timeline_notes').all() }),
