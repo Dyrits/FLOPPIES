@@ -51,7 +51,7 @@ A reading order for Marvel and DC from 2000 on, with a few older DC stories firs
 - A series you have never opened is looked up when its story comes up, one at a time. If it picked the wrong one, press *wrong series?* in the story.
 - *Add a story*, the + beside the filters, puts your own entry in: choose a series, the issues (`1-6, 8`, or `12+` to keep up with new ones), and what it comes after. Its years and writers are filled in from the comics database.
 
-The order comes from `server/timeline-data.ts`, made by `scripts/timeline.cjs` from the data files of the *Timeline - Marvel and DC* artifact. Your own entries, corrections and skipped stories are in the database, so a new order leaves them alone.
+The order comes from `server/timeline-data.ts`, made by `scripts/timeline.cjs` from the data files of the *Timeline - Marvel and DC* artifact, plus the stories in `scripts/more.cjs` and `scripts/rated.cjs`. Your own entries, corrections and skipped stories are in the database, so a new order leaves them alone.
 
 ## Where comics come from
 
