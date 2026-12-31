@@ -3,7 +3,7 @@ import { Redirect, useLocation, useParams } from 'wouter';
 import type { NextIssue as Next, Publisher, ReadingCard as Card, StoryDetails as Story, TimelinePage as Page, TimelineStory as Entry } from '../../server/contract.ts';
 import { useApi, write } from './api.ts';
 import { finder } from './find.ts';
-import { Cover, Icon, IconButton, issueCover, useGuard, useReads, Wait } from './ui.tsx';
+import { Cover, Icon, IconButton, issueCover, useGuard, useReads, Wait, wrappable } from './ui.tsx';
 import { Editor } from './timeline/editor.tsx';
 import { PublisherSwitch } from './timeline/publishers.tsx';
 import { called, useLookup } from './timeline/shared.ts';
@@ -163,12 +163,12 @@ function NextCard({ next: now, kicker, then, failed, show }: { next: Card; kicke
     <div className={`hero upnext${then.length ? ' wide' : ''}`}>
       {now.issue && now.hasCover ? <img className="glow" src={issueCover(now.issue)!} alt="" /> : null}
       <Cover src={now.hasCover ? issueCover(now.issue) : null} label={label} />
-      <div><p className="kicker">{kicker}</p><h2>{label}</h2>
+      <div><p className="kicker">{kicker}</p><h2>{wrappable(label)}</h2>
         <p><button className="link" onClick={() => show(now.entry)}>{now.title}</button></p>
         {now.read > 0 && <span className="progress" title={`${now.read} of ${now.total} read`}><i style={{ width: `${(now.read / now.total) * 100}%` }} /></span>}
         {now.issue ? <div className="row status"><IconButton icon="check" label={`Mark ${label} read`} onClick={() => mark([now.issue!], `${label} marked read`)} /><IconButton icon="skip" label={`Skip ${label}`} onClick={() => skip(now.issue!, true, `${label} skipped`)} /></div>
           : now.tried ? <div className="row"><button className="button" onClick={() => show(now.entry)}>Choose the series</button></div> : !failed && <p>Looking up the issue…</p>}</div>
-      {then.length > 0 && <div className="then"><p className="kicker">Then</p><div className="rail">{then.map((n) => <button key={`${n.entry}/${n.part}/${n.number}`} className="pick" onClick={() => show(n.entry)}><Cover src={n.hasCover ? issueCover(n.issue) : null} label={called(n.name, n.number)} /><b>{called(n.name, n.number)}</b></button>)}</div></div>}
+      {then.length > 0 && <div className="then"><p className="kicker">Then</p><div className="rail">{then.map((n) => <button key={`${n.entry}/${n.part}/${n.number}`} className="pick" onClick={() => show(n.entry)}><Cover src={n.hasCover ? issueCover(n.issue) : null} label={called(n.name, n.number)} /><b>{wrappable(called(n.name, n.number))}</b></button>)}</div></div>}
     </div>
   );
 }
