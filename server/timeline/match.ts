@@ -107,25 +107,35 @@ export function createMatcher(state: State, { shipped }: Order, { noted }: Notes
       // Monthly from the one with a known date.
       return !(ahead >= 0) || new Date(Date.parse(e.next![1]!) + ahead * 28 * DAY).toISOString().slice(0, 10) <= now;
     };
+    const item = (e: Entry, part: number, number: string, issue: Listed | null, series: SeriesRow | null): Placed => ({
+      series, lost: false, sold: issue?.store ?? issue?.date ?? null,
+      part, number, issue: issue?.id ?? null, read: issue ? (reads.get(issue.id) ?? 0) : 0, skipped: Boolean(issue && skipped.has(issue.id)), hasCover: Boolean(issue?.hasCover), date: issue?.date ?? null, out: isOut(e, number, issue),
+    });
+    /** A series that is still running grows on its own: its new issues follow the last one of its part. */
+    function grow(e: Entry, list: Placed[]) {
+      const open = e.parts.flatMap((p, part) => (p.open ? [{ part, last: list.findLastIndex((i) => i.part === part) }] : []));
+      if (!open.length) return;
+      const listed = new Set(list.map((i) => i.issue));
+      // From the back, so that what is put in doesn't move the places still to come.
+      for (const { part, last } of open.sort((a, b) => b.last - a.last)) {
+        const end = list[last];
+        // Where the story takes the same series up again later, new issues belong there.
+        if (!end?.series || !end.issue || list.slice(last + 1).some((i) => i.series === end.series)) continue;
+        const all = issuesOf(end.series).inOrder;
+        const place = new Map(all.map((i, n) => [i.id, n]));
+        if (!place.has(end.issue)) continue;
+        const more = all.slice(place.get(end.issue)! + 1).filter((i) => !listed.has(i.id));
+        list.splice(last + 1, 0, ...more.map((i) => item(e, part, clean(i.number), i, end.series)));
+      }
+    }
     const items = (e: Entry) => {
       const used = new Map<number, SeriesRow>();
-      const item = (part: number, number: string, issue: Listed | null, series: SeriesRow | null): Placed => ({
-        series, lost: false, sold: issue?.store ?? issue?.date ?? null,
-        part, number, issue: issue?.id ?? null, read: issue ? (reads.get(issue.id) ?? 0) : 0, skipped: Boolean(issue && skipped.has(issue.id)), hasCover: Boolean(issue?.hasCover), date: issue?.date ?? null, out: isOut(e, number, issue),
-      });
       const list = e.list.map(({ part, number, added }) => {
         const hit = find(e, e.parts[part]!, number, Boolean(added));
         if (hit && !used.has(part)) used.set(part, hit.series);
-        return item(part, number, hit?.issue ?? null, hit?.series ?? null);
+        return item(e, part, number, hit?.issue ?? null, hit?.series ?? null);
       });
-      // A series that is still running grows on its own.
-      const end = e.list.at(-1);
-      const running = e.open && end && list.at(-1)!.series;
-      if (running) {
-        const all = issuesOf(running).inOrder;
-        const at = all.findIndex((i) => i.id === list.at(-1)!.issue);
-        if (at >= 0) for (const i of all.slice(at + 1)) list.push(item(end.part, clean(i.number), i, running));
-      }
+      grow(e, list);
       if (used.size) for (const i of list) i.lost = !i.issue && i.out && lately(links.get(linkKey(e, e.parts[i.part]!)));
       return { list, used };
     };

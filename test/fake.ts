@@ -131,7 +131,7 @@ export async function startFake() {
   });
   app.get('/metron/api/series/:id/issue_list/', (req, res) => {
     const s = METRON_SERIES.find((x) => x.id === Number(req.params.id))!;
-    const all = Array.from({ length: s.count }, (_, i) => metronIssue(s, i + 1));
+    const all = Array.from({ length: s.count + (state.more[s.id] ?? 0) }, (_, i) => metronIssue(s, i + 1));
     if (state.point === s.id) all.splice(2, 0, { ...metronIssue(s, 2), id: s.id * 1000 + 900, number: '2.1' });
     res.json(metronPage(req, all));
   });
