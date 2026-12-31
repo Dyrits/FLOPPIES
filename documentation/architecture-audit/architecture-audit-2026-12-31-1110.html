@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Architecture review for Floppies</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script type="module">import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs"; mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });</script></head>
+<body class="bg-stone-50 text-slate-900 font-sans"><main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+<header class="space-y-2"><h1 class="font-serif text-4xl">Floppies, architecture review</h1>
+<p class="text-slate-600">31 December 2026 · at commit 60ae03c (0.33.0) · the repository has no glossary, decision records or conventions file, so none were applied.</p>
+<p class="text-sm text-slate-500">White box: module. Red outline: rules leaking across a seam. Dark box: deep module.</p></header>
+<section id="candidates" class="space-y-12"><article id="c1" class="space-y-4">
+<h2 class="font-serif text-2xl">1. Give the reading log its own module</h2>
+<p class="flex gap-2"><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">local-substitutable</span></p>
+<p class="font-mono text-sm text-slate-600">server/app.ts · server/timeline.ts · server/comics.ts</p>
+<div class="grid md:grid-cols-2 gap-4"><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p><pre class="mermaid">flowchart TD
+  R[HTTP routes] --&gt;|raw SQL| DB[(series, issues, reads)]
+  T[timeline] --&gt;|raw SQL| DB
+  C[comics] --&gt;|raw SQL| DB
+  R -.status rules.-&gt; T
+  class R,T leak
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre></div><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p><pre class="mermaid">flowchart TD
+  R[HTTP routes] --&gt; L[log: add, remove, undo, skip, set status, shelf]
+  T[timeline] --&gt; S[series status: snapshot, restore]
+  L --&gt; S
+  L --&gt; T
+  S --&gt; DB[(SQLite)]
+  L --&gt; DB
+  class L,S deep
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre></div></div>
+<p><b>Problem.</b> The rules for marking, undoing and pausing live inside HTTP route handlers, and the snapshot that undo restores is built, validated and written twice.</p><p><b>Solution.</b> One module owns what a reading does to a series; routes only parse the request and answer.</p>
+<ul class="list-disc pl-6"><li>locality: status rules in one place</li><li>leverage: one snapshot, two undos</li><li>tests can skip HTTP</li></ul>
+
+</article><article id="c2" class="space-y-4">
+<h2 class="font-serif text-2xl">2. Split the timeline module by what changes it</h2>
+<p class="flex gap-2"><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">in-process</span></p>
+<p class="font-mono text-sm text-slate-600">server/timeline.ts (693 lines)</p>
+<div class="grid md:grid-cols-2 gap-4"><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p><div class="rounded-lg bg-white border-2 border-slate-400 p-3 space-y-2"><p class="text-xs uppercase tracking-wider">timeline.ts</p><div class="rounded bg-slate-100 px-3 py-1 text-sm">order: shipped stories, edits, your own</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">matching names and numbers to issues</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">what to read next</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">start, pause, drop</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">series lookup</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">editing stories</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">one-off migrations</div></div></div><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p><div class="rounded-lg bg-slate-800 text-white border-4 border-slate-900 p-3 space-y-2"><p class="text-xs uppercase tracking-wider">timeline (same interface)</p><div class="rounded bg-slate-700 px-3 py-1 text-sm">order</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">match</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">next</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">status</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">lookup</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">editor</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">migrations</div></div></div></div>
+<p><b>Problem.</b> Seven jobs share one closure, so following one rule means scrolling past six others.</p><p><b>Solution.</b> Keep createTimeline as the interface; move each job into its own file behind it.</p>
+<ul class="list-disc pl-6"><li>locality: one job per file</li><li>"what to read next" becomes a pure module</li><li>interface unchanged for callers</li></ul>
+
+</article><article id="c3" class="space-y-4">
+<h2 class="font-serif text-2xl">3. State the server answers once</h2>
+<p class="flex gap-2"><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">in-process</span></p>
+<p class="font-mono text-sm text-slate-600">web/src/api.ts · web/src/timeline.tsx · web/src/pages.tsx · web/src/comics.tsx · server/*.ts</p>
+<div class="grid md:grid-cols-2 gap-4"><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p><pre class="mermaid">flowchart LR
+  S[server builds an object] -.JSON.-&gt; W[screen declares the same shape by hand]
+  class W leak
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre></div><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p><pre class="mermaid">flowchart LR
+  S[server] --&gt; C[contract: types only]
+  W[screen] --&gt; C
+  class C deep
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre></div></div>
+<p><b>Problem.</b> Renaming a field on the server still type-checks and breaks the screen.</p><p><b>Solution.</b> One type-only file that both sides import; it is erased at build time.</p>
+<ul class="list-disc pl-6"><li>the type check guards the seam</li><li>no runtime change</li></ul>
+
+</article><article id="c4" class="space-y-4">
+<h2 class="font-serif text-2xl">4. Split the timeline screen</h2>
+<p class="flex gap-2"><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-amber-100 text-amber-800">Worth exploring</span><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">in-process</span></p>
+<p class="font-mono text-sm text-slate-600">web/src/timeline.tsx (412 lines)</p>
+<div class="grid md:grid-cols-2 gap-4"><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p><div class="rounded-lg bg-white border-2 border-slate-400 p-3 space-y-2"><p class="text-xs uppercase tracking-wider">timeline.tsx</p><div class="rounded bg-slate-100 px-3 py-1 text-sm">page and search</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">universe map</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">story view</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">story editor</div><div class="rounded bg-slate-100 px-3 py-1 text-sm">series picker</div></div></div><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p><div class="rounded-lg bg-slate-800 text-white border-4 border-slate-900 p-3 space-y-2"><p class="text-xs uppercase tracking-wider">timeline screen</p><div class="rounded bg-slate-700 px-3 py-1 text-sm">page and search</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">map</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">story</div><div class="rounded bg-slate-700 px-3 py-1 text-sm">editor and picker</div></div></div></div>
+<p><b>Problem.</b> Five screen parts share one file, so editing the map means loading the editor too.</p><p><b>Solution.</b> One file per part; the page keeps its current exports.</p>
+<ul class="list-disc pl-6"><li>locality: one part per file</li><li>smaller reads for people and agents</li></ul>
+
+</article><article id="c5" class="space-y-4">
+<h2 class="font-serif text-2xl">5. Prepare the database one way in both runtimes</h2>
+<p class="flex gap-2"><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-amber-100 text-amber-800">Worth exploring</span><span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">two adapters</span></p>
+<p class="font-mono text-sm text-slate-600">server/node.ts · server/cloudflare.ts · server/db.ts</p>
+<div class="grid md:grid-cols-2 gap-4"><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p><pre class="mermaid">flowchart TD
+  SC[SCHEMA] --&gt; N[Node adapter: schema, then added columns]
+  SC --&gt; CF[Cloudflare adapter: schema only]
+  class CF leak
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre></div><div class="rounded-lg border border-slate-200 bg-white p-4 min-w-0"><p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p><pre class="mermaid">flowchart TD
+  P[prepare: schema and added columns] --&gt; N[Node adapter]
+  P --&gt; CF[Cloudflare adapter]
+  class P deep
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre></div></div>
+<p><b>Problem.</b> A column added later would reach the database on your computer and not the one on Cloudflare.</p><p><b>Solution.</b> Move the column upgrades next to the schema, and run them from both adapters.</p>
+<ul class="list-disc pl-6"><li>locality: one place for upgrades</li><li>Cloudflare tests cover it</li></ul>
+<p class="rounded-lg bg-amber-50 border border-amber-200 p-3 text-sm">It runs against the live log on Cloudflare at start-up, so it deserves its own change and deploy.</p>
+</article></section>
+<section id="top-recommendation" class="rounded-xl border-4 border-slate-900 bg-white p-6 space-y-2"><h2 class="font-serif text-2xl">Top recommendation</h2>
+<p><a class="underline" href="#c1">Give the reading log its own module</a>: it is where a mistake costs you data, and two other modules depend on its rules.</p></section>
+</main></body></html>

@@ -1,3 +1,14 @@
+/** One way of writing each number: GCD has "30 [471]", others "1/2" and "1,000,000". */
+export const clean = (n: string) => {
+  const t = n.trim().toLowerCase().replace(/(?<=.)\s*[[(].*$/, '').replace(/,/g, '').replace(/^0+(?=\d)/, '');
+  return t === '1/2' || t === '0.5' || t === '.5' ? '½' : t;
+};
+/** The number of an issue as the timeline matches it. One without a number counts as #1. */
+export const numberOf = (i: { number: string }) => (i.number === '[nn]' ? '1' : clean(i.number));
+
+/** What was typed, such as "1-6, 8, 12+", in its separate pieces: "1-6", "8" and "12+". */
+export const bits = (text: string) => text.replace(/(?<=\d),(?=\d{3}\b)/g, '').replace(/\s*[-–]\s*/g, '-').split(/[,;\s]+/).filter(Boolean);
+
 /** "1 2 3 5" as "1–3, 5". */
 export function ranges(numbers: string[]) {
   const out: string[] = [];
@@ -10,11 +21,17 @@ export function ranges(numbers: string[]) {
   return out.join(', ');
 }
 
+/** A reading order from just after the furthest one read, followed by what was left behind. */
+export function fromFurthestRead<T>(list: T[], read: (item: T) => unknown): T[] {
+  const cut = list.findLastIndex(read) + 1;
+  return [...list.slice(cut), ...list.slice(0, cut)];
+}
+
 /** "1-3, 5" as single numbers, without knowing the series. `from` is set when it ends in a plus: everything from there on. */
 export function expand(text: string): { numbers: string[]; from?: string } | { wrong: string } {
   const numbers: string[] = [];
   let from: string | undefined;
-  for (const bit of text.replace(/(?<=\d),(?=\d{3}\b)/g, '').replace(/\s*[-–]\s*/g, '-').split(/[,;\s]+/).filter(Boolean)) {
+  for (const bit of bits(text)) {
     const m = /^#?([^-+#]+)(?:-#?([^-+#]+)|(\+))?$/.exec(bit);
     from = undefined;
     if (!m) return { wrong: `${bit} is not an issue number.` };

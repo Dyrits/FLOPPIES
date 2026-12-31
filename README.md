@@ -71,11 +71,15 @@ Series you added before you had Metron move to Metron's copy the next time they 
 | `server/client.ts` | How both are asked: one request at a time, retries, cache, limits |
 | `server/ranking.ts` | Which search results are the series you meant |
 | `server/comics.ts` | Search, series import and issue details |
-| `server/timeline.ts` | The timeline: finds its issues in your log, what comes next, your own entries |
+| `server/timeline.ts` | The timeline, put together from `server/timeline/`: finds its issues in your log, what comes next, your own entries |
 | `server/people.ts` | Characters, writers and artists of what you read, for the stats |
 | `server/refresh.ts` | Fetches the series you follow again, for their new issues |
 | `server/backup.ts` | The export, and restoring it |
 | `server/covers.ts` | Downloads each cover once, then serves it from the database |
+| `server/log.ts` | Your reading log, and what each change to it does to a series |
+| `server/status.ts` | The statuses of a series, and how far you are with it |
+| `server/overview.ts` | The statistics |
+| `server/contract.ts` | What the server answers, as types the screen reads too |
 | `server/app.ts` | HTTP routes, the same everywhere |
 | `server/node.ts` | Floppies on a computer |
 | `server/cloudflare.ts` | Floppies on Cloudflare: the password, and a Durable Object that holds the app and its SQLite database |

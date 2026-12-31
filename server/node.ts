@@ -39,7 +39,7 @@ export function startNode({ data, dist = resolve('dist'), pace = PACE, ...option
     at = Date.now() + ms;
     timer = setTimeout(() => {
       [running, woken] = [true, false];
-      void (app.locals.gather as () => Promise<number | null>)().catch((e: unknown) => { console.error(e); return null; }).then((next) => {
+      void app.gather().catch((e: unknown) => { console.error(e); return null; }).then((next) => {
         [running, at] = [false, Infinity];
         const soon = woken ? Math.min(next ?? pace, pace) : next;
         if (soon !== null) wait(soon);

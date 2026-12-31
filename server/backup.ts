@@ -1,7 +1,7 @@
-import { ISSUE_COLUMNS } from './comics.ts';
-import { HOLD } from './db.ts';
+import type { Restored } from './contract.ts';
 import { HttpError } from './errors.ts';
 import type { State } from './state.ts';
+import { HOLD } from './status.ts';
 
 type Item = Record<string, unknown>;
 const wrong = () => new HttpError(400, 'That is not a Floppies export.');
@@ -17,6 +17,10 @@ const word = (value: unknown) => (typeof value === 'string' ? value : null);
 const count = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : null);
 /** The notes that are yours. The others say what this copy of the app has done. */
 const NOTES = /^(series|passed|reading|edit|was|gone):/;
+
+/** SELECT list for an issue. `reads` counts its readings. */
+const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, i.cover_date AS coverDate, i.store_date AS storeDate, i.skipped, i.image IS NOT NULL AS hasCover,
+  (SELECT COUNT(*) FROM reads r WHERE r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT)) AS reads`;
 
 /** Everything you recorded, as one file, and back again. */
 export function createBackup(state: State) {
@@ -39,7 +43,7 @@ export function createBackup(state: State) {
     const { series, issues, reads, timeline } = (file ?? {}) as Item;
     const [allSeries, allIssues, allReads] = [list(series), list(issues), list(reads)];
     const [added, notes] = [list((timeline as Item | undefined)?.added), list((timeline as Item).notes)];
-    const done = { series: 0, reads: 0, skips: 0, stories: 0 };
+    const done: Restored = { series: 0, reads: 0, skips: 0, stories: 0 };
     db.transaction(() => {
       for (const s of allSeries) {
         const id = whole(s.id);
