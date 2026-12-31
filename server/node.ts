@@ -32,7 +32,7 @@ function openDb(path: string): Db {
 export function startNode({ data, dist = resolve('dist'), pace = PACE, ...options }: { data: string; dist?: string } & Omit<Parameters<typeof createApp>[0], 'db'>) {
   let timer: NodeJS.Timeout | undefined;
   const wait = (ms: number) => {
-    timer = setTimeout(() => void (app.locals.gather as () => Promise<number | null>)().catch((e: unknown) => { console.error(e); return null; })
+    timer = setTimeout(() => void app.gather().catch((e: unknown) => { console.error(e); return null; })
       .then((next) => { timer = undefined; if (next !== null) wait(next); }), ms).unref();
   };
   const wake = () => { if (pace && !timer) wait(pace); };

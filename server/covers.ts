@@ -1,13 +1,15 @@
+import type { createComics } from './comics.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 
 export interface Picture { type: string; body: Uint8Array }
 
-/** Downloads each cover once and keeps it in the database after that. */
-export function createCovers(db: Db) {
+/** Downloads each cover once and keeps it in the database after that. A link that has expired is renewed. */
+export function createCovers(db: Db, comics: Pick<ReturnType<typeof createComics>, 'coversLately' | 'renewCovers'>) {
   const running = new Map<string, Promise<Picture>>();
   let active = 0;
   const waiting: (() => void)[] = [];
+  const weekly = new Map<number, string>(); // Cover links for new and searched issues, whose series may not be stored.
 
   async function download(url: string, name: string): Promise<Picture> {
     if (active >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
@@ -26,11 +28,32 @@ export function createCovers(db: Db) {
     }
   }
 
-  return (name: string, url: string): Promise<Picture> => {
+  function picture(name: string, url: string): Promise<Picture> {
     const kept = db.prepare('SELECT type, body FROM covers WHERE name = ?').get(name) as unknown as Picture | undefined;
     if (kept) return Promise.resolve(kept);
     const job = running.get(name) ?? download(url, name).finally(() => running.delete(name));
     running.set(name, job);
     return job;
-  };
+  }
+
+  const link = (issue: number) => db.prepare('SELECT image, series_id AS series FROM issues WHERE id = ?').get(issue) as { image: string | null; series: number } | undefined;
+  async function ofIssue(issue: number): Promise<Picture> {
+    const name = `issue-${issue}`;
+    const known = link(issue);
+    // Floppies may have restarted since the week was shown.
+    if (!known && !weekly.has(issue)) for (const [id, url] of comics.coversLately()) weekly.set(id, url);
+    const url = known?.image ?? weekly.get(issue);
+    if (!url) throw new HttpError(404, 'No cover');
+    try {
+      return await picture(name, url);
+    } catch (error) {
+      if (!known) throw error;
+      await comics.renewCovers(known.series);
+      const renewed = link(issue)?.image;
+      if (!renewed || renewed === url) throw error;
+      return picture(name, renewed);
+    }
+  }
+
+  return { ofIssue, /** Where the cover of an issue is, when its series isn't stored. */ remember: (issue: number, url: string) => void weekly.set(issue, url) };
 }

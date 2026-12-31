@@ -10,6 +10,12 @@ export function ranges(numbers: string[]) {
   return out.join(', ');
 }
 
+/** A reading order from just after the furthest one read, followed by what was left behind. */
+export function fromFurthestRead<T>(list: T[], read: (item: T) => unknown): T[] {
+  const cut = list.findLastIndex(read) + 1;
+  return [...list.slice(cut), ...list.slice(0, cut)];
+}
+
 /** "1-3, 5" as single numbers, without knowing the series. `from` is set when it ends in a plus: everything from there on. */
 export function expand(text: string): { numbers: string[]; from?: string } | { wrong: string } {
   const numbers: string[] = [];

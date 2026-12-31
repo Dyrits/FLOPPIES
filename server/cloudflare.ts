@@ -56,7 +56,7 @@ export class Longbox {
       gcd: { username: env.GCD_USERNAME, password: env.GCD_PASSWORD, ...(env.GCD_URL && { base: env.GCD_URL }) },
     });
     app = made;
-    this.#gather = made.locals.gather;
+    this.#gather = made.gather;
   }
   async alarm() {
     const next = await this.#gather();

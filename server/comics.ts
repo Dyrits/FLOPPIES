@@ -4,10 +4,6 @@ import { annual, plain } from './ranking.ts';
 import type { Found, Source, SourceSeries } from './source.ts';
 import type { State } from './state.ts';
 
-/** SELECT list for an issue. `reads` counts its readings. */
-export const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, i.cover_date AS coverDate, i.store_date AS storeDate, i.skipped, i.image IS NOT NULL AS hasCover,
-  (SELECT COUNT(*) FROM reads r WHERE r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT)) AS reads`;
-
 export interface IssueRow { id: number; seriesId: number; number: string; title: string; coverDate: string | null; storeDate: string | null; skipped: number; hasCover: number; reads: number }
 
 /** Comics come from Metron when Floppies has a login for it, otherwise from the Grand Comics Database. Series keep the source they came from. */
