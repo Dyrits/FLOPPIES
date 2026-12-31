@@ -113,7 +113,7 @@ dc:{first:{title:'Classics',lead:'1987–2000. Optional. Stories that later writ
  ['wk',{id:'cotn',lane:'o',title:'Batman: Creature of the Night',years:[2017,2019],by:'Kurt Busiek, John Paul Leon',about:'In 1968 Boston, a boy who loves Batman comics loses his parents, and a familiar figure appears.',how:'Stands alone, but goes best after Superman: Secret Identity, by the same writer.',parts:[['Batman: Creature of the Night',null]],runs:[[0,'1 2 3 4']]}],
  ['bz3',{id:'com',lane:'o',title:'Batman: City of Madness',years:[2023,2024],by:'Christian Ward',about:'Something gets out of the other Gotham, buried far below the city.',how:'Read Court of Owls first. Cosmic horror, for adult readers.',parts:[['Batman: City of Madness',null]],runs:[[0,'1 2 3']]}]]}};
 // Sections are named after a saga, an arc or an era, never a date.
-const SECTION={'A new century':'Nu Marvel','A bigger multiverse':'Infinite Frontier'};
+const SECTION={'A new century':'Nu Marvel','A bigger multiverse':'Infinite Frontier and Dawn of DC','The road to Flashpoint':'Blackest Night and Brightest Day','Rebirth and Doomsday':'DC Rebirth'};
 // The timeline has no "today": what was said about the present is said about the story instead.
 const TIMELESS={'marvel-uxm1':{title:'Ultimate X-Men, The Tomorrow People',plain:false,years:[2001,2002],by:'Mark Millar, Geoff Johns, Adam Kubert, Andy Kubert',how:'Optional. A complete first story in #1–6, so stop there if it isn’t for you. #½ is a separate short story by Geoff Johns.',runs:[[0,'1 2 3 4 5 6 ½']]},
 'marvel-uxm2':{title:'Ultimate X-Men, World Tour',plain:false,years:[2002,2002],by:'Mark Millar, Chuck Austen, Adam Kubert, Chris Bachalo, Esad Ribić',about:'A trip around the world brings the X-Men face to face with Professor X’s past.',how:'Optional. Read Return to Weapon X first. #13–14 are a separate story about Gambit, by another team.',parts:[['Ultimate X-Men',2001]],runs:[[0,'13 14 15 16 17 18 19 20']]},
@@ -149,7 +149,7 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
   for(const [after,e] of list){const at=E.findIndex(o=>o.id===p+'-'+after);if(at<0)throw new Error('Not in the artifact: '+after);E.splice(at+1,0,own(e,E[at].section))}
   if(first){const {list,...chapter}=first;for(const e of E)e.section++;chapters.unshift(chapter);E.unshift(...list.map(e=>own(e,0)))}
   // The artifact's first DC chapter is three here, each from a story on.
-  if(p==='dc'){const cuts=[['ryo','Gotham and Metropolis','2000–04. Optional. New starts for Batman’s allies, Superman and Wonder Woman.'],['cw3','Identity Crisis','2004–05. Optional. A murder shakes the heroes, and Green Lantern begins again.'],['nyo','The road to Infinite Crisis','2005–07. Optional. The last stories before the event, some of them running alongside it.']];
+  if(p==='dc'){const cuts=[['ryo','Before Identity Crisis','2000–04. Optional. New starts across the line, from Gotham and Metropolis to the Flash and the Teen Titans.'],['cw3','Identity Crisis','2004–05. Optional. A murder shakes the heroes, and Green Lantern begins again.'],['nyo','The road to Infinite Crisis','2004–05. Optional. The last stories before the event, some of them running alongside it.']];
    const at=cuts.map(([id])=>E.findIndex(e=>e.id==='dc-'+id)),end=E.findIndex(e=>e.section===2);if(at.some((n,i)=>n<0||n>=end||(i&&n<=at[i-1])))throw new Error('The first DC chapter changed');
    E.forEach((e,i)=>{if(i>=end)e.section+=2;else if(i>=at[0])e.section=i>=at[2]?3:i>=at[1]?2:1});
    chapters.splice(1,1,...cuts.map(([,title,lead])=>({title,lead,lanes:['n']})))}}
@@ -200,10 +200,32 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  for(const e of E)e.parts=e.parts.map(([name,year,began])=>{const w=e.more&&began?began:writers(e,name);if(e.more)began=undefined;return w?[name,year,began??null,w]:[name,year,...(began?[began]:[])]});
  for(const id in WROTE)if(id.startsWith(p)){const es=E.filter(e=>(e.of??e.id)===id);for(const n in WROTE[id])if(!es.some(e=>e.parts.some(q=>q[0]===n)))throw new Error(id+': '+n)}
  for(const e of E){delete e.plain;delete e.author;delete e.more;e.of??=BEFORE[e.id];if(!e.of||e.of===e.id)delete e.of}
- const map=JSON.parse(JSON.stringify(T.map));const other=map.uni.find(u=>u[0]==='o')[1];
- if(p==='marvel'){other.find(x=>x[0]===2025)[0]=2024.5;other[0][1]=2013.5}
- else{other.find(x=>x[0]===2017)[1]=2024.1;other.find(x=>x[0]===2013)[1]=2016.4;other[0][0]=1999.1;other.unshift([1996.2,1996.6]);map.uni.find(u=>u[0]==='o')[2][0][1]=1996.2;delete map.dot;map.from=1987;map.years.unshift(1987);map.uni.find(u=>u[0]==='n')[1][0][0]=1987}
-res[p]={name:T.name,lanes:Object.entries(T.L).map(([k,[name,color,x]])=>({key:k,name:name.replace('New Ultimate','Ultimate'),color,x})),map:JSON.parse(JSON.stringify(map).replace('6160 New Ultimate','6160 Ultimate')),sections:chapters,entries:E,sources:[...T.sources.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(m=>[text(m[2]),m[1].replace(/&amp;/g,'&')])}}
+ const map=JSON.parse(JSON.stringify(T.map));
+ if(p==='dc'){delete map.dot;map.from=1987;map.years.unshift(1987);map.uni.find(u=>u[0]==='n')[1][0][0]=1987}
+// Worlds go by their names and numbers, from Wikipedia's and the fandom wikis' lists. One with three stories or more has a line of its own.
+ const WORLDS={dc:{f:'Flashpoint Earth',a:'(Absolute) Earth-Alpha',o:'(Alternate) Earths'},marvel:{m:'Earth-616',u:'(Ultimate) Earth-1610',n:'(Ultimate) Earth-6160',f:'(2099) Earth-928',o:'(Alternate) Earths'}}[p];
+ // [key, name, colour, stories]
+ const OWN={dc:[['d55','(DCeased) Earth-55','#7bc41c','dceased-2019 dceased-the-unkillables-2020 dceased-hope-at-worlds-end-2020 dceased-dead-planet-2020 dceased-war-of-the-undead-gods-2022'],
+  ['wk','White Knight','#8d99ae','wk cwk batman-white-knight-presents-harley-quinn-2020 bwk'],['mil','(Milestone) Earth-93','#f5b700','static-2021 icon-rocket-2021 hardware-2021'],
+  ['dks','(Dark Knights of Steel) Earth-118','#ff5ca8','dark-knights-of-steel-2021 dark-knights-of-steel-allwinter-2024 dark-knights-of-steel-ii-2026']],
+  marvel:[['max','(MAX) Earth-200111','#8d99ae','pmax pmaxb pmaxc pmaxd pmaxe pmj pmj2 furym punisher-soviet-2019'],['e65','(Spider-Gwen) Earth-65','#ff8a1f','gwen gwen2 gwen2b gwen3']]}[p];
+ // Stories that were on the wrong line: two that stand outside the main continuity, and one that ends a New Earth story.
+ const MOVED={dc:{tj:'o',bcw:'o',tlhw:'n'},marvel:{}}[p];
+ for(const [key,,,ids] of OWN)for(const id of ids.split(' '))MOVED[id]=key;
+ for(const id in MOVED){const e=E.find(o=>o.id===p+'-'+id);if(!e)throw new Error('No such story: '+id);e.lane=MOVED[id]}
+ const lanes=Object.entries(T.L).map(([key,[name,color,x]])=>({key,name:WORLDS[key]??name,color,x}));
+ lanes.splice(lanes.findIndex(l=>l.key==='o'),0,...OWN.map(([key,name,color])=>({key,name,color,x:68})));
+ // The stretches of years that a line's stories cover.
+ const spans=key=>E.filter(e=>e.lane===key).map(e=>[e.years[0],Math.min(e.years[1]+.9,map.end)]).sort((a,b)=>a[0]-b[0]).reduce((all,[a,b])=>{const last=all.at(-1);if(last&&a<=last[1]+.2)last[1]=Math.max(last[1],b);else all.push([a,b]);return all},[]);
+ for(const [key] of OWN)map.uni.splice(map.uni.findIndex(u=>u[0]==='o'),0,[key,spans(key),[[lanes.find(l=>l.key===key).name,spans(key)[0][0],'start',-14]]]);
+ // The dotted line of the one-off worlds goes without a name on the map.
+ {const o=map.uni.find(u=>u[0]==='o');o[1]=spans('o');o[2]=[]}
+ if(p==='dc'){const f=map.uni.find(u=>u[0]==='f');f[2]=[['',2012.6,'start',5],['',2022.55,'middle',26]]}
+ // Every label on the map is its world's name.
+ for(const [key,,labels] of map.uni)for(const label of labels)label[0]=lanes.find(l=>l.key===key).name;
+ if(map.box)map.box.label=lanes.find(l=>l.key===map.box.lane).name;
+ [map.Y,map.h]=p==='dc'?[{n:58,p:58,f:110,a:162,d55:214,wk:266,mil:318,dks:370,o:422},480]:[{f:45,m:115,u:170,n:235,k:290,max:342,e65:394,o:446},503];
+res[p]={name:T.name,lanes,map,sections:chapters,entries:E,sources:[...T.sources.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(m=>[text(m[2]),m[1].replace(/&amp;/g,'&')])}}
 if(process.env.NEED){fs.writeFileSync(process.env.NEED,JSON.stringify(need));process.exit()}
 if(out)fs.writeFileSync(out,`// The reading order of the "Timeline - Marvel and DC" artifact, issue by issue. Made by scripts/timeline.cjs: change the artifact or that script, then run it again.\n// parts: [series, first year]. runs: [part, issue numbers], in reading order.\nimport type { TimelineData } from './timeline.ts';\nexport const TIMELINE: Record<'marvel' | 'dc', TimelineData> = ${JSON.stringify(res)};\n`);
 if(process.env.LOG){console.log(log.join('\n'));for(const p in res)for(const e of res[p].entries)console.log(e.id,'|',e.title,'|',e.parts.map(q=>q.join('/')).join('; '),'|',e.runs.length>8?e.runs.length+' runs':JSON.stringify(e.runs).slice(0,160));for(const p in res)console.log(p,res[p].entries.length,res[p].entries.reduce((n,e)=>n+e.runs.reduce((m,r)=>m+r[1].split(' ').length,0),0),'issues')}
