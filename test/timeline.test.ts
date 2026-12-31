@@ -1,3 +1,4 @@
+import { CHAINS } from '../server/chains.ts';
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { METRON } from '../server/metron.ts';
@@ -77,6 +78,26 @@ test('two series of the same name are told apart by year, and nothing is asked t
   assert.equal(await match('marvel-alias').then((m) => m.missing), 10);
   assert.deepEqual([once > asked, box.fake.log.length], [true, once]);
   assert.equal((await get('/api/timeline/story/marvel-alias')).parts[0].tried, true);
+});
+
+test('the parts of a run know each other, in the order of the timeline', async () => {
+  for (const p of ['marvel', 'dc'] as const) {
+    const at = new Map(TIMELINE[p].entries.map((e, i) => [e.id, i]));
+    for (const chain of CHAINS[p]) {
+      const places = chain.split(' ').map((id) => at.get(`${p}-${id}`) ?? -1);
+      assert.ok(places[0]! >= 0 && places.every((n, i) => !i || n > places[i - 1]!), chain);
+    }
+  }
+  const { before, after } = (await box.call('GET', '/api/timeline/story/marvel-bota')).body;
+  assert.deepEqual([before, after], [['marvel-anxm', 'marvel-uxr1'], ['marvel-anx2', 'marvel-uxr2']]);
+  assert.deepEqual((await box.call('GET', '/api/timeline/story/marvel-hom')).body.after, []);
+});
+
+test('a series that belongs to another story of the same name is not mistaken for this one', async () => {
+  // Only the one of 2018 is known, and its first issues came out within a year of the older story.
+  await box.call('GET', `/api/series/${METRON + 152}`);
+  assert.deepEqual([...new Set(await issues('marvel-bp1'))], [null]);
+  assert.deepEqual(await issues('marvel-bp3'), Array.from({ length: 12 }, (_, i) => METRON + 152001 + i));
 });
 
 test('two series of the same name and year are told apart by when their issues came out', async () => {

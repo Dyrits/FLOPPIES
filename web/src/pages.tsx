@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
 import { CHANGED, plural, type ShelfSeries, useApi } from './api.ts';
+import { lookFor } from './timeline.tsx';
 import { Cover, issueCover, Pills, Wait } from './ui.tsx';
 
 interface Found { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; language: string; count: number; inLibrary: boolean }
@@ -63,6 +64,7 @@ function ComicResults({ q }: { q: string }) {
 type Bar = { label: string; n: number };
 export function Stats() {
   const { data, error } = useApi<{ issues: number; series: Bar[]; publishers: Bar[]; characters: Bar[]; writers: Bar[]; artists: Bar[]; known: number; all: number }>('/api/stats');
+  const [, go] = useLocation();
   // Names come in on their own.
   const waiting = data ? data.all - data.known : 0;
   useEffect(() => {
@@ -71,13 +73,13 @@ export function Stats() {
     return () => clearInterval(timer);
   }, [waiting]);
   if (!data) return <Wait error={error} />;
-  const bars = (title: string, list: Bar[]) => <section key={title}><h2>{title}</h2>{list.length ? <ul className="bars">{list.map((b) => <li key={b.label}><span>{b.label}</span><span><i style={{ width: `${(b.n / list[0]!.n) * 85}%` }} />{b.n}</span></li>)}</ul> : <p className="dim">Nothing yet.</p>}</section>;
+  const bars = (title: string, list: Bar[], open?: (name: string) => void) => <section key={title}><h2>{title}</h2>{list.length ? <ul className="bars">{list.map((b) => <li key={b.label}>{open ? <button className="link" title={`${b.label} in the timeline`} onClick={() => open(b.label)}>{b.label}</button> : <span>{b.label}</span>}<span><i style={{ width: `${(b.n / list[0]!.n) * 85}%` }} />{b.n}</span></li>)}</ul> : <p className="dim">Nothing yet.</p>}</section>;
   return (
     <>
-      <h1>Stats</h1>
+      <h1>Statistics</h1>
       <div className="figures"><p><b>{data.issues}</b>{data.issues === 1 ? 'issue' : 'issues'}</p></div>
       <div className="columns">{bars('Most-read series', data.series)}{bars('Most-read publishers', data.publishers)}
-        {bars('Most-seen characters', data.characters)}{bars('Most-read writers', data.writers)}{bars('Most-read artists', data.artists)}</div>
+        {bars('Most-seen characters', data.characters)}{bars('Most-read writers', data.writers, (name) => { lookFor(name); go('/timeline'); })}{bars('Most-read artists', data.artists)}</div>
       {waiting > 0 && <p className="dim" role="status">Characters, writers and artists are based on {data.known} of {data.all} issues. The rest is being fetched, about ten a minute, even with this page closed.</p>}
       <p className="foot"><a className="button" href="/api/export" download>Export everything</a></p>
     </>

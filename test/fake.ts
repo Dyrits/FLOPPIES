@@ -84,7 +84,7 @@ export async function startFake() {
     { id: 140, gcd: null, name: 'Rann/Thanagar War', year: 2005, count: 6, type: 'Limited Series' },
     { id: 142, gcd: null, name: 'Nightwing Annual', year: 2021, count: 1, type: 'Annual Series' },
     // Both began in 2015, the second in October.
-    { id: 150, gcd: null, name: 'Silk', year: 2015, count: 7, type: 'Single Issue' }, { id: 151, gcd: null, name: 'Silk', year: 2015, count: 19, type: 'Single Issue', later: 10 },
+    { id: 152, gcd: null, name: 'Black Panther', year: 2018, count: 12, type: 'Single Issue' }, { id: 150, gcd: null, name: 'Silk', year: 2015, count: 7, type: 'Single Issue' }, { id: 151, gcd: null, name: 'Silk', year: 2015, count: 19, type: 'Single Issue', later: 10 },
     { id: 130, gcd: null, name: 'Siege', year: 2010, count: 4, type: 'Limited Series' }, { id: 131, gcd: null, name: 'Siege', year: 2015, count: 4, type: 'Limited Series' },
     { id: 132, gcd: null, name: 'The Amazing Spider-Man', year: 1999, count: 58, type: 'Single Issue' }, { id: 133, gcd: null, name: 'The Amazing Spider-Man', year: 1963, count: 700, type: 'Single Issue' },
   ];

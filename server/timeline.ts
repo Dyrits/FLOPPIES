@@ -1,12 +1,12 @@
 import { DAY } from './client.ts';
 import type { createComics } from './comics.ts';
 import { HttpError } from './errors.ts';
+import { around } from './chains.ts';
 import { fromMetron } from './metron.ts';
 import { WRITER } from './people.ts';
 import { annual, plain } from './ranking.ts';
 import { expand, ranges, rearrange, type Step } from './ranges.ts';
 import type { Listed, SeriesRow, State } from './state.ts';
-import type { Ranking } from './ranked.ts';
 import { TIMELINE } from './timeline-data.ts';
 
 /** `parts` are [series, first year if it's needed to tell it apart, first year to show until the series is known, writers]. `runs` are [part, issue numbers], in reading order. `of` is the longer story this one was cut from. */
@@ -116,6 +116,24 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     return list;
   }
 
+  /** The series of each name that the timeline knows, with the year each began and the numbers used. */
+  const namesakes = new Map<string, Map<number, Set<string>>>();
+  for (const e of Object.values(shipped).flat()) for (const i of e.list) {
+    const p = e.parts[i.part]!, year = p.year ?? p.began;
+    if (!year) continue;
+    const years = namesakes.get(plain(p.name)) ?? new Map<number, Set<string>>();
+    namesakes.set(plain(p.name), years);
+    years.set(year, (years.get(year) ?? new Set()).add(clean(i.number)));
+  }
+  /** Whether a series is another one of the same name: Hickman's New Avengers #12 is not Ewing's, though they are a year apart. */
+  function another(p: Part, s: SeriesRow) {
+    const own = p.year ?? p.began, years = namesakes.get(plain(p.name));
+    if (!own || !s.year || !years || years.size < 2) return false;
+    const apart = Math.min(...[...years.keys()].map((y) => Math.abs(y - s.year!)));
+    // A run that went on under old numbers can be filed under any year, so the numbers have to fit as well.
+    return Math.abs(own - s.year) > apart && [...years].some(([y, numbers]) => Math.abs(y - s.year!) === apart && [...numbers].some((n) => issuesOf(s).byNumber.has(n)));
+  }
+
   /** Everything one request needs to know about the log. */
   function look() {
     // A copy: what is looked at stays as it was, whatever is written meanwhile.
@@ -126,6 +144,8 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     const skipped = new Set(state.skipped());
     const links = noted<Link>('series');
 
+    const known = new Map<Part, Set<SeriesRow>>();
+    const strangers = (p: Part) => { let set = known.get(p); if (!set) known.set(p, set = new Set((byName.get(plain(p.name)) ?? []).filter((s) => another(p, s)))); return set; };
     const chosen = (e: Entry, p: Part) => byId.get(p.series ?? links.get(linkKey(e, p))?.series ?? 0);
     /** The issue meant by a number: from the series you chose, or the one of that name with that number out in the right years. */
     const find = (e: Entry, p: Part, number: string, added = false): { issue: Listed; series: SeriesRow } | null => {
@@ -136,9 +156,10 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
       const direct = inside && (inside.byNumber.get(wanted) ?? (inside.inOrder.length === 1 && e.list.filter((i) => e.parts[i.part] === p).length === 1 ? inside.inOrder[0] : undefined));
       if (direct) return { issue: direct, series: pick };
       let best: { issue: Listed; series: SeriesRow; score: number[] } | null = null;
+      const others = strangers(p);
       for (const s of byName.get(plain(p.name)) ?? []) {
         const issue = issuesOf(s).byNumber.get(wanted);
-        if (!issue) continue;
+        if (!issue || (!added && others.has(s))) continue;
         const year = Number((issue.date ?? issue.store)?.slice(0, 4)) || s.year || 0;
         const [from, to] = e.years as [number, number];
         // An issue you added can be from any year.
@@ -314,15 +335,6 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     };
   }
 
-  /** Every story of both, for the ranking. */
-  function stories(): Ranking[] {
-    const { items } = look();
-    const passed = noted('passed');
-    return (Object.keys(shipped) as Publisher[]).flatMap((publisher) => entriesOf(publisher).map((e) => ({
-      id: e.id, publisher, title: e.title, by: e.by, passed: passed.has(e.id), issues: items(e).list.map((i) => ({ issue: i.issue, read: i.read, out: i.out, waits: waits(i), hasCover: i.hasCover })),
-    })));
-  }
-
   /** The issues of a part as you would type them, with a plus when new ones join. */
   const written = (e: Entry, part: number, mine: { number: string }[]) => {
     const text = ranges(mine.map((i) => i.number));
@@ -338,7 +350,7 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
     };
     return {
       id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)),
-      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ?? null, edited: Boolean(e.edited),
+      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ?? null, edited: Boolean(e.edited), ...around(id),
       parts: e.parts.map((p, part) => {
         const s = used.get(part);
         const mine = list.filter((i) => i.part === part);
@@ -666,7 +678,7 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
   });
 
   return {
-    page, story, stories, match, correct, save, change, reset, redo, remove, restore, publisherOf,
+    page, story, match, correct, save, change, reset, redo, remove, restore, publisherOf,
     pass: (id: string, on: boolean) => { entry(id); setNote(`passed:${id}`, on ? 1 : null); },
     read, status, changed, advance, putBack,
     exported: () => ({ added: db.prepare('SELECT * FROM timeline_added').all(), notes: db.prepare('SELECT * FROM timeline_notes').all() }),

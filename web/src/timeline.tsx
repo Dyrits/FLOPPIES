@@ -20,8 +20,7 @@ interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: s
 interface Status { id: number; name: string; year: number | null; hold: Hold; inLibrary: number; total: number; done: number; skipped: number }
 interface Part { name: string; year: number | null; numbers: string; written: string; /** You chose its series yourself. */ fixed: boolean; series: Status | null; missing: number; tried: boolean; corrected: boolean }
 interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
-interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[];
-  /** Its place in your ranking, or an offer to rank it. */ rank: { id: string; title: string; by: string; run: boolean; at: number | null; of: number } | null }
+interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[]; /** The stories it follows, and those that follow it. */ before: string[]; after: string[] }
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -44,15 +43,22 @@ function useLookup(todo: { entry: string; part: number } | undefined) {
   return { error, retry: () => setError('') };
 }
 
+let wanted = '';
+/** Opens the timeline with something already looked for. */
+export const lookFor = (text: string) => { wanted = text; };
+
 export function Timeline() {
   const { publisher } = useParams<{ publisher?: string }>();
   const last = recall('timeline') === 'dc' ? 'dc' : 'marvel';
   // A search goes along from one publisher to the other. A universe belongs to one of them.
-  const [find, setFind] = useState<Find>({ text: '', lane: null });
+  const [asked] = useState(() => { const text = wanted; wanted = ''; return text; });
+  const [find, setFind] = useState<Find>({ text: asked, lane: null });
   const kept = recall('timeline-only');
-  const [only, setOnly] = useState<Only>(kept === 'left' || kept === 'read' ? kept : 'all');
-  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} /> : <Redirect to={`/timeline/${last}`} replace />;
+  const [only, setOnly] = useState<Only>(!asked && (kept === 'left' || kept === 'read') ? kept : 'all');
+  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} asked={asked} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} /> : <Redirect to={`/timeline/${last}`} replace />;
 }
+
+const bring = (selector: string, block: 'start' | 'nearest' = 'start') => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
 
 /** Every story, those left to read, or those you have read. A story you skip is in neither. */
 type Only = 'all' | 'left' | 'read';
@@ -63,7 +69,7 @@ function useFound(page: Page | undefined, text: string) {
   return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
 }
 
-function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void }) {
+function Universe({ publisher, asked, find, setFind, only, setOnly }: { asked: string; publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void }) {
   const [, go] = useLocation();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
   useEffect(() => remember('timeline', publisher), [publisher]);
@@ -76,6 +82,12 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
   const fits = useFound(page, typed);
   const { data: elsewhere } = useApi<Page>(typed.trim() ? `/api/timeline/${other}` : null);
   const there = useFound(elsewhere, typed)?.filter((n) => n === 2).length ?? 0;
+  // What was asked for from another page can be in the other timeline only.
+  const nowhere = Boolean(asked && find.text === asked && fits && !fits.includes(2));
+  useEffect(() => {
+    if (nowhere && there) go(`/timeline/${other}`, { replace: true });
+    else if (asked && find.text === asked && fits) bring('.find');
+  }, [Boolean(fits), nowhere, there]);
   const [wide, setWide] = useState(false);
   const [shut, setShut] = useState<Set<number>>(new Set());
   const narrow = (text: string, lane: string | null = null) => { setFind({ text, lane }); setWide(false); setShut(new Set()); };
@@ -91,7 +103,6 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
   const suggested = page?.entries.filter((e) => active.has(e.id) || e.id === page.direct?.entry) ?? [];
   const sections = open ?? new Set(suggested.length ? suggested.map((e) => e.section) : [0]);
   const toggle = (n: number) => { const s = new Set(sections); if (!s.delete(n)) s.add(n); setOpen(s); };
-  const bring = (selector: string, block: 'start' | 'nearest' = 'start') => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
   const show = (id: string) => {
     const e = page?.entries.find((x) => x.id === id);
     if (!e) return;
@@ -133,7 +144,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
             <h2><button aria-expanded={isOpen} onClick={() => (flat ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{all.filter((e) => e.finished).length} of {all.length} read</span></button></h2>
             {isOpen && <>{!flat && <p className="dim lead">{s.lead}</p>}
               <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={through} columns={through.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !through.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
-                {story === e.id && <StoryView id={e.id} here={active.has(e.id)} close={() => setStory(null)} add={() => setAdding({ after: e.id })} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}
+                {story === e.id && <StoryView key={e.id} id={e.id} entries={page.entries} show={show} here={active.has(e.id)} close={() => setStory(null)} add={() => setAdding({ after: e.id })} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}
           </section>
         );
       })}
@@ -236,7 +247,7 @@ function Row({ entry: e, lanes, through, columns, here, open, onToggle, children
   );
 }
 
-function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; close: () => void; add: () => void; edit: (s: Story) => void }) {
+function StoryView({ id, entries, show, here, close, add, edit }: { id: string; entries: Entry[]; show: (id: string) => void; here: boolean; close: () => void; add: () => void; edit: (s: Story) => void }) {
   const { data: s, error } = useApi<Story>(`/api/timeline/story/${id}`);
   const { mark, unmark, guard } = useReads();
   const { say } = useShared();
@@ -280,6 +291,7 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
     const gone = await write('DELETE', `/api/timeline/story/${id}`);
     say(`${s.title} removed from the timeline`, () => guard(() => write('POST', '/api/timeline/restore', gone)));
   });
+  const near = (side: 'before' | 'after') => s[side].flatMap((x) => entries.find((e) => e.id === x) ?? []);
   const upTo = (index: number) => mark(known.slice(0, index + 1).filter((i, n) => !i.reads && (!i.skipped || n === index)).map((i) => i.id), 'Read up to here');
   return (
     <div className="inside">
@@ -295,8 +307,8 @@ function StoryView({ id, here, close, add, edit }: { id: string; here: boolean; 
         <IconButton icon="edit" label="Edit" onClick={() => edit(s)} />
         {s.own && <IconButton icon="bin" label="Remove from the timeline" onClick={remove} />}
       </div>
-      {s.rank && <p className="ranked">{s.rank.at ? <><Link href="/ranking">#{s.rank.at} of {s.rank.of}</Link> in your ranking{s.rank.run && <span className="dim">, as {s.rank.title} by {s.rank.by}</span>}</>
-        : <>{s.rank.run ? `That’s all of ${s.rank.title} by ${s.rank.by}.` : 'You’ve read it all.'} <Link className="button" href={`/ranking/${s.rank.id}`}>Rank it</Link></>}</p>}
+      {(near('before').length > 0 || near('after').length > 0) && <div className="parts">{(['before', 'after'] as const).map((side) => <div key={side}>{near(side).map((e) => (
+        <button key={e.id} className={side} onClick={() => show(e.id)}><span className="dim">{side === 'before' ? 'Previous part' : 'Next part'}{e.finished ? ' · read' : e.read ? ` · ${e.read} of ${e.total} read` : e.passed ? ' · skipped' : ''}</span><b>{e.title}</b></button>))}</div>)}</div>}
       {series.length > 0 && (series.length > 4 ? <details className="lines"><summary>{series.length} series</summary><ul>{series.map(line)}</ul></details> : <ul className="lines">{series.map(line)}</ul>)}
       {lookup.error ? <div className="note row">{lookup.error}<button className="button" onClick={lookup.retry}>Try again</button></div> : left.length > 0 && <p className="dim" role="status">Looking up {left[0]!.name}{left.length > 1 ? `, then ${left.length - 1} more` : ''}…</p>}
       {lost.map((p) => <div key={p.part} className="note row"><span>{p.missing === p.numbers.split(', ').length || !p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!p.fixed && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}

@@ -25,7 +25,7 @@ npx wrangler secret put METRON_TOKEN         # see below
 
 Until the password is set, Floppies shows nothing but a notice. Changing it signs every device out.
 
-Later versions go out with `npm run deploy`, and your log stays. *Export everything* on the Stats page downloads it: do that now and then, as a backup. `npm run test:cloudflare` runs the tests in Cloudflare's runtime. To try that runtime on your computer, put `LONGBOX_PASSWORD` in `.env` and run `npm run dev:cloudflare`.
+Later versions go out with `npm run deploy`, and your log stays. *Export everything* on the Statistics page downloads it: do that now and then, as a backup. `npm run test:cloudflare` runs the tests in Cloudflare's runtime. To try that runtime on your computer, put `LONGBOX_PASSWORD` in `.env` and run `npm run dev:cloudflare`.
 
 The log on your computer and the one on Cloudflare are separate.
 
@@ -40,8 +40,6 @@ Floppies keeps no catalogue of its own to look after. The database (`data/longbo
 ## The timeline
 
 A reading order for Marvel and DC from 2000 on, with a few older DC stories first, story by story and issue by issue. *Reading - Next* is the next issue of each thing you are reading. *Timeline - Next* is the first unread issue of the whole order, and only shows when it is another one. A wrapped series counts as read. A series has one status, shared with the library: starting a story puts the series of its next issue in the library as being read, and pausing it pauses the series. A series paused with nothing read goes back to *To read*. A dropped series is passed over, and skip leaves a story out of the order. The field under the map finds stories by title, series, writer, year, universe or issue number, and a click on a line of the map shows that universe only. Any story can be edited: its title, notes, place, universe and issues. One that came with the app can go back to the original.
-
-**Ranking** puts what you read in order without grades: it asks which of two you preferred until the new one has found its place. A run, one series by one writer, counts as one (`server/runs.ts`), and so does a story that is in no run.
 
 - Issues tick themselves off from your log, wherever you marked them read.
 - A series you have never opened is looked up when its story comes up, one at a time. If it picked the wrong one, press *wrong series?* in the story.
@@ -78,7 +76,7 @@ Series you added before you had Metron move to Metron's copy the next time you o
 
 - `reads` holds one row per reading, so rereads count. `series` and `issues` are a copy of the Grand Comics Database and can be refreshed without touching what you read.
 - Search first shows every series with the title you typed, then annuals, spin-offs and one-shots on request. Collections, promotional copies and other countries' reprints are left out, judged from how that database describes them (`server/ranking.ts`). In languages other than English only plain collections are, because many originals there are books.
-- The characters, writers and artists on the Stats page are only on each issue's own page, so Floppies fetches those of the issues you read in the background, ten a minute, and keeps them (`people`). Characters are counted for issues from Metron only. Artists are those who drew the pages, without inkers, colourists and covers.
+- The characters, writers and artists on the Statistics page are only on each issue's own page, so Floppies fetches those of the issues you read in the background, ten a minute, and keeps them (`people`). Characters are counted for issues from Metron only. Artists are those who drew the pages, without inkers, colourists and covers.
 - Cover links are signed and expire. When one has, the series is fetched again for new links.
 - A series is *Wrapped* when nothing is left to read, or when you say so. Wrapping never touches its issues. Pressing play goes back to Reading, even with every issue read, for a series you are up to date with.
 - On a computer there is no login. The server listens on that computer only, unless you change `HOST`.
