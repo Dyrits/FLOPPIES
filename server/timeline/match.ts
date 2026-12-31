@@ -56,10 +56,14 @@ export function createMatcher(state: State, { shipped }: Order, { noted }: Notes
     const reads = new Map([...state.reads()].map(([issue, ids]) => [issue, ids.at(-1)!]));
     const skipped = new Set(state.skipped());
     const links = noted<Link>('series');
+    const moved = noted<number>('moved');
 
     const known = new Map<Part, Set<SeriesRow>>();
     const strangers = (p: Part) => { let set = known.get(p); if (!set) known.set(p, set = new Set((byName.get(plain(p.name)) ?? []).filter((s) => another(p, s)))); return set; };
-    const chosen = (e: Entry, p: Part) => byId.get(p.series ?? links.get(linkKey(e, p))?.series ?? 0);
+    const chosen = (e: Entry, p: Part) => {
+      const id = p.series ?? links.get(linkKey(e, p))?.series ?? 0;
+      return byId.get(moved.get(String(id)) ?? id) ?? byId.get(id);
+    };
     /** The issue meant by a number: from the series you chose, or the one of that name with that number out in the right years. */
     const find = (e: Entry, p: Part, number: string, added = false): { issue: Listed; series: SeriesRow } | null => {
       const wanted = clean(number);

@@ -7,14 +7,18 @@ import type { Order } from './order.ts';
 import type { Before, Placed, Wish } from './types.ts';
 
 /** Starting and pausing by hand: one status for each series, the same as in the library. */
-export function createWishes(state: State, { entry, everyStory }: Order, { look }: Matcher, { note, setNote }: Notes) {
+export function createWishes(state: State, { entry, everyStory }: Order, { look }: Matcher, { note, setNote, noted }: Notes) {
   const { db } = state;
   const setSeries = (s: SeriesRow, hold: string | null) => void db.prepare('UPDATE series SET hold = ?, in_library = 1, updated_at = ? WHERE id = ?').run(hold, Date.now(), s.id);
-  const lastRead = () => Number(db.prepare('SELECT MAX(id) AS n FROM reads').get()!.n ?? 0);
+  /**
+   * No reading is numbered above this, and no story was put aside after a higher one. The database gives the number of an
+   * unmarked reading out again, so new ones are numbered from here: what you read after a pause counts as after it.
+   */
+  const lastRead = () => Math.max(Number(db.prepare('SELECT MAX(id) AS n FROM reads').get()!.n ?? 0), ...[...noted<Wish>('reading').values()].map((w) => w.after));
   /** What puts everything back as it was. */
   const before = (id: string, list: Placed[]): Before => ({
     id, wish: note<Wish>(`reading:${id}`), passed: Boolean(note(`passed:${id}`)),
-    series: [...new Set(list.flatMap((i) => i.series ?? []))].map((s) => ({ id: s.id, hold: s.hold, inLibrary: s.mine })),
+    series: [...new Set(list.flatMap((i) => i.series ?? []))].map((s) => ({ id: s.id, hold: s.hold, inLibrary: s.mine, updatedAt: s.updatedAt })),
   });
   const started = (s: SeriesRow) => state.started(s.id);
   /** The series of the next issue joins the library as being read. The others follow when their turn comes. */
@@ -78,7 +82,7 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
       const s = note(`passed:${e.id}`) ? null : waiting(list)[0]?.series;
       if (!s || s.mine || s.hold || started(s)) return [];
       setSeries(s, 'reading');
-      return [{ id: s.id, hold: s.hold, inLibrary: s.mine }];
+      return [{ id: s.id, hold: s.hold, inLibrary: s.mine, updatedAt: s.updatedAt }];
     }
     return [];
   }
@@ -90,6 +94,6 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
       putStandings(db, b.series);
     });
   }
-  return { begin, started, startOrPause, status, followSeries, advance, putBack };
+  return { begin, started, lastRead, startOrPause, status, followSeries, advance, putBack };
 }
 export type Wishes = ReturnType<typeof createWishes>;

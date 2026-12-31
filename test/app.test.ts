@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { createCovers } from '../server/covers.ts';
 import { cleanDate } from '../server/gcd.ts';
 import { isCollection, rank } from '../server/ranking.ts';
 import { CLOUDFLARE, PASSWORD, startApp } from './fake.ts';
@@ -232,4 +233,38 @@ test('search answers with the series meant, on what the database really returns'
   assert.deepEqual(rank('illuminati', avengers).best, [], 'nothing is guessed when no title starts that way');
   assert.equal(rank('illuminati', avengers).more.length, 5);
   assert.equal(rank('batman the killing joke', real([['Batman: The Killing Joke', 1988, 'us', 'DC', M, one, 1]])).best.length, 1, 'a one-shot can be what you mean');
+});
+
+test('undoing puts the library back in the order it was', async () => {
+  const own = await startApp();
+  for (const id of [1, 2]) await own.call('GET', `/api/series/${id}`);
+  const mark = async (ref: number) => (await own.call('POST', '/api/reads', { items: [{ ref }] })).body.undo;
+  const shelf = async () => (await own.call('GET', '/api/series')).body.map((s: any) => s.id);
+  const later = () => new Promise((r) => setTimeout(r, 5));
+  await mark(1001);
+  await later();
+  await mark(2001);
+  await later();
+  const undo = await mark(1002);
+  assert.deepEqual(await shelf(), [1, 2]);
+  await own.call('POST', '/api/reads/undo', undo);
+  assert.deepEqual(await shelf(), [2, 1]);
+  own.close();
+});
+
+test('a search of the Grand Comics Database reads past its first hundred series', async () => {
+  const own = await startApp();
+  const { best, more } = (await own.call('GET', '/api/search/comics?q=anthology&lang=en')).body;
+  assert.equal(best.length + more.length, 150);
+  // Where the limit runs out on the way, what was read is the answer.
+  const cut = await own.call('GET', '/api/search/comics?q=sampler&lang=en');
+  assert.deepEqual([cut.status, cut.body.best.length + cut.body.more.length], [200, 100]);
+  own.close();
+});
+
+test('a cover that can’t be kept is still shown', async () => {
+  const picture = 'data:image/png;base64,iVBORw0KGgo=';
+  const db = { transaction: () => {}, prepare: (sql: string) => ({ get: () => (sql.includes('FROM issues') ? { image: picture, series: 1 } : undefined), all: () => [], run: () => { throw new Error('string or blob too big'); } }) };
+  const covers = createCovers(db, { coversLately: () => new Map(), renewCovers: async () => {} });
+  assert.equal((await covers.ofIssue(1)).type, 'image/png');
 });

@@ -16,7 +16,7 @@ const whole = (value: unknown) => {
 const word = (value: unknown) => (typeof value === 'string' ? value : null);
 const count = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : null);
 /** The notes that are yours. The others say what this copy of the app has done. */
-const NOTES = /^(series|passed|reading|edit|was|gone):/;
+const NOTES = /^(series|passed|reading|edit|was|gone|moved):/;
 
 /** SELECT list for an issue. `reads` counts its readings. */
 const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, i.cover_date AS coverDate, i.store_date AS storeDate, i.skipped, i.image IS NOT NULL AS hasCover,

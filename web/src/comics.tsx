@@ -65,10 +65,10 @@ export function SeriesPage() {
   const patch = (body: object) => guard(() => write('PATCH', `/api/series/${id}`, body));
   const upTo = (index: number) => mark(issues.slice(0, index + 1).filter((i, n) => !i.reads && (!i.skipped || n === index)).map((i) => i.id), `Read up to ${num(issues[index]!.number) || 'here'}`);
   const status = seriesStatus({ hold: series.hold, done, total: issues.length, skipped });
-  const remove = async () => {
-    await patch({ inLibrary: false });
+  const remove = () => guard(async () => {
+    await write('PATCH', `/api/series/${id}`, { inLibrary: false });
     say(done ? `${series.name} removed. What you read still counts in your stats.` : `${series.name} removed`, () => patch({ inLibrary: true }));
-  };
+  });
   const waiting = issues.filter((i) => !i.reads && !i.skipped).map((i) => i.id);
   const all = () => waiting.length || !done ? mark(waiting, `${series.name}: every issue marked read`)
     : unmark(issues.filter((i) => i.reads).map((i) => i.id), `${series.name}: every issue marked unread`);

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { daysOf, METRON } from '../server/metron.ts';
 import { CLOUDFLARE, startApp } from './fake.ts';
@@ -65,6 +66,10 @@ test('a log from before Metron moves over when a series is opened, or stays whol
   await old.call('PATCH', '/api/issues/5003', { skipped: true });
   await old.call('PATCH', '/api/series/5', { hold: 'paused' });
   old.close();
+  // The Grand Comics Database often adds the old numbering in brackets.
+  const written = new DatabaseSync(join(data, 'longbox.db'));
+  written.exec("UPDATE issues SET number = '2 [471]' WHERE id = 5002; DELETE FROM lists");
+  written.close();
 
   const now = await startApp(0, true, data);
   const see = async (path: string) => (await now.call('GET', path)).body;
@@ -80,6 +85,41 @@ test('a log from before Metron moves over when a series is opened, or stays whol
   now.close();
 });
 
+test('a story you gave a series from before Metron still shows what you read, once the series moves', { skip: CLOUDFLARE }, async () => {
+  const data = mkdtempSync(join(tmpdir(), 'longbox-'));
+  const old = await startApp(0, false, data);
+  for (const id of [2, 5, 7]) await old.call('GET', `/api/series/${id}`);
+  const add = async (title: string, series: number, numbers: string) => (await old.call('POST', '/api/timeline/marvel', { title, about: '', lane: 'm', after: '', parts: [{ series, numbers }] })).body.id;
+  const own = await add('Mine', 5, '1-3');
+  await old.call('PUT', '/api/timeline/story/marvel-siege/series', { part: 0, series: 2 });
+  const how = (await old.call('GET', '/api/timeline/story/marvel-alias')).body;
+  await old.call('PUT', '/api/timeline/story/marvel-alias', { title: how.title, about: how.about, how: how.how, lane: how.lane, after: '', parts: [{ series: 5, numbers: '4-5' }] });
+  const beyond = await add('Beyond Metron', 7, '6-8'); // Metron has only five issues of this one
+  await old.call('POST', '/api/reads', { items: [5001, 5002, 5004, 2001, 7001].map((ref) => ({ ref })) });
+  const read = async (app: typeof old, id: string) => (await app.call('GET', `/api/timeline/story/${id}`)).body.items.map((i: any) => Math.min(1, i.read));
+  const stories = [own, 'marvel-siege', 'marvel-alias', beyond];
+  const before = await Promise.all(stories.map((id) => read(old, id)));
+  assert.deepEqual(before, [[1, 1, 0], [1, 0, 0, 0], [1, 0], [0, 0, 0]]);
+  old.close();
+
+  const now = await startApp(0, true, data);
+  const see = async (path: string) => (await now.call('GET', path)).body;
+  for (const id of [2, 5]) assert.equal((await see(`/api/series/${id}`)).id, METRON + 100 + id);
+  assert.deepEqual(await Promise.all(stories.map((id) => read(now, id))), before);
+  assert.equal((await see(`/api/timeline/story/${own}`)).parts[0].series.id, METRON + 105);
+  assert.equal((await see('/api/series/7')).id, 7, 'an issue one of your stories names has no match, so nothing moves');
+  now.close();
+
+  // A log whose series had already moved, without the stories knowing, puts itself right when the series is next fetched.
+  const db = new DatabaseSync(join(data, 'longbox.db'));
+  assert.equal(db.prepare("DELETE FROM timeline_notes WHERE key LIKE 'moved:%'").run().changes, 2);
+  db.close();
+  const later = await startApp(0, true, data);
+  for (const id of [2, 5]) await later.call('POST', `/api/series/${METRON + 100 + id}/refresh`);
+  assert.deepEqual(await Promise.all(stories.map((id) => read(later, id))), before);
+  later.close();
+});
+
 test('stats rank characters, writers and artists, fetched on their own and only once', async () => {
   const own = await startApp(0, true, undefined, 30);
   const stats = async () => (await own.call('GET', '/api/stats')).body;
@@ -88,7 +128,7 @@ test('stats rank characters, writers and artists, fetched on their own and only 
   await own.call('POST', '/api/reads', { items: [first.id, first.id + 1, METRON + 102001].map((ref) => ({ ref })) });
   for (let i = 0; i < 100 && (await stats()).known < 3; i++) await new Promise((r) => setTimeout(r, 100));
   const s = await stats();
-  assert.deepEqual([s.known, s.all], [3, 3]);
+  assert.deepEqual([s.known, s.all, s.quick], [3, 3, true]);
   assert.deepEqual(s.characters, [{ label: 'Mr Gull', n: 3 }, { label: 'The Keeper', n: 3 }]);
   assert.deepEqual([s.writers, s.artists], [[{ label: 'Ines Calder', n: 3 }], [{ label: 'Tom Arrieta', n: 3 }]]);
   assert.ok(s.series.every((b: any) => b.id > 0));
@@ -101,4 +141,56 @@ test('stats rank characters, writers and artists, fetched on their own and only 
   await new Promise((r) => setTimeout(r, 300));
   assert.equal(pages(), 3, 'nothing is asked twice');
   own.close();
+});
+
+test('two series of one name and year each have their own bar', async () => {
+  const own = await startApp(0, true);
+  for (const id of [150, 151]) await own.call('GET', `/api/series/${METRON + id}`);
+  await own.call('POST', '/api/reads', { items: [150001, 151001, 151002].map((n) => ({ ref: METRON + n })) });
+  assert.deepEqual((await own.call('GET', '/api/stats')).body.series, [{ label: 'Silk (2015)', n: 2, id: METRON + 151 }, { label: 'Silk (2015)', n: 1, id: METRON + 150 }]);
+  own.close();
+});
+
+test('a series that fails to move to Metron leaves the copy you have within reach', { skip: CLOUDFLARE }, async () => {
+  const data = mkdtempSync(join(tmpdir(), 'longbox-'));
+  const old = await startApp(0, false, data);
+  await old.call('PATCH', '/api/series/5', { inLibrary: true }).then(() => old.call('GET', '/api/series/5'));
+  await old.call('PATCH', '/api/series/5', { inLibrary: true });
+  old.close();
+  const now = await startApp(0, true, data);
+  now.fake.state.broken = 105;
+  const answer = await now.call('GET', '/api/series/5');
+  assert.deepEqual([answer.status, answer.body.id], [200, 5]);
+  now.fake.state.broken = 0;
+  assert.equal((await now.call('GET', '/api/series/5')).body.id, METRON + 105);
+  now.close();
+});
+
+test('asking for new issues while the series is already being fetched fetches it again', async () => {
+  const own = await startApp(0, true);
+  own.fake.state.burst = 0;
+  const first = own.call('GET', `/api/series/${METRON + 105}`);
+  await new Promise((r) => setTimeout(r, 300));
+  const again = own.call('POST', `/api/series/${METRON + 105}/refresh`);
+  assert.deepEqual([(await first).status, (await again).status], [200, 200]);
+  assert.equal(own.fake.log.filter((u) => u.includes('/series/105/issue_list/')).length, 2);
+  own.close();
+});
+
+test('a corrected story needs only its own numbers on Metron, and an unnumbered issue is not #1', { skip: CLOUDFLARE }, async () => {
+  const data = mkdtempSync(join(tmpdir(), 'longbox-'));
+  const old = await startApp(0, false, data);
+  for (const id of [5, 7]) await old.call('GET', `/api/series/${id}`);
+  // Eight issues here and five on Metron. The story is #1-4.
+  await old.call('PUT', '/api/timeline/story/marvel-siege/series', { part: 0, series: 7 });
+  await old.call('POST', '/api/reads', { items: [7001, 7002, 5001].map((ref) => ({ ref })) });
+  old.close();
+  const written = new DatabaseSync(join(data, 'longbox.db'));
+  written.exec("UPDATE issues SET number = '[nn]' WHERE id = 5001; DELETE FROM lists");
+  written.close();
+  const now = await startApp(0, true, data);
+  assert.equal((await now.call('GET', '/api/series/7')).body.id, METRON + 107);
+  assert.deepEqual((await now.call('GET', '/api/timeline/story/marvel-siege')).body.items.map((i: any) => Math.min(1, i.read)), [1, 1, 0, 0]);
+  assert.equal((await now.call('GET', '/api/series/5')).body.id, 5);
+  now.close();
 });

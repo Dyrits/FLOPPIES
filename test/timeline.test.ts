@@ -346,3 +346,125 @@ test('an annual is found however its year is written, also where Metron has none
   // The annual of the year after is another one.
   assert.equal((await match('dc-nwb', at('dc-nwb', 'Nightwing 2022 Annual'))).missing, 1);
 });
+
+test('saving your own story without touching a part leaves its issues as they are, whatever came out since', async () => {
+  const body = { title: 'Early days', about: '', lane: 'm', after: '', parts: [{ series: HARBOUR, numbers: '1-3' }] };
+  const { body: { id } } = await box.call('POST', '/api/timeline/marvel', body);
+  const numbers = async () => (await get(`/api/timeline/story/${id}`)).items.map((i: any) => i.number);
+  box.fake.state.point = HARBOUR - METRON;
+  await box.call('POST', `/api/series/${HARBOUR}/refresh`);
+  assert.deepEqual(await numbers(), ['1', '2', '3']);
+  // As the editor sends it: the part it was, and the numbers as they are written.
+  const save = async (title: string, typed: string) => {
+    const s = await get(`/api/timeline/story/${id}`);
+    const answer = await box.call('PUT', `/api/timeline/story/${id}`, { ...body, title, parts: [{ from: 0, series: s.parts[0].series.id, numbers: typed || s.parts[0].written }] });
+    assert.equal(answer.status, 200);
+  };
+  await save('Early days, renamed', '');
+  assert.deepEqual(await numbers(), ['1', '2', '3']);
+  // What you do type is read as ever.
+  await save('Early days', '1-4');
+  assert.deepEqual(await numbers(), ['1', '2', '2.1', '3', '4']);
+  box.fake.state.point = 0;
+  await box.call('DELETE', `/api/timeline/story/${id}`);
+});
+
+test('a story you paused comes back when you read on, also after unmarking an issue', async () => {
+  const own = await startApp(0, true);
+  const { body: { id } } = await own.call('POST', '/api/timeline/marvel', { title: 'Mine', about: '', lane: 'm', after: '', parts: [{ series: HARBOUR, numbers: '30-35' }] });
+  const [first, second] = (await own.call('GET', `/api/timeline/story/${id}`)).body.items.map((i: any) => i.issue);
+  const mark = (ref: number) => own.call('POST', '/api/reads', { items: [{ ref }] });
+  const onTop = async () => (await own.call('GET', '/api/timeline/marvel')).body.reading.some((c: any) => c.entry === id);
+  await mark(first);
+  await mark(second);
+  await own.call('PATCH', `/api/timeline/story/${id}`, { reading: false });
+  assert.equal(await onTop(), false);
+  await own.call('POST', '/api/reads/remove', { items: [{ ref: second }] });
+  assert.equal(await onTop(), false, 'unmarking is not reading on');
+  await mark(second);
+  assert.equal(await onTop(), true);
+  own.close();
+});
+
+test('two stories can’t end up behind each other, also with a removed one in between', async () => {
+  const own = await startApp(0, true);
+  const order = async () => (await own.call('GET', '/api/timeline/marvel')).body.entries.map((e: any) => e.id);
+  const [, , b, r, x] = await order();
+  const move = async (id: string, after: string) => {
+    const s = (await own.call('GET', `/api/timeline/story/${id}`)).body;
+    return own.call('PUT', `/api/timeline/story/${id}`, { title: s.title, about: s.about, how: s.how, lane: s.lane, after, parts: s.parts.map((p: any, from: number) => ({ from, numbers: p.written })) });
+  };
+  const far = (await order())[8];
+  assert.equal((await move(r, far)).status, 200);
+  assert.equal((await move(x, r)).status, 200);
+  await own.call('PATCH', `/api/timeline/story/${r}`, { removed: true });
+  const was = await order();
+  const answer = await move(far, x);
+  assert.deepEqual([answer.status, answer.body.error], [400, 'It can’t go after itself, or after a story placed behind it.']);
+  assert.deepEqual(await order(), was);
+  assert.equal((await move(b, x)).status, 200, 'another story still can');
+  assert.equal((await move(far, r)).body.error, 'Choose where it goes.');
+  own.close();
+});
+
+test('saving your own story leaves it behind the story it follows, also while that one is removed', async () => {
+  const own = await startApp(0, true);
+  const order = async () => (await own.call('GET', '/api/timeline/marvel')).body.entries.map((e: any) => e.id);
+  const was = await order();
+  const behind = was[3];
+  const body = { title: 'Mine', about: '', lane: 'm', after: behind, parts: [{ series: FERRY, numbers: '1' }] };
+  const { body: { id } } = await own.call('POST', '/api/timeline/marvel', body);
+  await own.call('PATCH', `/api/timeline/story/${behind}`, { removed: true });
+  // What the form holds when its place isn't changed: the story before it.
+  const before = (await order())[(await order()).indexOf(id) - 1];
+  assert.equal(before, was[2]);
+  assert.equal((await own.call('PUT', `/api/timeline/story/${id}`, { ...body, title: 'Mine still', after: before, parts: [{ from: 0, series: FERRY, numbers: '1' }] })).status, 200);
+  await own.call('PATCH', `/api/timeline/story/${behind}`, { removed: false });
+  assert.deepEqual((await order()).slice(2, 5), [was[2], behind, id]);
+  // A place you do choose is taken.
+  await own.call('PUT', `/api/timeline/story/${id}`, { ...body, after: was[1], parts: [{ from: 0, series: FERRY, numbers: '1' }] });
+  assert.deepEqual((await order()).slice(1, 3), [was[1], id]);
+  own.close();
+});
+
+test('a correction made while a series is being looked up is kept', async () => {
+  const own = await startApp(0, true);
+  await own.call('GET', `/api/series/${FERRY}`);
+  own.fake.state.burst = 0; // The lookup has to wait, long enough to correct it meanwhile.
+  const looking = own.call('POST', '/api/timeline/story/marvel-siege10/match', { part: 0 });
+  await new Promise((r) => setTimeout(r, 300));
+  await own.call('PUT', '/api/timeline/story/marvel-siege10/series', { part: 0, series: FERRY });
+  await looking;
+  const part = (await own.call('GET', '/api/timeline/story/marvel-siege10')).body.parts[0];
+  assert.deepEqual([part.corrected, part.series.id], [true, FERRY]);
+  own.close();
+});
+
+test('saving your own story does not set an earlier part growing', async () => {
+  const own = await startApp(0, true);
+  const body = { title: 'Both', about: '', lane: 'm', after: '', parts: [{ series: HARBOUR, numbers: '' }, { series: FERRY, numbers: '1-3' }] };
+  const { body: { id } } = await own.call('POST', '/api/timeline/marvel', body);
+  const story = async () => (await own.call('GET', `/api/timeline/story/${id}`)).body;
+  const s = await story();
+  await own.call('PUT', `/api/timeline/story/${id}`, { ...body, parts: [{ from: 0, series: HARBOUR, numbers: s.parts[0].written }] });
+  assert.equal((await story()).parts[0].written, s.parts[0].written);
+  own.close();
+});
+
+test('undo gives a reading back its number, so a story stays as paused or not as it was', async () => {
+  const own = await startApp(0, true);
+  const { body: { id } } = await own.call('POST', '/api/timeline/marvel', { title: 'Mine', about: '', lane: 'm', after: '', parts: [{ series: HARBOUR, numbers: '30-35' }] });
+  const [first, second] = (await own.call('GET', `/api/timeline/story/${id}`)).body.items.map((i: any) => i.issue);
+  const mark = (ref: number) => own.call('POST', '/api/reads', { items: [{ ref }] });
+  const unmark = async (ref: number) => (await own.call('POST', '/api/reads/remove', { items: [{ ref }] })).body.undo;
+  const onTop = async () => (await own.call('GET', '/api/timeline/marvel')).body.reading.some((c: any) => c.entry === id);
+  await mark(first);
+  await mark(second);
+  await own.call('PATCH', `/api/timeline/story/${id}`, { reading: false });
+  await unmark(second);
+  await mark(second);
+  const undo = await unmark(second);
+  await own.call('POST', '/api/reads/undo', undo);
+  assert.equal(await onTop(), true);
+  own.close();
+});
