@@ -3,7 +3,7 @@ import { Redirect, useLocation, useParams } from 'wouter';
 import type { NextIssue as Next, Publisher, ReadingCard as Card, StoryDetails as Story, TimelinePage as Page, TimelineStory as Entry } from '../../server/contract.ts';
 import { useApi, write } from './api.ts';
 import { finder } from './find.ts';
-import { Cover, IconButton, issueCover, useGuard, useReads, Wait } from './ui.tsx';
+import { Cover, Icon, IconButton, issueCover, useGuard, useReads, Wait } from './ui.tsx';
 import { Editor } from './timeline/editor.tsx';
 import { PublisherSwitch } from './timeline/publishers.tsx';
 import { called, useLookup } from './timeline/shared.ts';
@@ -91,8 +91,10 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
       <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }}
         pick={(n) => { if (on) narrow(''); if (!page.entries.some((e) => e.section === n && listed(e))) setOnly('all'); setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
       <div className="find"><input type="text" value={find.text} onChange={(e) => narrow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') narrow(''); }} aria-label="Find in the timeline" placeholder="Find a title, writer, year or #issue" autoComplete="off" enterKeyHint="search" />
+        {!find.text && <Icon name="magnifier" />}
         {find.text && <button aria-label="Show everything again" title="Show everything again" onClick={(e) => { narrow(''); e.currentTarget.parentElement!.querySelector('input')!.focus({ preventScroll: true }); }}>×</button>}
-        <div className="pills small" role="group" aria-label="Stories to show">{([['all', 'All'], ['left', 'To read'], ['read', 'Read']] as const).map(([o, label]) => <button key={o} className="pill" aria-pressed={o === only} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}>{label}</button>)}</div>
+        <div className="row status" role="group" aria-label="Stories to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
+          <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
         {(on || only !== 'all') && <p className="dim"><span role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</span>
           {sure > 0 && maybe > 0 && <button className="link" onClick={() => setWide(!wide)}>{wide ? 'Hide those that only mention it' : `Show ${maybe} more that mention${maybe === 1 ? 's' : ''} it`}</button>}
           {there > 0 && <button className="link" onClick={() => go(`/timeline/${other}`)}>{there} in {elsewhere!.name}</button>}</p>}</div>
