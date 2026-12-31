@@ -56,16 +56,13 @@ export function Timeline() {
   const [find, setFind] = useState<Find>({ text: '', lane: null });
   const kept = recall('timeline-only');
   const [only, setOnly] = useState<Only>(kept === 'left' || kept === 'read' ? kept : 'all');
-  // Held here, as its button stays on screen with the logos while the other publisher loads.
-  const [adding, setAdding] = useState<Adding>(null);
   const [, go] = useLocation();
-  useEffect(() => setAdding(null), [publisher]);
   if (publisher !== 'marvel' && publisher !== 'dc') return <Redirect to={`/timeline/${last}`} replace />;
   return (
     <>
-      <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
+      <div className="bar first"><h1>Timeline</h1></div>
       <PublisherSwitch publisher={publisher} onChange={(p) => go(`/timeline/${p}`)} />
-      <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} adding={adding} setAdding={setAdding} />
+      <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} />
     </>
   );
 }
@@ -83,12 +80,13 @@ function useFound(page: Page | undefined, text: string) {
   return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
 }
 
-function Universe({ publisher, find, setFind, only, setOnly, adding, setAdding }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void; adding: Adding; setAdding: (a: Adding) => void }) {
+function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void }) {
   const [, go] = useLocation();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
   useEffect(() => remember('timeline', publisher), [publisher]);
   const [open, setOpen] = useState<Set<number> | null>(null);
   const [story, setStory] = useState<string | null>(null);
+  const [adding, setAdding] = useState<Adding>(null);
   const other = publisher === 'marvel' ? 'dc' : 'marvel';
   const typed = find.lane ? '' : find.text;
   const on = Boolean(find.lane || typed.trim());
@@ -136,7 +134,8 @@ function Universe({ publisher, find, setFind, only, setOnly, adding, setAdding }
         <div className="tally">
           <div className="row status" role="group" aria-label="Stories to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
             <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
-          <p role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</p></div>
+          <p role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</p>
+          <IconButton icon="plus" label="Add a story" onClick={() => setAdding({})} /></div>
         {((sure > 0 && maybe > 0) || there > 0) && <p className="dim">
           {sure > 0 && maybe > 0 && <button className="link" onClick={() => setWide(!wide)}>{wide ? 'Hide those that only mention it' : `Show ${maybe} more that mention${maybe === 1 ? 's' : ''} it`}</button>}
           {there > 0 && <button className="link" onClick={() => go(`/timeline/${other}`)}>{there} in {elsewhere!.name}</button>}</p>}</div>
