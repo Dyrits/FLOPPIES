@@ -203,7 +203,7 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  const map=JSON.parse(JSON.stringify(T.map));
  if(p==='dc'){delete map.dot;map.from=1987;map.years.unshift(1987);map.uni.find(u=>u[0]==='n')[1][0][0]=1987}
 // Worlds go by their names and numbers, from Wikipedia's and the fandom wikis' lists. One with three stories or more has a line of its own.
- const WORLDS={dc:{f:'Flashpoint Earth',a:'(Absolute) Earth-Alpha',o:'(Alternate) Earths'},marvel:{m:'Earth-616',u:'(Ultimate) Earth-1610',n:'(Ultimate) Earth-6160',f:'(2099) Earth-928',o:'(Alternate) Earths'}}[p];
+ const WORLDS={dc:{f:'Flashpoint',a:'(Absolute) Earth-Alpha',o:'(Alternate) Earths'},marvel:{m:'Earth-616',u:'(Ultimate) Earth-1610',n:'(Ultimate) Earth-6160',f:'(2099) Earth-928',o:'(Alternate) Earths'}}[p];
  // [key, name, colour, stories]
  const OWN={dc:[['d55','(DCeased) Earth-55','#7bc41c','dceased-2019 dceased-the-unkillables-2020 dceased-hope-at-worlds-end-2020 dceased-dead-planet-2020 dceased-war-of-the-undead-gods-2022'],
   ['wk','White Knight','#8d99ae','wk cwk batman-white-knight-presents-harley-quinn-2020 bwk'],['mil','(Milestone) Earth-93','#f5b700','static-2021 icon-rocket-2021 hardware-2021'],
@@ -220,7 +220,7 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  for(const [key] of OWN)map.uni.splice(map.uni.findIndex(u=>u[0]==='o'),0,[key,spans(key),[[lanes.find(l=>l.key===key).name,spans(key)[0][0],'start',-14]]]);
  // The dotted line of the one-off worlds goes without a name on the map.
  {const o=map.uni.find(u=>u[0]==='o');o[1]=spans('o');o[2]=[]}
- if(p==='dc'){const f=map.uni.find(u=>u[0]==='f');f[2]=[['',2012.6,'start',5],['',2022.55,'middle',26]]}
+ if(p==='dc'){const f=map.uni.find(u=>u[0]==='f');f[2]=[['',2012.6,'start',5]]}
  // Every label on the map is its world's name.
  for(const [key,,labels] of map.uni)for(const label of labels)label[0]=lanes.find(l=>l.key===key).name;
  if(map.box)map.box.label=lanes.find(l=>l.key===map.box.lane).name;
