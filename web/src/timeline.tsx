@@ -119,14 +119,15 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
       <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
       <PublisherSwitch publisher={publisher} onChange={(p) => go(`/timeline/${p}`)} />
       <UpNext page={page} show={show} />
-      <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }}
-        pick={(n) => { if (on) narrow(''); if (!page.entries.some((e) => e.section === n && listed(e))) setOnly('all'); setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
+      <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }} />
       <div className="find"><input type="text" value={find.text} onChange={(e) => narrow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') narrow(''); }} aria-label="Find in the timeline" placeholder="Find a title, writer, year or #issue" autoComplete="off" enterKeyHint="search" />
         {!find.text && <Icon name="magnifier" />}
         {find.text && <button aria-label="Show everything again" title="Show everything again" onClick={(e) => { narrow(''); e.currentTarget.parentElement!.querySelector('input')!.focus({ preventScroll: true }); }}>×</button>}
-        <div className="row status" role="group" aria-label="Stories to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
-          <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
-        {(on || only !== 'all') && <p className="dim"><span role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</span>
+        <div className="tally">
+          <div className="row status" role="group" aria-label="Stories to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
+            <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
+          <p role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</p></div>
+        {((sure > 0 && maybe > 0) || there > 0) && <p className="dim">
           {sure > 0 && maybe > 0 && <button className="link" onClick={() => setWide(!wide)}>{wide ? 'Hide those that only mention it' : `Show ${maybe} more that mention${maybe === 1 ? 's' : ''} it`}</button>}
           {there > 0 && <button className="link" onClick={() => go(`/timeline/${other}`)}>{there} in {elsewhere!.name}</button>}</p>}</div>
       <div className={on || only !== 'all' ? 'found' : undefined}>
@@ -138,7 +139,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
         const through = find.lane ? [find.lane] : s.lanes;
         const isOpen = flat ? !shut.has(n) : sections.has(n);
         return (
-          <section key={n} id={`part-${n}`} className="chapter">
+          <section key={n} className="chapter">
             <h2><button aria-expanded={isOpen} onClick={() => (flat ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{all.filter((e) => e.finished).length} of {all.length} read</span></button></h2>
             {isOpen && <>{!flat && <p className="dim lead">{s.lead}</p>}
               <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={through} columns={through.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !through.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
@@ -195,8 +196,8 @@ function NextCard({ next: now, kicker, then, failed, show }: { next: Card; kicke
 }
 
 /** Every universe as a line through the years, with the stories you are reading. */
-function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[]; /** The only universe shown. */ lane: string | null; choose: (lane: string) => void; pick: (section: number) => void }) {
-  const { map, lanes, entries, sections } = page;
+function Rails({ page, at, lane, choose }: { page: Page; at: Entry[]; /** The only universe shown. */ lane: string | null; choose: (lane: string) => void }) {
+  const { map, lanes, entries } = page;
   const box = useRef<HTMLDivElement>(null);
   const W = 1180, L = 14, R = 14;
   // What came before 2000 is squeezed into a short stretch at the start.
@@ -207,8 +208,6 @@ function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[]; /** 
   const color = (key: string) => lanes.find((l) => l.key === key)!.color;
   // A story says its year. Its place among those of the same year gives the rest.
   const when = (e: Entry) => { const same = entries.filter((o) => o.year === e.year); return (e.year ?? 2000) + (same.indexOf(e) + 0.5) / same.length; };
-  const starts = sections.map((_, n) => { const first = entries.find((e) => e.section === n && e.year); return first ? when(first) : from; });
-  const bounds = starts.map((s, n) => [n ? s : from, Math.max(starts[n + 1] ?? map.end, s)] as const);
   const here = at.map((e) => ({ e, x: x(map.box && e.lane === map.box.lane ? (map.box.a + map.box.b) / 2 : Math.min(when(e), map.end)) }));
   const button = (key: string) => ({
     className: 'universe', role: 'button', tabIndex: 0, 'aria-pressed': lane === key, 'aria-label': `Only ${lanes.find((l) => l.key === key)!.name}`, onClick: () => choose(key),
@@ -219,7 +218,6 @@ function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[]; /** 
   return (
     <div ref={box} className="map" tabIndex={0} role="region" aria-label="Map of the universes"><svg viewBox={`0 0 ${W} ${map.h}`} className={lane ? 'one' : undefined} role="group" aria-label={`The universes of ${page.name} through the years${at.length ? `. You are reading ${at.map((e) => e.title).join(' and ')}.` : ''}`}>
       {map.years.map((year, i) => <g key={year}><path d={`M${x(year)} 22V${map.h - 26}`} className="year" /><text x={x(year)} y={map.h - 8} textAnchor={i === 0 ? 'start' : i === map.years.length - 1 ? 'end' : 'middle'} className="tick-label">{year}</text></g>)}
-      {bounds.map(([a, b], n) => b > a && <rect key={n} className="hit" x={x(a)} y="0" width={x(b) - x(a)} height={map.h} onClick={() => pick(n)}><title>{sections[n]!.title}</title></rect>)}
       {map.box && <g {...button(map.box.lane)}><rect x={x(map.box.a)} y={map.box.y} width={x(map.box.b) - x(map.box.a)} height={map.box.h} rx="10" fill={color(map.box.lane)} /><text x={x((map.box.a + map.box.b) / 2)} y={map.box.y - 10} textAnchor="middle">{map.box.label}</text></g>}
       {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
       {map.uni.map(([key, spans, labels]) => <g key={key} {...button(key)}>{spans.map(([a, b]) => <g key={a}><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} className="touch" /><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" strokeDasharray={apart(lanes.find((l) => l.key === key)!) ? '0 15' : undefined} /></g>)}

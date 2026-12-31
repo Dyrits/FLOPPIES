@@ -225,7 +225,6 @@ summary { cursor: pointer; font-weight: 550; }
 /* A cross, on a wider one in the colour of the card so it stands out from any line. */
 .map .here path { stroke: var(--card); stroke-width: 11; stroke-linecap: round; }
 .map .here path + path { stroke: var(--ink); stroke-width: 5; }
-.map .hit { fill: transparent; cursor: pointer; }
 .map .cross, .map .here { pointer-events: none; }
 /* A line is thin, so a wider one that can't be seen takes the clicks. */
 .map .touch { stroke: transparent; stroke-width: 40; pointer-events: stroke; }
@@ -237,15 +236,16 @@ summary { cursor: pointer; font-weight: 550; }
 .find { position: relative; margin-top: 18px; scroll-margin-block: 80px 260px; }
 .find input { width: 100%; padding-right: 48px; background: var(--soft); justify-content: start; }
 .find > button { position: absolute; right: 2px; top: 0; width: 44px; height: 44px; border: 0; background: none; font-size: 24px; line-height: 1; }
-.find .status { margin-top: 12px; }
+.tally { display: flex; align-items: center; gap: 18px; margin-top: 12px; }
+.tally .status { flex: none; }
+.find .tally p { margin: 0; min-height: 0; font-size: 22px; font-weight: 600; line-height: 1.2; }
 /* Gives way to the button that empties the field. */
 .find > svg { position: absolute; right: 14px; top: 12px; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; pointer-events: none; }
 .find p { margin: 6px 4px 0; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; font-size: 15px; min-height: 36px; }
 /* Fewer results must not make the page jump up. */
 .found { min-height: 90vh; }
-.map .hit:hover { fill: var(--ink); fill-opacity: 0.05; }
 
-.chapter { margin-top: 0; border-bottom: 1px solid var(--line); scroll-margin-top: 80px; }
+.chapter { margin-top: 0; border-bottom: 1px solid var(--line); }
 .find { margin-bottom: 8px; }
 .chapter > h2 { margin: 0; }
 .chapter > h2 button { width: 100%; border: 0; background: none; font: inherit; text-align: left; padding: 18px 30px 18px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 14px; position: relative; }
