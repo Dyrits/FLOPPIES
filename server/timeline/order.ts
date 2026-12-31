@@ -15,19 +15,21 @@ export const ownNumber = (id: string) => /^own-(\d+)$/.exec(id)?.[1];
 /** The issues of a part as you would type them, with a plus when new ones join. */
 export const written = (e: Entry, part: number, mine: { number: string }[]) => {
   const text = ranges(mine.map((i) => i.number));
-  return e.open && e.list.at(-1)?.part === part ? text.replace(/(^|, )([^,–]+)(–[^,]+)?$/, '$1$2+') : text;
+  return e.parts[part]?.open ? text.replace(/(^|, )([^,–]+)(–[^,]+)?$/, '$1$2+') : text;
 };
 
 /** Which stories there are, and in what order: those that came with the app, your changes to them, and your own entries. */
 export function createOrder(state: State, { noted }: Notes) {
   const { db } = state;
-  const shipped = Object.fromEntries(Object.entries(TIMELINE).map(([key, t]) => [key, t.entries.map((e): Entry => ({
-    ...e, parts: e.parts.map(([name, year, began, writers]) => ({ name: String(name), year: year as number | null, ...(began && { began: Number(began) }), ...(writers && { writers: String(writers) }), series: null })),
-    list: e.runs.flatMap(([part, numbers]) => String(numbers).split(' ').map((number) => ({ part: Number(part), number }))),
-  }))])) as Record<Publisher, Entry[]>;
+  const shipped = Object.fromEntries(Object.entries(TIMELINE).map(([key, t]) => [key, t.entries.map(({ open, parts, runs, ...e }): Entry => {
+    const list = runs.flatMap(([part, numbers]) => String(numbers).split(' ').map((number) => ({ part: Number(part), number })));
+    return {
+      ...e, list, parts: parts.map(([name, year, began, writers], part) => ({ name: String(name), year: year as number | null, ...(began && { began: Number(began) }), ...(writers && { writers: String(writers) }), series: null, ...(open && part === list.at(-1)!.part && { open: true }) })),
+    };
+  })])) as Record<Publisher, Entry[]>;
   const edited = (e: Entry, { issues, after, ...rest }: Edit): Entry => ({
     ...e, ...rest, ...(rest.lane && { also: e.also?.filter((k) => k !== rest.lane) }), edited: true, ...(after !== undefined && { after }),
-    ...(issues && { parts: issues.parts, list: issues.list, when: '', open: issues.open ? 1 : undefined }),
+    ...(issues && { list: issues.list, when: '', parts: issues.parts.map((p, part) => (p.open === undefined && issues.open && part === issues.list.at(-1)?.part ? { ...p, open: true } : p)) }),
   });
   /** The whole order: what came with the app, with your changes, and your own entries. Those you placed go right after the one they follow. With `removed`, also the stories you took out. */
   function entriesOf(publisher: Publisher, removed = false): Entry[] {
@@ -38,8 +40,8 @@ export function createOrder(state: State, { noted }: Notes) {
       const parts = JSON.parse(row.parts) as OwnPart[];
       mine.push({
         id: `own-${row.id}`, section: 0, lane: row.lane, title: row.title, when: '', years: [0, 9999], by: '', about: row.about, main: row.main,
-        parts: parts.map(([name, year, series, numbers, , writers]) => ({ name, year, series, numbers, ...(writers && { writers }) })), list: parts.flatMap(([, , , numbers], part) => numbers.split(' ').map((number) => ({ part, number }))),
-        ...(parts.at(-1)![4] && { open: 1 }), own: { id: row.id, after: row.after }, after: row.after,
+        parts: parts.map(([name, year, series, numbers, open, writers]) => ({ name, year, series, numbers, ...(writers && { writers }), ...(open && { open: true }) })), list: parts.flatMap(([, , , numbers], part) => numbers.split(' ').map((number) => ({ part, number }))),
+        own: { id: row.id, after: row.after }, after: row.after,
       });
     }
     // Something moved behind a story that is gone stays where it was.

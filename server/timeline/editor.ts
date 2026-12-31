@@ -87,10 +87,7 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
       const old = from === null || from === undefined ? undefined : before[from];
       // A part you left as it was stays exactly that: reading its range again could take in issues that came out since.
       const kept = old && (series === old[2] || series === note<number>(`moved:${old[2]}`)) && same(written(e!, from!, now.filter((i) => i.part === from))) === same(numbers);
-      if (!kept) { parts.push(await partFrom(series, numbers, before)); continue; }
-      // Only the last part grows. One that becomes the last by this save doesn't start to.
-      const becomesLast = parts.length === w.parts.length - 1 && from !== before.length - 1;
-      parts.push(becomesLast ? [old[0], old[1], old[2], old[3], 0, old[5]] : old);
+      parts.push(kept ? old : await partFrom(series, numbers, before));
     }
     const values = [publisher, after, w.lane, w.title, w.main ? 1 : 0, w.about, JSON.stringify(parts)] as const;
     if (!own) return `own-${db.prepare('INSERT INTO timeline_added (publisher, after, lane, title, main, about, parts) VALUES (?, ?, ?, ?, ?, ?, ?)').run(...values).lastInsertRowid}`;
@@ -106,22 +103,21 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
     const { list: now, used } = items(e);
     const parts: Part[] = [], wanted: { from: number | null; numbers: string[] | null }[] = [];
     const seen = new Set<number>();
-    let open = false, touched = w.parts.length !== e.parts.length;
+    let touched = w.parts.length !== e.parts.length;
     for (const { from, series, numbers } of w.parts) {
       const old = from === null || seen.has(from) ? undefined : e.parts[from];
       if (!old) {
         if (!series) throw new HttpError(400, 'Say which series.');
         const [name, year, found, list, more, writers] = await partFrom(series, numbers);
-        parts.push({ name, year, series: found, ...(writers && { writers }) });
+        parts.push({ name, year, series: found, ...(writers && { writers }), open: Boolean(more) });
         wanted.push({ from: null, numbers: list.split(' ') });
-        [open, touched] = [Boolean(more), true];
+        touched = true;
         continue;
       }
       seen.add(from!);
-      parts.push(old);
       const mine = now.filter((i) => i.part === from);
       const shown = written(e, from!, mine);
-      if (same(shown) === same(numbers)) { wanted.push({ from, numbers: null }); open = Boolean(e.open) && e.list.at(-1)!.part === from; continue; }
+      if (same(shown) === same(numbers)) { parts.push({ ...old, open: Boolean(old.open) }); wanted.push({ from, numbers: null }); continue; }
       touched = true;
       const s = used.get(from!);
       if (s) await comics.getSeries(s.id).catch(() => null);
@@ -142,7 +138,7 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
       // Numbers keep the way the story writes them, so that what stays is recognised.
       const as = new Map(mine.map((i) => [clean(i.number), i.number]));
       wanted.push({ from, numbers: [...new Set(list)].map((n) => as.get(n) ?? n) });
-      open = Boolean(typed.from);
+      parts.push({ ...old, open: Boolean(typed.from) });
     }
     const order = entriesOf(publisher);
     const before = order[order.findIndex((o) => o.id === id) - 1]?.id ?? '';
@@ -150,11 +146,13 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
     if (w.after !== before) checkPlace(publisher, w.after, id);
     const after = w.after !== before ? w.after : last?.after;
     // A story that keeps growing has issues that are not in its list yet.
-    const list = touched ? rearrange(now.map(({ part, number }, i) => ({ part, number, ...(e.list[i]?.added && { added: 1 as const }) })), wanted) : [];
+    // What grew in is kept as added: it may be from any year, and has to be found again.
+    const listed = new Set(e.list.filter((s) => !s.added).map((s) => `${s.part}/${s.number}`));
+    const list = touched ? rearrange(now.map(({ part, number }) => ({ part, number, ...(!listed.has(`${part}/${number}`) && { added: 1 as const }) })), wanted) : [];
     if (touched && !list.length) throw new HttpError(400, 'Choose at least one issue.');
     const edit: Edit = {
       ...(w.title !== base.title && { title: w.title }), ...(w.about !== base.about && { about: w.about }), ...(w.how !== (base.how ?? '') && { how: w.how }), ...(w.lane !== base.lane && { lane: w.lane }),
-      ...(after !== undefined && { after }), ...(touched ? { issues: { parts, list, open } } : last?.issues && { issues: last.issues }),
+      ...(after !== undefined && { after }), ...(touched ? { issues: { parts, list, open: Boolean(parts[list.at(-1)!.part]?.open) } } : last?.issues && { issues: last.issues }),
     };
     setNote(`edit:${id}`, Object.keys(edit).length ? edit : null);
     return id;

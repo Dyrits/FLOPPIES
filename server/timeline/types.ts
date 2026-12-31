@@ -18,10 +18,11 @@ export type { Publisher };
 export type OwnPart = [name: string, year: number | null, series: number, numbers: string, open: 0 | 1, writers?: string];
 export interface OwnRow { id: number; publisher: Publisher; after: string; lane: string; title: string; main: number; about: string; parts: string }
 
-export interface Part { name: string; year: number | null; began?: number; writers?: string; series: number | null; numbers?: string }
-export interface Entry extends Omit<TimelineEntry, 'parts' | 'runs'> { parts: Part[]; list: Step[]; own?: { id: number; after: string }; edited?: boolean; /** What it was put after, if that was your choice. */ after?: string }
+/** An `open` part keeps up with the new issues of its series. */
+export interface Part { name: string; year: number | null; began?: number; writers?: string; series: number | null; numbers?: string; open?: boolean }
+export interface Entry extends Omit<TimelineEntry, 'parts' | 'runs' | 'open'> { parts: Part[]; list: Step[]; own?: { id: number; after: string }; edited?: boolean; /** What it was put after, if that was your choice. */ after?: string }
 /** What you changed in a story that came with the app. The rest still follows the app. */
-export interface Edit { title?: string; about?: string; how?: string; lane?: string; after?: string; issues?: { parts: Part[]; list: Step[]; open: boolean } }
+export interface Edit { title?: string; about?: string; how?: string; lane?: string; after?: string; issues?: { parts: Part[]; list: Step[]; /** Whether the last part grows, which is all that was kept before each part said so itself. */ open: boolean } }
 /** `series` is null while nothing is found. `lost` means looked for in vain, though the rest of the story was found. */
 export interface Placed extends StoryItem { /** When it went on sale, or else its cover date. */ sold: string | null; series: SeriesRow | null; lost: boolean }
 export interface Link { series: number | null; tried: number }
