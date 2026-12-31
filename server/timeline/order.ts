@@ -7,8 +7,8 @@ import type { Notes } from './notes.ts';
 import type { Edit, Entry, OwnPart, OwnRow, Part, Publisher } from './types.ts';
 
 /** Which series a part stands for. A year makes the name exact, so a correction then holds everywhere. */
-export const seriesKey = (e: Entry, p: Part) => `series:${p.year && !e.sold ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
-export const linkKey = (e: Entry, p: Part) => seriesKey(e, p).slice('series:'.length);
+export const seriesKey = (e: Pick<Entry, 'id' | 'sold'>, p: Pick<Part, 'name' | 'year'>) => `series:${p.year && !e.sold ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
+export const linkKey = (e: Pick<Entry, 'id' | 'sold'>, p: Pick<Part, 'name' | 'year'>) => seriesKey(e, p).slice('series:'.length);
 /** The number behind the id of one of your own entries. */
 export const ownNumber = (id: string) => /^own-(\d+)$/.exec(id)?.[1];
 
@@ -29,8 +29,8 @@ export function createOrder(state: State, { noted }: Notes) {
     ...e, ...rest, ...(rest.lane && { also: e.also?.filter((k) => k !== rest.lane) }), edited: true, ...(after !== undefined && { after }),
     ...(issues && { parts: issues.parts, list: issues.list, when: '', open: issues.open ? 1 : undefined }),
   });
-  /** The whole order: what came with the app, with your changes, and your own entries. Those you placed go right after the one they follow. */
-  function entriesOf(publisher: Publisher): Entry[] {
+  /** The whole order: what came with the app, with your changes, and your own entries. Those you placed go right after the one they follow. With `removed`, also the stories you took out. */
+  function entriesOf(publisher: Publisher, removed = false): Entry[] {
     const edits = noted<Edit>('edit');
     const all = shipped[publisher].map((e) => { const edit = edits.get(e.id); return edit ? edited(e, edit) : e; });
     const mine: Entry[] = [];
@@ -59,7 +59,7 @@ export function createOrder(state: State, { noted }: Notes) {
     }
     // Only now, so that what follows a story you removed stays in its place.
     const gone = noted<1>('gone');
-    return gone.size ? list.filter((e) => !gone.has(e.id)) : list;
+    return !removed && gone.size ? list.filter((e) => !gone.has(e.id)) : list;
   }
   const publisherOf = (id: string): Publisher => {
     const own = ownNumber(id);

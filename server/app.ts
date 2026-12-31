@@ -34,12 +34,12 @@ const date = (value: unknown) => {
 const items = (body: unknown): Read[] => {
   const list = (body as { items?: unknown })?.items;
   if (!Array.isArray(list) || !list.length || list.length > 5000) throw new HttpError(400, 'Nothing to record.');
-  return list.map((r) => ({ ref: String(id(r?.ref)), date: date(r?.date) }));
+  return list.map((r) => ({ ref: String(id(r?.ref)), date: date(r?.date), ...(Number.isSafeInteger(r?.id) && { id: r.id as number }) }));
 };
 const array = <T,>(value: T[] | undefined) => (Array.isArray(value) ? value : []);
 /** Series as they stood, sent back by the browser to be put back. */
 const standings = (value: unknown): Standing[] => {
-  const list = (Array.isArray(value) ? value : []).map((x: Record<string, unknown>) => ({ id: id(x?.id), hold: (x.hold ?? null) as string | null, inLibrary: x.inLibrary ? 1 : 0 }));
+  const list = (Array.isArray(value) ? value : []).map((x: Record<string, unknown>) => ({ id: id(x?.id), hold: (x.hold ?? null) as string | null, inLibrary: x.inLibrary ? 1 : 0, ...(Number.isSafeInteger(x.updatedAt) && { updatedAt: x.updatedAt as number }) }));
   checkStandings(list);
   return list;
 };

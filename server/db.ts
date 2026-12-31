@@ -1,5 +1,5 @@
 /** Readings had a date once. Old ones keep it, so that undoing puts back exactly what was there. */
-export interface Read { ref: string; date: string | null }
+export interface Read { ref: string; date: string | null; /** The number it had, so that undoing an unmark gives it back. */ id?: number }
 
 /** What Floppies needs from SQLite. `node.ts` provides it on a computer, `cloudflare.ts` inside a Durable Object. */
 export type Value = string | number | null | Uint8Array;

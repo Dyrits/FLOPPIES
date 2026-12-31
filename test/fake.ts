@@ -24,7 +24,7 @@ const COLORS = ['#e4572e', '#17bebb', '#ffc914', '#2e282a', '#76b041', '#7a4ea8'
 export async function startFake() {
   const app = express();
   const log: string[] = [];
-  const state = { signature: 'a', limited: false, burst: 20, /** Issues that came out since, by series. */ more: {} as Record<number, number> };
+  const state = { signature: 'a', limited: false, burst: 20, /** Issues that came out since, by series. */ more: {} as Record<number, number>, /** A series that has had a point issue, such as #2.1, since it was last asked. */ point: 0, /** A Metron series whose page fails. */ broken: 0 };
   let base = '';
   const row = (s: (typeof SERIES)[number]) => ({
     id: s.id, name: s.name, sort_name: s.name, year_began: s.year, year_ended: null, country: 'us', language: s.language, publisher: { id: 1, name: 'Quay Press' },
@@ -54,6 +54,12 @@ export async function startFake() {
   });
   app.get('/api/v2/series/', (req, res) => {
     const q = String(req.query.search).toLowerCase();
+    // Enough series of one name to fill more than a page. After the first of "sampler" the hour's limit is used up.
+    if (q === 'sampler') {
+      if (Number(req.query.page ?? 1) > 1) return void res.set('Retry-After', '1800').status(429).json({ detail: 'Request was throttled.' });
+      return void res.json(page(req, Array.from({ length: 150 }, (_, i) => ({ ...row(SERIES[0]!), id: 700 + i, name: `Sampler ${i}` }))));
+    }
+    if (q === 'anthology') return void res.json(page(req, Array.from({ length: 150 }, (_, i) => ({ ...row(SERIES[0]!), id: 500 + i, name: `Anthology ${i}` }))));
     res.json(page(req, SERIES.filter((s) => s.name.toLowerCase().includes(q) && (!req.query.language || s.language === req.query.language)).map(row)));
   });
   app.get('/api/v2/series/:id/', (req, res) => void res.json(row(SERIES.find((s) => s.id === Number(req.params.id))!)));
@@ -119,12 +125,15 @@ export async function startFake() {
   });
   app.get('/metron/api/series/:id/', (req, res) => {
     const s = METRON_SERIES.find((x) => x.id === Number(req.params.id));
+    if (s && state.broken === s.id) return void res.status(500).json({ detail: 'Server error.' });
     if (!s) return void res.status(404).json({ detail: 'Not found.' });
     res.json({ id: s.id, name: s.name, sort_name: s.name, alt_names: [], language: 'en', volume: 1, series_type: kind(s), status: 'Completed', publisher: { id: 1, name: 'Quay Press' }, imprint: null, year_began: s.year, year_end: null, desc: 'A lighthouse keeps its own hours.', issue_count: s.count, genres: [], associated: [], cv_id: null, gcd_id: s.gcd });
   });
   app.get('/metron/api/series/:id/issue_list/', (req, res) => {
     const s = METRON_SERIES.find((x) => x.id === Number(req.params.id))!;
-    res.json(metronPage(req, Array.from({ length: s.count }, (_, i) => metronIssue(s, i + 1))));
+    const all = Array.from({ length: s.count }, (_, i) => metronIssue(s, i + 1));
+    if (state.point === s.id) all.splice(2, 0, { ...metronIssue(s, 2), id: s.id * 1000 + 900, number: '2.1' });
+    res.json(metronPage(req, all));
   });
   app.get('/metron/api/issue/', (req, res) => void res.json(req.query.number ? metronPage(req, METRON_SERIES.filter((s) => s.name.toLowerCase().includes(String(req.query.series_q))).map((s) => metronIssue(s, 1))) : { count: 3, next: null, previous: null, results: [metronIssue(METRON_SERIES.find((s) => s.id === 123)!, 9), metronIssue(METRON_SERIES.find((s) => s.id === 121)!, 1), metronIssue(METRON_SERIES.find((s) => s.id === 101)!, 250)] }));
   app.get('/metron/api/issue/:id/', (req, res) => void res.json({

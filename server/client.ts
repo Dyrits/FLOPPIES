@@ -74,11 +74,18 @@ export function createClient(db: Db, { name, base, authorization, prefix, limite
     db.prepare('INSERT OR REPLACE INTO cache (url, body, at) VALUES (?, ?, ?)').run(prefix + path, body, Date.now());
     return JSON.parse(body) as T;
   }
-  async function pages<T>(first: string, maxAge: number, limit = 30): Promise<T[]> {
+  /** With `partial`, a page after the first that fails ends the list there. */
+  async function pages<T>(first: string, maxAge: number, limit = 30, partial = false): Promise<T[]> {
     const out: T[] = [];
     let path: string | null = first;
     for (let n = 0; path && n < limit; n++) {
-      const page: Page<T> = await get<Page<T>>(path, maxAge);
+      let page: Page<T>;
+      try {
+        page = await get<Page<T>>(path, maxAge);
+      } catch (error) {
+        if (partial && n && error instanceof HttpError) break;
+        throw error;
+      }
       out.push(...page.results);
       // Keep only the path and query of `next`, so a password never goes to another host.
       const next: URL | null = page.next ? new URL(page.next) : null;

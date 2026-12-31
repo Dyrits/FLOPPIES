@@ -4,14 +4,14 @@ import { HttpError } from './errors.ts';
 /** What you decided about a series. Without a decision (null), its status follows from the issues read. */
 export const HOLD = [null, 'reading', 'paused', 'wrapped', 'dropped'];
 /** Where a series stood before a change, so that undoing puts it back. */
-export interface Standing { id: number; hold: string | null; inLibrary: number }
+export interface Standing { id: number; hold: string | null; inLibrary: number; /** When it last had a change of yours, which orders the library. */ updatedAt?: number }
 
 /** Refuses a status that doesn't exist. Run it on everything that comes back from the browser. */
 export function checkStandings(list: Standing[]) {
   if (list.some((s) => !HOLD.includes(s.hold))) throw new HttpError(400, 'That status is not valid.');
 }
 export function putStandings(db: Db, list: Standing[]) {
-  for (const s of list) db.prepare('UPDATE series SET hold = ?, in_library = ? WHERE id = ?').run(s.hold, s.inLibrary, s.id);
+  for (const s of list) db.prepare('UPDATE series SET hold = ?, in_library = ?, updated_at = COALESCE(?, updated_at) WHERE id = ?').run(s.hold, s.inLibrary, s.updatedAt ?? null, s.id);
 }
 
 /** Pausing what was never begun leaves it to read. */

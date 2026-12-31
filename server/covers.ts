@@ -20,7 +20,11 @@ export function createCovers(db: Db, comics: Pick<ReturnType<typeof createComics
       // Only plain pictures: an SVG can carry a script.
       if (!response?.ok || !/^image\/(jpeg|png|gif|webp|avif)\b/.test(type)) throw new HttpError(404, 'No cover');
       const body = new Uint8Array(await response.arrayBuffer());
-      db.prepare('INSERT OR REPLACE INTO covers (name, type, body) VALUES (?, ?, ?)').run(name, type, body);
+      try {
+        db.prepare('INSERT OR REPLACE INTO covers (name, type, body) VALUES (?, ?, ?)').run(name, type, body);
+      } catch (error) {
+        console.error(error); // Cloudflare keeps no row over 2 MB. The picture still shows.
+      }
       return { type, body };
     } finally {
       active--;

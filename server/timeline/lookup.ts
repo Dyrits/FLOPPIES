@@ -26,7 +26,8 @@ export function createLookup(comics: ReturnType<typeof createComics>, { entry }:
       for (const s of list) if (missing() && !seen.has(s.id)) { seen.add(s.id); await comics.getSeries(s.id, Boolean(look().byId.get(s.id))); }
     };
     const lost = () => look().items(e).list.find((i) => i.part === index && !i.issue && i.out)!.number;
-    if (chosen) await comics.getSeries(chosen, true);
+    // Without a Metron login, the copy a series moved from is the one that can still be fetched.
+    if (chosen) await comics.getSeries((comics.second && note<number>(`moved:${chosen}`)) || chosen, true);
     else {
       // A renumbered series goes on under another year, so a year is where to begin, not the only place to look.
       for (const begun of p.year ? [p.year, undefined] : [undefined]) if (missing()) await fetch(await comics.named(p.name, p.year, from, to, begun));
@@ -39,7 +40,8 @@ export function createLookup(comics: ReturnType<typeof createComics>, { entry }:
         tried += 60 * MINUTE - DAY; // Its hourly limit is used up, or it is down: again in an hour.
       }
     }
-    setNote(key, { series: link?.series ?? null, tried } satisfies Link);
+    // Read again: you may have corrected it while this was looking.
+    setNote(key, { series: note<Link>(key)?.series ?? null, tried } satisfies Link);
     // Started before its series was known.
     if (note<Wish>(`reading:${id}`)?.on) begin(look().items(entry(id)).list);
     return { missing: missing() };

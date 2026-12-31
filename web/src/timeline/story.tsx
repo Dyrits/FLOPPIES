@@ -46,7 +46,10 @@ export function StoryView({ id, entries, show, here, close, add, edit }: { id: s
           {alone ? null : status === 'reading' ? button('pause', 'Pause', () => to('paused', x.done ? 'paused' : 'back in To read')) : button('play', x.done ? 'Resume reading' : 'Start reading', () => to('reading', 'reading'))}</div>}</li>
     );
   };
-  const pass = async (passed: boolean) => { await patch({ passed }); say(passed ? `${s.title} skipped` : `${s.title} is back`, () => patch({ passed: !passed })); };
+  const pass = (passed: boolean) => guard(async () => {
+    await write('PATCH', `/api/timeline/story/${id}`, { passed });
+    say(passed ? `${s.title} skipped` : `${s.title} is back`, () => patch({ passed: !passed }));
+  });
   const remove = () => guard(async () => {
     close();
     const gone = s.own ? await write('DELETE', `/api/timeline/story/${id}`) : await write('PATCH', `/api/timeline/story/${id}`, { removed: true });

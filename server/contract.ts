@@ -20,7 +20,7 @@ export type { Details } from './source.ts';
 /** Someone or a character in what you read. */
 export interface Known { name: string; role: 'writers' | 'artists' | 'characters'; series: { id: number; name: string; year: number | null; issue: number; n: number }[] }
 export interface Bar { label: string; n: number; id?: number }
-export interface Stats { issues: number; series: Bar[]; publishers: Bar[]; characters: Bar[]; writers: Bar[]; artists: Bar[]; known: number; all: number }
+export interface Stats { issues: number; series: Bar[]; publishers: Bar[]; characters: Bar[]; writers: Bar[]; artists: Bar[]; known: number; all: number; /** What is still to be fetched all comes from Metron, so it goes quickly. */ quick: boolean }
 
 /** What a restore added. */
 export interface Restored { series: number; reads: number; skips: number; stories: number }
