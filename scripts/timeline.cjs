@@ -79,6 +79,7 @@ dc:{from:9,list:[
 // Stories the artifact doesn't have, each placed after another one, or in a chapter of its own at the start.
 const {SPLIT,NAME}=require('./stories.cjs');const {DATES,END}=require('./dates.cjs');
 const {MORE,WINDOW,AFTER}=require('./more.cjs');
+const {RATED}=require('./rated.cjs');
 const EXTRA={marvel:{list:[
  ['pmax',{id:'supp',lane:'o',title:'Supreme Power, Contact / Powers and Principalities',years:[2003,2004],by:'J. Michael Straczynski, Gary Frank',about:'A child falls from the sky, and the government raises him.',how:'Easy to start here. A realistic, adult take on the Justice League idea, in a world of its own. By the writer of Amazing Spider-Man.',parts:[['Supreme Power',2003]],runs:[[0,'1 2 3 4 5 6 7 8 9 10 11 12']]}],
  ['ddb3',{id:'supp2',lane:'o',title:'Supreme Power, High Command',years:[2004,2005],by:'J. Michael Straczynski, Gary Frank',about:'Hyperion learns what his life has been built on.',how:'Read Contact / Powers and Principalities first. It goes on in Squadron Supreme (2006), which stopped at #7 without an ending, so this is a good place to leave it.',parts:[['Supreme Power',2003]],runs:[[0,'13 14 15 16 17 18']]}],
@@ -180,6 +181,10 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
   for(const {date:t,entry:e} of MORE[p].toSorted((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)){let i=AFTER[e.id]?fixed.findIndex(([o])=>o.id===AFTER[e.id])+1:fixed.findIndex(([,d])=>d>t);if(i<0)i=fixed.length;if(!i)throw new Error('No such story: '+AFTER[e.id]);
    for(const f of ['about','how'])if(PRESENT.test(e[f]))throw new Error(`${e.id} speaks of the present: ${e[f]}`);
    const [a,b]=e.years;fixed.splice(i,0,[{...e,section:fixed[i-1][0].section,when:a===b?String(a):a<2000&&b>=2000?`${a}–${b}`:`${a}–${String(b).slice(2)}`},AFTER[e.id]?fixed[i-1][1]:t])}
+  // The highly rated ones name their chapter, so an event's side stories stay with it. They go in last, so the rest keeps its order.
+  for(const {date:t,entry:e,section} of RATED[p].toSorted((a,b)=>a.date<b.date?-1:a.date>b.date?1:0)){let i=fixed.findIndex(([o,d])=>o.section>section||(o.section===section&&d>t));if(i<0)i=fixed.length;
+   for(const f of ['about','how'])if(PRESENT.test(e[f]))throw new Error(`${e.id} speaks of the present: ${e[f]}`);
+   const [a,b]=e.years;fixed.splice(i,0,[{...e,section,when:a===b?String(a):`${a}–${String(b).slice(2)}`},t])}
   for(const [e] of fixed){const w=WINDOW[e.id];if(w)e.sold=[w[0]??null,w[1]??null]}
   E.splice(0,E.length,...fixed.map(([e])=>e))}
  if(process.env.NEED){need.push(...E.map(e=>({p,id:e.id,title:e.title,section:e.section,first:one(e,0),last:one(e,-1),years:e.years,split:!!e.of})));continue}

@@ -98,7 +98,7 @@ const more={marvel:[
 ['tlhw','o','240925',[2021,2025],'Batman: The Last Halloween','Jeph Loeb, Eduardo Risso, Klaus Janson, Cliff Chiang, Bill Sienkiewicz and others','Holiday is back on Gotham’s calendar, Jim Gordon is in danger, and Batman and Robin are put to the test.','The end of the Long Halloween story, so read The Long Halloween and Dark Victory first. The Special comes first and leads into the ten issues, each by another artist.',[['Batman: The Long Halloween Special',2021],['Batman: The Long Halloween: The Last Halloween',2024]],'0:1 1:1-10'],
 ]};
 // Series of one name that are easily mixed up, most of them begun the same year: [on sale from, on sale before], to tell their issues apart.
-const WINDOW={'marvel-msm':[,'2015-11-01'],'marvel-msmb':[,'2015-11-01'],'marvel-usg1':[,'2015-10-01'],'marvel-usg2':['2015-10-01'],'marvel-silk1':[,'2015-10-01'],'marvel-silk2':['2015-10-01'],'marvel-gwen':[,'2015-10-01'],'marvel-gwen2':['2015-10-01']};
+const WINDOW={'marvel-msm':[,'2015-11-01'],'marvel-msmb':[,'2015-11-01'],'marvel-usg1':[,'2015-10-01'],'marvel-usg2':['2015-10-01'],'marvel-silk1':[,'2015-10-01'],'marvel-silk2':['2015-10-01'],'marvel-gwen':[,'2015-10-01'],'marvel-gwen2':['2015-10-01'],'marvel-ww':[,'2015-11-01'],'marvel-weirdworld-2015':['2015-11-01']};
 // The classics have no dates to be placed by.
 const AFTER={'dc-kc':'dc-tkj','dc-plan':'dc-sfas'};
 const expand=n=>n.split(',').flatMap(x=>{const m=/^(\d+)-(\d+)$/.exec(x);return m?Array.from({length:m[2]-m[1]+1},(_,i)=>String(+m[1]+i)):[x]});
