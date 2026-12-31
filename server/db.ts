@@ -1,6 +1,9 @@
 /** Readings had a date once. Old ones keep it, so that undoing puts back exactly what was there. */
 export interface Read { ref: string; date: string | null }
 
+/** What you can decide about a series. Without a decision (null), its status follows from the issues read. */
+export const HOLD = [null, 'reading', 'paused', 'wrapped', 'dropped'];
+
 /** What Floppies needs from SQLite. `node.ts` provides it on a computer, `cloudflare.ts` inside a Durable Object. */
 export type Value = string | number | null | Uint8Array;
 export type Row = Record<string, Value>;
