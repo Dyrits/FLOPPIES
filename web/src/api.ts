@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import type { Hold } from '../../server/contract.ts';
 
-export type { Hold, Issue, Series, SeriesInfo, ShelfSeries } from '../../server/contract.ts';
+export type { Details, Hold, Issue, Series, SeriesInfo, ShelfSeries } from '../../server/contract.ts';
 export type Status = 'want' | 'reading' | 'read' | 'paused' | 'dropped';
 
 

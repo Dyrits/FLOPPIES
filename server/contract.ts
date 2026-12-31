@@ -13,6 +13,9 @@ export interface ShelfSeries { id: number; name: string; year: number | null; pu
 /** A series a search found. */
 export interface FoundSeries { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; language: string; count: number; inLibrary: boolean }
 
+/** What the database says about one issue. */
+export type { Details } from './source.ts';
+
 // ---- looking back
 /** Someone or a character in what you read. */
 export interface Known { name: string; role: 'writers' | 'artists' | 'characters'; series: { id: number; name: string; year: number | null; issue: number; n: number }[] }

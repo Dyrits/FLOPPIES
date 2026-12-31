@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
-import { call, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, useApi, write } from './api.ts';
-import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, useReads, useShared, Wait } from './ui.tsx';
+import { call, type Details, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, useApi, write } from './api.ts';
+import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, useGuard, useReads, useShared, Wait } from './ui.tsx';
 
 const titled = (s: { name: string; year: number | null }) => (s.year ? `${s.name} (${s.year})` : s.name);
 
@@ -50,7 +50,8 @@ export function IssueTile({ issue, name, onOpen, onToggle }: { issue: Omit<Shown
 export function SeriesPage() {
   const { id } = useParams<{ id: string }>();
   const { data: series, error } = useApi<Series>(`/api/series/${id}`);
-  const { mark, unmark, guard } = useReads();
+  const { mark, unmark } = useReads();
+  const guard = useGuard();
   const { say } = useShared();
   const [open, setOpen] = useState<number | null>(null);
   const [hideRead, setHideRead] = useState(false);
@@ -98,7 +99,6 @@ export function SeriesPage() {
   );
 }
 
-interface Details { stories: string[]; synopsis: string; characters: string; pages: number | null; credits: { name: string; roles: string[] }[]; link: string; from: string }
 export function IssueViewer({ issues, index, go, upTo }: { issues: Shown[]; index: number; go: (i: number | null) => void; upTo: (i: number) => void }) {
   const issue = issues[index]!;
   const series = { name: issue.series };

@@ -3,13 +3,14 @@ import { Link } from 'wouter';
 import type { SeriesProgress, StoryDetails as Story, TimelineStory as Entry } from '../../../server/contract.ts';
 import { plural, seriesStatus, STATUS, useApi, write } from '../api.ts';
 import { IssueTile, IssueViewer, type Shown } from '../comics.tsx';
-import { Cover, Icon, IconButton, issueCover, Modal, useReads, useShared, Wait } from '../ui.tsx';
+import { Cover, Icon, IconButton, issueCover, Modal, useGuard, useReads, useShared, Wait } from '../ui.tsx';
 import { SeriesPicker } from './editor.tsx';
 import { day, called, useLookup } from './shared.ts';
 
 export function StoryView({ id, entries, show, here, close, add, edit }: { id: string; entries: Entry[]; show: (id: string) => void; here: boolean; close: () => void; add: () => void; edit: (s: Story) => void }) {
   const { data: s, error } = useApi<Story>(`/api/timeline/story/${id}`);
-  const { mark, unmark, guard } = useReads();
+  const { mark, unmark } = useReads();
+  const guard = useGuard();
   const { say } = useShared();
   const [open, setOpen] = useState<number | null>(null);
   const [fixing, setFixing] = useState<number | null>(null);

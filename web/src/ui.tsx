@@ -47,10 +47,16 @@ export function Provider({ children }: { children: ReactNode }) {
 
 /** The last change and when it can be repeated: the second half of a double click must not record a second reading. */
 let last = { key: '', until: 0 };
+/** Runs a change, and says what went wrong if it fails. */
+export function useGuard() {
+  const { say } = useShared();
+  return (work: () => Promise<unknown>) => work().catch((e: Error) => say(e.message));
+}
+
 /** Marking and unmarking. Undo puts back exactly what was there before, status and skips included. */
 export function useReads() {
   const { say } = useShared();
-  const guard = (work: () => Promise<unknown>) => work().catch((e: Error) => say(e.message));
+  const guard = useGuard();
   const change = (path: string, body: object, label: string) => guard(async () => {
     const key = label + path + JSON.stringify(body);
     if (key === last.key && Date.now() < last.until) return;
@@ -71,7 +77,6 @@ export function useReads() {
       await write('PATCH', `/api/issues/${id}`, { skipped });
       say(label, () => guard(() => write('PATCH', `/api/issues/${id}`, { skipped: !skipped })));
     }),
-    guard,
   };
 }
 

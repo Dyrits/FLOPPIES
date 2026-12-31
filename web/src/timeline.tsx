@@ -3,7 +3,7 @@ import { Redirect, useLocation, useParams } from 'wouter';
 import type { NextIssue as Next, Publisher, ReadingCard as Card, StoryDetails as Story, TimelinePage as Page, TimelineStory as Entry } from '../../server/contract.ts';
 import { useApi, write } from './api.ts';
 import { finder } from './find.ts';
-import { Cover, IconButton, issueCover, useReads, Wait } from './ui.tsx';
+import { Cover, IconButton, issueCover, useGuard, useReads, Wait } from './ui.tsx';
 import { Editor } from './timeline/editor.tsx';
 import { PublisherSwitch } from './timeline/publishers.tsx';
 import { called, useLookup } from './timeline/shared.ts';
@@ -123,7 +123,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
 
 /** What you took out of the timeline, to put it back. */
 function Removed({ list, show }: { list: Page['gone']; show: (id: string) => void }) {
-  const { guard } = useReads();
+  const guard = useGuard();
   return (
     <details className="foot dim removed"><summary>Stories you removed ({list.length})</summary><ul>{list.map((e) => <li key={e.id}><span>{e.title}</span>
       <button className="button" aria-label={`Put ${e.title} back`} onClick={() => guard(async () => { await write('PATCH', `/api/timeline/story/${e.id}`, { removed: false }); show(e.id); })}>Put back</button></li>)}</ul></details>
