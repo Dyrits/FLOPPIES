@@ -9,7 +9,7 @@ import type { createTimeline } from './timeline.ts';
 export interface Undo { drop: number[]; add: Read[]; series: Standing[]; skipped: number[] }
 
 /** Your reading log, and what each change to it does to a series. */
-export function createLog(state: State, timeline: Pick<ReturnType<typeof createTimeline>, 'advance' | 'changed'>) {
+export function createLog(state: State, timeline: Pick<ReturnType<typeof createTimeline>, 'advance' | 'followSeries'>) {
   const { db } = state;
 
   /** The series in your library, latest activity first, each with what comes next. */
@@ -91,8 +91,8 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
     if ('inLibrary' in b) set('in_library', b.inLibrary ? 1 : 0);
     if ('hold' in b) set('hold', b.hold === 'paused' ? pausedOr(state.started(series)) : b.hold!);
     // The stories of the timeline that have the series go along.
-    if (b.hold === 'reading') timeline.changed(series, true);
-    else if ('hold' in b ? b.hold === 'paused' || b.hold === null : b.inLibrary === false) timeline.changed(series, false);
+    if (b.hold === 'reading') timeline.followSeries(series, true);
+    else if ('hold' in b ? b.hold === 'paused' || b.hold === null : b.inLibrary === false) timeline.followSeries(series, false);
   }
 
   return { shelf, add, remove, undo, skip, decide };

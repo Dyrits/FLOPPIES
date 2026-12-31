@@ -12,6 +12,7 @@ import { createPeople } from './people.ts';
 import { createState } from './state.ts';
 import { checkStandings, HOLD, type Standing } from './status.ts';
 import { createTimeline } from './timeline.ts';
+import { ownNumber } from './timeline/order.ts';
 
 export interface AppOptions { db: Db; metron?: MetronOptions; gcd?: GcdOptions;
   /** Milliseconds between two requests made in the background. 0 makes none. */ pace?: number;
@@ -97,7 +98,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   app.get('/api/issues/:id', async (req, res) => {
     const key = id(req.params.id);
     const details = await comics.issueDetails(key);
-    people.note(key, details);
+    people.record(key, details);
     res.json(details);
   });
   app.patch('/api/issues/:id', (req, res) => {
@@ -136,7 +137,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   app.patch('/api/timeline/story/:id', (req, res) => {
     if (typeof req.body?.passed === 'boolean') timeline.pass(story(req), req.body.passed);
     else if (typeof req.body?.removed === 'boolean') timeline.hide(story(req), req.body.removed);
-    else if (typeof req.body?.reading === 'boolean') return void res.json(timeline.read(story(req), req.body.reading));
+    else if (typeof req.body?.reading === 'boolean') return void res.json(timeline.startOrPause(story(req), req.body.reading));
     else if (req.body?.series && ['reading', 'paused', 'dropped'].includes(req.body.hold)) return void res.json(timeline.status(story(req), id(req.body.series), req.body.hold));
     else throw new HttpError(400, 'Nothing to change.');
     res.json({ ok: true });
@@ -149,8 +150,8 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   });
   app.put('/api/timeline/story/:id', async (req, res) => {
     const key = story(req);
-    const own = /^own-(\d+)$/.exec(key);
-    res.json({ id: await (own ? timeline.save(timeline.publisherOf(key), wanted(req.body), id(own[1])) : timeline.change(timeline.publisherOf(key), key, wanted(req.body))) });
+    const own = ownNumber(key);
+    res.json({ id: await (own ? timeline.save(timeline.publisherOf(key), wanted(req.body), id(own)) : timeline.change(timeline.publisherOf(key), key, wanted(req.body))) });
   });
   app.delete('/api/timeline/story/:id', (req, res) => void res.json(story(req).startsWith('own-') ? timeline.remove(story(req)) : timeline.reset(story(req))));
   app.post('/api/timeline/restore', (req, res) => {

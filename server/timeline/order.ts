@@ -1,0 +1,81 @@
+import { HttpError } from '../errors.ts';
+import { plain } from '../ranking.ts';
+import { ranges } from '../ranges.ts';
+import type { State } from '../state.ts';
+import { TIMELINE } from '../timeline-data.ts';
+import type { Notes } from './notes.ts';
+import type { Edit, Entry, OwnPart, OwnRow, Part, Publisher } from './types.ts';
+
+/** Which series a part stands for. A year makes the name exact, so a correction then holds everywhere. */
+export const seriesKey = (e: Entry, p: Part) => `series:${p.year && !e.sold ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
+export const linkKey = (e: Entry, p: Part) => seriesKey(e, p).slice('series:'.length);
+/** The number behind the id of one of your own entries. */
+export const ownNumber = (id: string) => /^own-(\d+)$/.exec(id)?.[1];
+
+/** The issues of a part as you would type them, with a plus when new ones join. */
+export const written = (e: Entry, part: number, mine: { number: string }[]) => {
+  const text = ranges(mine.map((i) => i.number));
+  return e.open && e.list.at(-1)?.part === part ? text.replace(/(^|, )([^,–]+)(–[^,]+)?$/, '$1$2+') : text;
+};
+
+/** Which stories there are, and in what order: those that came with the app, your changes to them, and your own entries. */
+export function createOrder(state: State, { noted }: Notes) {
+  const { db } = state;
+  const shipped = Object.fromEntries(Object.entries(TIMELINE).map(([key, t]) => [key, t.entries.map((e): Entry => ({
+    ...e, parts: e.parts.map(([name, year, began, writers]) => ({ name: String(name), year: year as number | null, ...(began && { began: Number(began) }), ...(writers && { writers: String(writers) }), series: null })),
+    list: e.runs.flatMap(([part, numbers]) => String(numbers).split(' ').map((number) => ({ part: Number(part), number }))),
+  }))])) as Record<Publisher, Entry[]>;
+  const edited = (e: Entry, { issues, after, ...rest }: Edit): Entry => ({
+    ...e, ...rest, ...(rest.lane && { also: e.also?.filter((k) => k !== rest.lane) }), edited: true, ...(after !== undefined && { after }),
+    ...(issues && { parts: issues.parts, list: issues.list, when: '', open: issues.open ? 1 : undefined }),
+  });
+  /** The whole order: what came with the app, with your changes, and your own entries. Those you placed go right after the one they follow. */
+  function entriesOf(publisher: Publisher): Entry[] {
+    const edits = noted<Edit>('edit');
+    const all = shipped[publisher].map((e) => { const edit = edits.get(e.id); return edit ? edited(e, edit) : e; });
+    const mine: Entry[] = [];
+    for (const row of db.prepare('SELECT * FROM timeline_added WHERE publisher = ? ORDER BY id').all(publisher) as unknown as OwnRow[]) {
+      const parts = JSON.parse(row.parts) as OwnPart[];
+      mine.push({
+        id: `own-${row.id}`, section: 0, lane: row.lane, title: row.title, when: '', years: [0, 9999], by: '', about: row.about, main: row.main,
+        parts: parts.map(([name, year, series, numbers, , writers]) => ({ name, year, series, numbers, ...(writers && { writers }) })), list: parts.flatMap(([, , , numbers], part) => numbers.split(' ').map((number) => ({ part, number }))),
+        ...(parts.at(-1)![4] && { open: 1 }), own: { id: row.id, after: row.after }, after: row.after,
+      });
+    }
+    // Something moved behind a story that is gone stays where it was.
+    const ids = new Set([...all, ...mine].map((e) => e.id));
+    const moved = (e: Entry) => e.after !== undefined && (!e.after || ids.has(e.after));
+    const list = all.filter((e) => !moved(e));
+    let waiting = [...mine, ...all.filter(moved)];
+    while (waiting.length) {
+      const later = waiting.filter((e) => {
+        const at = e.after ? list.findIndex((o) => o.id === e.after) : -1;
+        if (e.after && at < 0) return true;
+        list.splice(at + 1, 0, { ...e, section: (list[at] ?? list[0] ?? e).section });
+        return false;
+      });
+      if (later.length === waiting.length) { const last = list.at(-1)!.section; list.push(...later.map((e) => ({ ...e, section: last }))); break; }
+      waiting = later;
+    }
+    // Only now, so that what follows a story you removed stays in its place.
+    const gone = noted<1>('gone');
+    return gone.size ? list.filter((e) => !gone.has(e.id)) : list;
+  }
+  const publisherOf = (id: string): Publisher => {
+    const own = ownNumber(id);
+    const found = own ? db.prepare('SELECT publisher FROM timeline_added WHERE id = ?').get(Number(own))?.publisher : id.split('-')[0];
+    if (found !== 'marvel' && found !== 'dc') throw new HttpError(404, 'That is not in the timeline.');
+    return found;
+  };
+  const entry = (id: string) => {
+    const found = entriesOf(publisherOf(id)).find((e) => e.id === id);
+    if (!found) throw new HttpError(404, 'That is not in the timeline.');
+    return found;
+  };
+  /** Both publishers, one after the other. A publisher's stories are only put together once the walk gets there. */
+  function* everyStory() {
+    for (const publisher of Object.keys(shipped) as Publisher[]) yield* entriesOf(publisher);
+  }
+  return { shipped, entriesOf, everyStory, publisherOf, entry };
+}
+export type Order = ReturnType<typeof createOrder>;

@@ -1,9 +1,9 @@
+import { DAY, MINUTE } from './client.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import type { Details } from './source.ts';
 import type { State } from './state.ts';
 
-const MINUTE = 60_000;
 export const WRITER = /^(writer|script|scripter|story|plot|plotter|co-writer)$/i;
 /** Who drew the pages. Inks, colours, letters and covers are left out. */
 const ARTIST = /^(artist|penciller|penciler|pencils|co-artist|illustrator|painter|breakdowns|layouts)$/i;
@@ -25,15 +25,15 @@ export function createPeople(state: State, { details, metron, pace }: { details:
   const read = () => [...state.reads().keys()].filter(reachable);
   // An issue can be listed before its characters are.
   const missing = () => { const known = state.people(); return read().filter((id) => { const p = known.get(id); return !p || (fromMetron(id) && !p.characters.length && p.at < stale()); }); };
-  const stale = () => Date.now() - 30 * 1440 * MINUTE;
+  const stale = () => Date.now() - 30 * DAY;
   let failed = new Set<number>();
 
-  function note(id: number, d: Details) {
-    const with_ = (role: RegExp) => d.credits.filter((c) => c.roles.some((r) => role.test(r))).map((c) => c.name);
+  function record(id: number, d: Details) {
+    const byRole = (role: RegExp) => d.credits.filter((c) => c.roles.some((r) => role.test(r))).map((c) => c.name);
     // The Grand Comics Database describes its characters in sentences, under other names than Metron's.
     const characters = fromMetron(id) ? [...new Set(d.characters.split('; ').filter(Boolean))] : [];
     state.db.prepare('INSERT OR REPLACE INTO people (issue, characters, writers, artists, at) VALUES (?, ?, ?, ?, ?)')
-      .run(id, JSON.stringify(characters), JSON.stringify(with_(WRITER)), JSON.stringify(with_(ARTIST)), Date.now());
+      .run(id, JSON.stringify(characters), JSON.stringify(byRole(WRITER)), JSON.stringify(byRole(ARTIST)), Date.now());
   }
 
   /** Fetches one issue. Answers how long to wait for the next one, or null when there is none left. */
@@ -43,10 +43,10 @@ export function createPeople(state: State, { details, metron, pace }: { details:
     const id = left.find((i) => !failed.has(i));
     if (id === undefined) { failed = new Set(); return left.length ? 60 * MINUTE : null; }
     try {
-      note(id, await details(id));
+      record(id, await details(id));
     } catch (error) {
       if (!(error instanceof HttpError)) throw error;
-      if (error.status === 404) note(id, { stories: [], synopsis: '', characters: '', pages: null, credits: [], link: '', from: '' });
+      if (error.status === 404) record(id, { stories: [], synopsis: '', characters: '', pages: null, credits: [], link: '', from: '' });
       else { failed.add(id); return 10 * MINUTE; } // Over a limit, or down.
     }
     return left.length > 1 ? (fromMetron(id) ? pace : Math.max(pace, pace && 3 * MINUTE)) : null;
@@ -82,5 +82,5 @@ export function createPeople(state: State, { details, metron, pace }: { details:
       name: f.name, role: f.role, series: [...f.series].map(([id, s]) => ({ id, name: series.get(id)!.name, year: series.get(id)!.year, ...s })).sort((a, b) => b.n - a.n || (a.year ?? 0) - (b.year ?? 0)),
     }));
   }
-  return { note, step, ranked, named };
+  return { record, step, ranked, named };
 }

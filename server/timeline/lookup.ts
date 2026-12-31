@@ -1,0 +1,56 @@
+import { DAY, MINUTE } from '../client.ts';
+import type { createComics } from '../comics.ts';
+import { HttpError } from '../errors.ts';
+import { lately, type Matcher } from './match.ts';
+import type { Notes } from './notes.ts';
+import { type Order, seriesKey } from './order.ts';
+import type { Link, Wish } from './types.ts';
+import type { Wishes } from './wishes.ts';
+
+/** Looking up the series behind a story, and your corrections of what was found. */
+export function createLookup(comics: ReturnType<typeof createComics>, { entry }: Order, { look }: Matcher, { note, setNote }: Notes, { begin }: Wishes) {
+  /** Finds the series behind one part and copies its issues, so they can be ticked. Tries a few series of that name until every number is there. */
+  async function match(id: string, index: number, again: boolean) {
+    const e = entry(id);
+    const p = e.parts[index];
+    if (!p) throw new HttpError(404, 'That is not in the timeline.');
+    const missing = () => look().items(e).list.filter((i) => i.part === index && !i.issue && i.out).length;
+    const key = seriesKey(e, p);
+    const link = note<Link>(key);
+    if (!missing() || (lately(link) && !again)) return { missing: missing() };
+    const chosen = p.series ?? link?.series;
+    const [from, to] = e.years as [number, number];
+    let tried = Date.now();
+    const seen = new Set<number>();
+    const fetch = async (list: { id: number }[]) => {
+      for (const s of list) if (missing() && !seen.has(s.id)) { seen.add(s.id); await comics.getSeries(s.id, Boolean(look().byId.get(s.id))); }
+    };
+    const lost = () => look().items(e).list.find((i) => i.part === index && !i.issue && i.out)!.number;
+    if (chosen) await comics.getSeries(chosen, true);
+    else {
+      // A renumbered series goes on under another year, so a year is where to begin, not the only place to look.
+      for (const begun of p.year ? [p.year, undefined] : [undefined]) if (missing()) await fetch(await comics.named(p.name, p.year, from, to, begun));
+      if (missing()) await fetch(await comics.annuals(p.name, lost()));
+      if (missing() && comics.second) try {
+        await fetch(await comics.annuals(p.name, lost(), comics.second));
+        if (missing()) await fetch(await comics.named(p.name, p.year, from, to, undefined, comics.second));
+      } catch (error) {
+        if (!(error instanceof HttpError)) throw error;
+        tried += 60 * MINUTE - DAY; // Its hourly limit is used up, or it is down: again in an hour.
+      }
+    }
+    setNote(key, { series: link?.series ?? null, tried } satisfies Link);
+    // Started before its series was known.
+    if (note<Wish>(`reading:${id}`)?.on) begin(look().items(entry(id)).list);
+    return { missing: missing() };
+  }
+  /** Your correction of a match, or null to go back to the automatic one. */
+  async function correct(id: string, index: number, series: number | null) {
+    const e = entry(id);
+    const p = e.parts[index];
+    if (!p || p.series) throw new HttpError(400, 'That can’t be changed here.');
+    if (series) await comics.getSeries(series);
+    setNote(seriesKey(e, p), series ? { series, tried: Date.now() } satisfies Link : null);
+  }
+  return { match, correct };
+}
