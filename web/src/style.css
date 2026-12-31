@@ -56,7 +56,7 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .grid.issues { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 22px 16px; }
 .rail { display: flex; gap: 18px; overflow-x: auto; margin: 0 -24px; padding: 4px 24px 16px; }
 .rail > * { flex: none; width: 150px; }
-.cell { display: grid; align-content: start; }
+.cell { display: grid; }
 .shelf { margin-top: 34px; }
 .new { margin-top: -28px; border-bottom: 1px solid var(--line); margin-bottom: 36px; padding-bottom: 14px; }
 .new h2 { margin: 0; }
@@ -74,6 +74,8 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .tile .cover { margin-bottom: 8px; transition: transform 0.18s; }
 .tile > a { text-decoration: none; }
 .tile .button, .tile .row { margin-top: 6px; align-self: start; }
+/* Cards in a row are as high as the tallest, so their buttons line up at the bottom whatever the title takes. */
+.tile > .row { margin-top: auto; padding-top: 6px; }
 a.tile:hover .cover, .tile > a:hover .cover, .pick:hover:not(:disabled) .cover, .issue .open:hover .cover { transform: translateY(-4px); }
 .pick { border: 0; background: none; padding: 0; text-align: left; }
 .pick[aria-pressed='true'].tile .cover { outline: 3px solid var(--ok); outline-offset: 3px; }
