@@ -22,12 +22,12 @@ export function createTimeline(state: State, comics: ReturnType<typeof createCom
   const { match, correct } = createLookup(comics, order, matcher, notes, wishes);
   const editor = createEditor(state, comics, order, matcher, notes);
   migrate(state, order, matcher, notes, wishes);
-  const { lastRead, startOrPause, status, followSeries, advance, putBack } = wishes;
+  const { lastRead, startOrPause, status, collect, followSeries, advance, putBack } = wishes;
 
   return {
     page, story, match, correct, ...editor, publisherOf: order.publisherOf,
     pass: (id: string, on: boolean) => { order.entry(id); notes.setNote(`passed:${id}`, on ? 1 : null); },
-    lastRead, startOrPause, status, followSeries, advance, putBack,
+    lastRead, startOrPause, status, collect, followSeries, advance, putBack,
     exported: () => ({ added: db.prepare('SELECT * FROM timeline_added').all(), notes: db.prepare('SELECT * FROM timeline_notes').all() }),
   };
 }

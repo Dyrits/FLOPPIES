@@ -328,6 +328,20 @@ test('a story and the library share one status for each series', async () => {
   await box.call('DELETE', `/api/timeline/story/${id}`);
 });
 
+test('every series of a story can join the library without being started', async () => {
+  const id = (await box.call('POST', '/api/timeline/marvel', { title: 'Keep', about: '', lane: 'm', after: '', parts: [{ series: FERRY, numbers: '1-2' }, { series: HARBOUR, numbers: '20-22' }] })).body.id;
+  for (const s of [FERRY, HARBOUR]) await box.call('PATCH', `/api/series/${s}`, { inLibrary: false, hold: null });
+  const shelf = async () => (await get('/api/series')).filter((y: any) => y.id === FERRY || y.id === HARBOUR).map((y: any) => y.id).sort();
+  const parts = async () => (await get(`/api/timeline/story/${id}`)).parts.map((p: any) => [p.series.inLibrary, p.series.hold]);
+  const { undo } = (await box.call('PATCH', `/api/timeline/story/${id}`, { library: true })).body;
+  assert.deepEqual(await shelf(), [FERRY, HARBOUR].sort());
+  assert.deepEqual(await parts(), [[1, null], [1, null]]);
+  assert.ok(!(await page()).reading.some((c: any) => c.entry === id), 'in the library is not being read');
+  await box.call('POST', '/api/timeline/restore', { status: undo });
+  assert.deepEqual(await shelf(), []);
+  await box.call('DELETE', `/api/timeline/story/${id}`);
+});
+
 test('a title filed under another spelling is found', async () => {
   const part = TIMELINE.dc.entries.find((e) => e.id === 'dc-rtw')!.parts.findIndex((p) => p[0] === 'Rann-Thanagar War');
   assert.deepEqual(await match('dc-rtw', part), { missing: 0 });
