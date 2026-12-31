@@ -425,6 +425,7 @@ const PUBLISHERS: [Publisher, string, ReactNode][] = [
     </svg>
   )],
 ];
+
 function PublisherSwitch({ publisher, onChange }: { publisher: Publisher; onChange: (p: Publisher) => void }) {
   return (
     <div className="pills publishers" role="group" aria-label="Publisher">
