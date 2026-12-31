@@ -6,8 +6,8 @@ import { day } from './shared.ts';
 const apart = (l: Lane) => l.name === 'Other Earths';
 
 /** Every universe as a line through the years, with the stories you are reading. */
-export function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[]; /** The only universe shown. */ lane: string | null; choose: (lane: string) => void; pick: (section: number) => void }) {
-  const { map, lanes, entries, sections } = page;
+export function Rails({ page, at, lane, choose }: { page: Page; at: Entry[]; /** The only universe shown. */ lane: string | null; choose: (lane: string) => void }) {
+  const { map, lanes, entries } = page;
   const box = useRef<HTMLDivElement>(null);
   const W = 1180, L = 14, R = 14;
   // What came before 2000 is squeezed into a short stretch at the start.
@@ -18,8 +18,6 @@ export function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[
   const color = (key: string) => lanes.find((l) => l.key === key)!.color;
   // A story says its year. Its place among those of the same year gives the rest.
   const when = (e: Entry) => { const same = entries.filter((o) => o.year === e.year); return (e.year ?? 2000) + (same.indexOf(e) + 0.5) / same.length; };
-  const starts = sections.map((_, n) => { const first = entries.find((e) => e.section === n && e.year); return first ? when(first) : from; });
-  const bounds = starts.map((s, n) => [n ? s : from, Math.max(starts[n + 1] ?? map.end, s)] as const);
   const here = at.map((e) => ({ e, x: x(map.box && e.lane === map.box.lane ? (map.box.a + map.box.b) / 2 : Math.min(when(e), map.end)) }));
   const button = (key: string) => ({
     className: 'universe', role: 'button', tabIndex: 0, 'aria-pressed': lane === key, 'aria-label': `Only ${lanes.find((l) => l.key === key)!.name}`, onClick: () => choose(key),
@@ -30,7 +28,6 @@ export function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[
   return (
     <div ref={box} className="map" tabIndex={0} role="region" aria-label="Map of the universes"><svg viewBox={`0 0 ${W} ${map.h}`} className={lane ? 'one' : undefined} role="group" aria-label={`The universes of ${page.name} through the years${at.length ? `. You are reading ${at.map((e) => e.title).join(' and ')}.` : ''}`}>
       {map.years.map((year, i) => <g key={year}><path d={`M${x(year)} 22V${map.h - 26}`} className="year" /><text x={x(year)} y={map.h - 8} textAnchor={i === 0 ? 'start' : i === map.years.length - 1 ? 'end' : 'middle'} className="tick-label">{year}</text></g>)}
-      {bounds.map(([a, b], n) => b > a && <rect key={n} className="hit" x={x(a)} y="0" width={x(b) - x(a)} height={map.h} onClick={() => pick(n)}><title>{sections[n]!.title}</title></rect>)}
       {map.box && <g {...button(map.box.lane)}><rect x={x(map.box.a)} y={map.box.y} width={x(map.box.b) - x(map.box.a)} height={map.box.h} rx="10" fill={color(map.box.lane)} /><text x={x((map.box.a + map.box.b) / 2)} y={map.box.y - 10} textAnchor="middle">{map.box.label}</text></g>}
       {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
       {map.uni.map(([key, spans, labels]) => <g key={key} {...button(key)}>{spans.map(([a, b]) => <g key={a}><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} className="touch" /><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" strokeDasharray={apart(lanes.find((l) => l.key === key)!) ? '0 15' : undefined} /></g>)}

@@ -88,14 +88,15 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
       <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
       <PublisherSwitch publisher={publisher} onChange={(p) => go(`/timeline/${p}`)} />
       <UpNext page={page} show={show} />
-      <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }}
-        pick={(n) => { if (on) narrow(''); if (!page.entries.some((e) => e.section === n && listed(e))) setOnly('all'); setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />
+      <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }} />
       <div className="find"><input type="text" value={find.text} onChange={(e) => narrow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') narrow(''); }} aria-label="Find in the timeline" placeholder="Find a title, writer, year or #issue" autoComplete="off" enterKeyHint="search" />
         {!find.text && <Icon name="magnifier" />}
         {find.text && <button aria-label="Show everything again" title="Show everything again" onClick={(e) => { narrow(''); e.currentTarget.parentElement!.querySelector('input')!.focus({ preventScroll: true }); }}>×</button>}
-        <div className="row status" role="group" aria-label="Stories to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
-          <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
-        {(on || only !== 'all') && <p className="dim"><span role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</span>
+        <div className="tally">
+          <div className="row status" role="group" aria-label="Stories to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
+            <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
+          <p role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</p></div>
+        {((sure > 0 && maybe > 0) || there > 0) && <p className="dim">
           {sure > 0 && maybe > 0 && <button className="link" onClick={() => setWide(!wide)}>{wide ? 'Hide those that only mention it' : `Show ${maybe} more that mention${maybe === 1 ? 's' : ''} it`}</button>}
           {there > 0 && <button className="link" onClick={() => go(`/timeline/${other}`)}>{there} in {elsewhere!.name}</button>}</p>}</div>
       <div className={on || only !== 'all' ? 'found' : undefined}>
@@ -107,7 +108,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
         const through = find.lane ? [find.lane] : s.lanes;
         const isOpen = flat ? !shut.has(n) : sections.has(n);
         return (
-          <section key={n} id={`part-${n}`} className="chapter">
+          <section key={n} className="chapter">
             <h2><button aria-expanded={isOpen} onClick={() => (flat ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{all.filter((e) => e.finished).length} of {all.length} read</span></button></h2>
             {isOpen && <>{!flat && <p className="dim lead">{s.lead}</p>}
               <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={through} columns={through.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !through.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
