@@ -64,8 +64,10 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .new > .bar { margin: 0 0 12px; }
 /* As high as with covers, so the library below doesn't move when they arrive. */
 .new.loading { min-height: 366px; }
-#comics { scroll-margin-top: 84px; }
+.bar.library { margin: 0; flex-wrap: nowrap; align-items: flex-end; }
+.library .act { flex: none; }
 .shelf > .bar { margin-bottom: 12px; }
+.shelf > .grid { margin-top: 4px; }
 .shelf h2 { margin: 0; }
 .shelf h2 .dim { font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
 .pills.small .pill { min-height: 38px; padding: 6px 15px; font-size: 15px; }

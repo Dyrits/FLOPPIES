@@ -77,27 +77,45 @@ export function useReads() {
 
 // ---- small pieces
 const ORDER: Status[] = ['reading', 'paused', 'want', 'read', 'dropped'];
-/** A library in one of two views: a row for each status, or a grid to filter. The view is remembered for each shelf. */
-export function Shelf<T extends { id: string | number }>({ name, items, status, tile, sorts }: {
-  name: string; items: T[]; status: (item: T) => Status; tile: (item: T, row: boolean) => ReactNode; sorts: [string, (a: T, b: T) => number][];
+/**
+ * A library with a row for each status. The button beside the heading steps through the orders, and shows the one in use:
+ * a calendar for latest activity, which is how the items arrive, then a picture for each of `sorts`.
+ */
+export function Shelf<T extends { id: string | number }>({ items, status, tile, sorts, children }: {
+  items: T[]; status: (item: T) => Status; tile: (item: T) => ReactNode; sorts: [string, keyof typeof ICONS, (a: T, b: T) => number][]; children: ReactNode;
 }) {
-  const [view, setView] = useState<'rows' | 'grid'>(() => (localStorage.getItem(`view:${name}`) === 'grid' ? 'grid' : 'rows'));
-  const [filter, setFilter] = useState<Status | 'all'>('all');
-  const [sort, setSort] = useState(-1);
-  const show = (v: 'rows' | 'grid', f: Status | 'all' = 'all') => { setView(v); setFilter(f); localStorage.setItem(`view:${name}`, v); };
-  const list = sort < 0 ? items : [...items].sort(sorts[sort]![1]);
-  const of = (s: Status) => list.filter((i) => status(i) === s);
-  const grid = filter === 'all' ? list : of(filter);
+  const [sort, setSort] = useState(0);
+  const orders: [string, keyof typeof ICONS, ((a: T, b: T) => number)?][] = [['latest activity', 'calendar'], ...sorts];
+  const [by, icon, compare] = orders[sort]!;
+  const next = (sort + 1) % orders.length;
+  const hint = `Sorted by ${by}. Sort by ${orders[next]![0]}`;
+  const list = compare ? [...items].sort(compare) : items;
   return (
     <>
-      <div className="bar"><Pills label="View" value={view} onChange={(v) => show(v)} options={[['rows', 'By status'], ['grid', 'Grid']]} />
-        <select aria-label="Sort" value={sort} onChange={(e) => setSort(Number(e.target.value))}><option value={-1}>Latest activity</option>{sorts.map(([label], n) => <option key={label} value={n}>{label}</option>)}</select></div>
-      {view === 'rows' ? ORDER.map((s) => { const row = of(s); return row.length > 0 && <section key={s} className="shelf">
-        <div className="bar"><h2>{STATUS[s]} <span className="dim">{row.length}</span></h2><button className="link" aria-label={`See all: ${STATUS[s]}`} onClick={() => { show('grid', s); document.getElementById(name)?.scrollIntoView(); }}>See all</button></div>
-        <div className="rail">{row.map((i) => <div key={i.id} className="cell">{tile(i, true)}</div>)}</div></section>; })
-        : <><div className="pills small" role="group" aria-label="Status">{(['all', ...ORDER] as const).map((s) => <button key={s} className="pill" aria-pressed={s === filter} onClick={() => setFilter(s)}>{s === 'all' ? 'All' : STATUS[s]}</button>)}</div>
-          <div className="grid">{grid.map((i) => <div key={i.id} className="cell">{tile(i, false)}</div>)}</div>{!grid.length && <Wait>Nothing here.</Wait>}</>}
+      <div className="bar library"><div>{children}</div>
+        <button className="button act" aria-label={hint} title={hint} onClick={() => setSort(next)}><Icon name={icon} /></button></div>
+      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} count={row.length}>
+        {row.map((i) => <div key={i.id} className="cell">{tile(i)}</div>)}</Row>; })}
     </>
+  );
+}
+/** One row of a library. It scrolls sideways until "See all" lays everything out, and only offers that when something is out of sight. */
+function Row({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  const [cut, setCut] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (open) return;
+    const watch = new ResizeObserver(([row]) => setCut(row!.target.scrollWidth > row!.target.clientWidth));
+    watch.observe(box.current!);
+    return () => watch.disconnect();
+  }, [open, count]);
+  return (
+    <section className="shelf">
+      <div className="bar"><h2>{title} <span className="dim">{count}</span></h2>
+        {(open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${title}`} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'See all'}</button>}</div>
+      <div ref={box} className={open ? 'grid' : 'rail'}>{children}</div>
+    </section>
   );
 }
 
@@ -109,6 +127,9 @@ const ICONS = {
   skip: <><path className="solid" d="M5.5 6v12l9-6z" /><path d="M18 6v12" /></>,
   edit: <path d="M5 19l1-4.5L16.500 4l3.500 3.500L9.500 18z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  calendar: <path d="M4.5 6h15v13.5h-15zM4.5 10.5h15M8.5 3.5V8M15.5 3.5V8" />,
+  az: <path d="M2.5 17L6.5 7l4 10M4 13.5h5M14 7h7l-7 10h7" />,
+  percent: <><path d="M18 6L6 18" /><circle cx="7.5" cy="7.5" r="2.5" /><circle cx="16.5" cy="16.5" r="2.5" /></>,
   bin: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5" />,
 };
 export const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg className={name} viewBox="0 0 24 24" aria-hidden="true">{ICONS[name]}</svg>;

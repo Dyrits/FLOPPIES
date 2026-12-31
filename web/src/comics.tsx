@@ -17,18 +17,19 @@ export function Library() {
   return (
     <>
       <NewIssues />
-      <h1 id="comics">Library</h1>
-      <p className="lede">{plural(data.reduce((n, s) => n + s.done, 0), 'issue')} read across {data.length} series.</p>
-      <Shelf name="comics" items={data} status={seriesStatus} sorts={[['Title', (a, b) => a.name.localeCompare(b.name)], ['Closest to done', (a, b) => (a.total - a.done - a.skipped || 1e9) - (b.total - b.done - b.skipped || 1e9)]]} tile={(s, row) => {
+      <Shelf items={data} status={seriesStatus} sorts={[['title', 'az', (a, b) => a.name.localeCompare(b.name)], ['closest to done', 'percent', (a, b) => (a.total - a.done - a.skipped || 1e9) - (b.total - b.done - b.skipped || 1e9)]]} tile={(s) => {
         // In the Reading row, the cover is the issue to read next.
-        const next = row && seriesStatus(s) === 'reading' && s.nextId ? s.nextId : null;
+        const next = seriesStatus(s) === 'reading' && s.nextId ? s.nextId : null;
         return <div className="tile"><Link href={`/series/${s.id}`}><Cover src={issueCover(next ?? s.coverId)} label={s.name} />
           <span className="progress"><i style={{ width: `${(s.done / (s.total || 1)) * 100}%` }} /></span><b>{titled(s)}</b></Link>
-          <span className="dim">{s.done} of {s.total}{!row && ['paused', 'read', 'dropped'].includes(seriesStatus(s)) ? `, ${STATUS[seriesStatus(s)].toLowerCase()}` : ''}</span>
+          <span className="dim">{s.done} of {s.total}</span>
           {next && <span className="dim">Next: {num(s.nextNumber!) || 'one issue'}</span>}
           {next && <span className="row status"><IconButton icon="check" label={`Mark ${named(s.name, s.nextNumber!)} read`} onClick={() => mark([next], `${named(s.name, s.nextNumber!)} marked read`)} />
             <IconButton icon="skip" label={`Skip ${named(s.name, s.nextNumber!)}`} onClick={() => skip(next, true, `${named(s.name, s.nextNumber!)} skipped`)} /></span>}</div>;
-      }} />
+      }}>
+        <h1>Library</h1>
+        <p className="lede">{plural(data.reduce((n, s) => n + s.done, 0), 'issue')} read across {data.length} series.</p>
+      </Shelf>
     </>
   );
 }
