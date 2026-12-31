@@ -134,11 +134,11 @@ const SPLIT={
 'marvel-ff1':[
  ['','Fantastic Four, Solve Everything / Prime Elements','0:570-578'],
  ['ff1b','Fantastic Four, The Future Foundation / Three','0:579-588','Reed starts a school, and one of the four won’t come home.','Read Solve Everything / Prime Elements first.'],
- ['ff1c','FF, Tomorrow','1:1-5','The family goes on, in white, with an unexpected guest.','Read Three first.']],
+ ['ff1c','Future Foundation, Tomorrow','1:1-5','The family goes on, in white, with an unexpected guest.','Read Three first. The series is called FF, short for Future Foundation.']],
 'marvel-ff2':[
- ['','FF, Supremacy / All Hope Lies in Doom','0:6-16','Four cities, two armies and a doorway that should have stayed shut.','Read Tomorrow first.'],
- ['ff2b','Fantastic Four, Forever','1:600-604','The war that everything has been leading to.','Read FF #11 first. Alternate with FF from here on.'],
- ['ff2c','Fantastic Four and FF, Foundation','0:17-23 1:605,605.1,606-611','The family looks ahead, and says goodbye.','The end of Hickman’s run.']],
+ ['','Future Foundation, Supremacy / All Hope Lies in Doom','0:6-16','Four cities, two armies and a doorway that should have stayed shut.','Read Tomorrow first.'],
+ ['ff2b','Fantastic Four, Forever','1:600-604','The war that everything has been leading to.','Read Future Foundation #11 first. Alternate with it from here on.'],
+ ['ff2c','Fantastic Four and Future Foundation, Foundation','0:17-23 1:605,605.1,606-611','The family looks ahead, and says goodbye.','The end of Hickman’s run.']],
 'marvel-uxf':[
  ['','Uncanny X-Force, The Apocalypse Solution / Deathlok Nation','0:1-7','','Easy to start here. Dark.'],
  ['uxfb','Uncanny X-Force, The Dark Angel Saga','0:8-19','One of the team is turning into the enemy they were formed to stop.','The high point of the series. Partly set in the Age of Apocalypse world; no need to read the 1995 event first.'],

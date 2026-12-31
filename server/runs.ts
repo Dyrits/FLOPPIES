@@ -29,7 +29,7 @@ export const RUNS: Record<'marvel' | 'dc', [string, string, string][]> = {
     ['Guardians of the Galaxy', 'Dan Abnett and Andy Lanning', 'gotg08 gotg08b'],
     ['Deadpool', 'Daniel Way', 'dp1 dp2 dp3 dp4 dp5'],
     ['Secret Warriors', 'Jonathan Hickman', 'sw swb swc'],
-    ['Fantastic Four and FF', 'Jonathan Hickman', 'drff ff1 ff1b ff1c ff2 ff2b ff2c'],
+    ['Fantastic Four and Future Foundation', 'Jonathan Hickman', 'drff ff1 ff1b ff1c ff2 ff2b ff2c'],
     ['PunisherMAX', 'Jason Aaron', 'pmj pmj2'],
     ['S.H.I.E.L.D.', 'Jonathan Hickman', 'shield shield2'],
     ['Uncanny X-Force', 'Rick Remender', 'uxf uxfb uxfc'],
