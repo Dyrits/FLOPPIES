@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "floppies", // Keep it. Another name starts a second app, with an empty log: the reading log lives with this worker.
+  "name": "floppies", // Keep it as the name of the worker that has your log. Another name starts a second app, with an empty one.
   "main": "server/cloudflare.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],

@@ -7,6 +7,8 @@ import { Cover, Icon, IconButton, issueCover, Modal, Pills, useReads, useShared,
 
 type Publisher = 'marvel' | 'dc';
 interface Lane { key: string; name: string; color: string; x: number }
+/** Not one universe but many: each story has a world of its own, so no line runs from one to the next. */
+const apart = (l: Lane) => l.name === 'Other Earths';
 interface MapData {
   h: number; end: number; Y: Record<string, number>; uni: [string, [number, number][], [string, number, 'start' | 'end', number][]][]; cross: [string, string, number][];
   box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; years: number[]; from?: number;
@@ -188,7 +190,7 @@ function Rails({ page, at, lane, choose, pick }: { page: Page; at: Entry[]; /** 
       {bounds.map(([a, b], n) => b > a && <rect key={n} className="hit" x={x(a)} y="0" width={x(b) - x(a)} height={map.h} onClick={() => pick(n)}><title>{sections[n]!.title}</title></rect>)}
       {map.box && <g {...button(map.box.lane)}><rect x={x(map.box.a)} y={map.box.y} width={x(map.box.b) - x(map.box.a)} height={map.box.h} rx="10" fill={color(map.box.lane)} /><text x={x((map.box.a + map.box.b) / 2)} y={map.box.y - 10} textAnchor="middle">{map.box.label}</text></g>}
       {map.cross.map(([a, b, year]) => <path key={a + b + year} d={`M${x(year)} ${map.Y[a]}V${map.Y[b]}`} className="cross" />)}
-      {map.uni.map(([key, spans, labels]) => <g key={key} {...button(key)}>{spans.map(([a, b]) => <g key={a}><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} className="touch" /><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" /></g>)}
+      {map.uni.map(([key, spans, labels]) => <g key={key} {...button(key)}>{spans.map(([a, b]) => <g key={a}><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} className="touch" /><path d={`M${x(a)} ${map.Y[key]}H${x(b)}`} stroke={color(key)} strokeWidth="9" strokeLinecap="round" strokeDasharray={apart(lanes.find((l) => l.key === key)!) ? '0 15' : undefined} /></g>)}
         {labels.map(([text, year, anchor, dy]) => <text key={text} x={x(year)} y={map.Y[key]! + dy} textAnchor={anchor}>{text}</text>)}</g>)}
       {here.map(({ e, x: spot }) => { const cross = `M${spot - 8} ${y(e.lane) - 8}l16 16m0 -16l-16 16`; return <g key={e.id} className="here" opacity={lane && ![e.lane, ...e.also].includes(lane) ? 0.22 : undefined}><path d={cross} /><path d={cross} /></g>; })}
     </svg></div>
@@ -204,8 +206,8 @@ function Row({ entry: e, lanes, through, columns, here, open, onToggle, children
   const ends = stops.map(column).sort((a, b) => a - b);
   return (
     <li id={`story-${e.id}`} className={`story${e.finished ? ' done' : ''}${e.passed ? ' passed' : ''}${here ? ' here' : ''}`} style={{ '--columns': columns } as CSSProperties}>
-      <span className="gutter" aria-hidden="true">{through.map((k) => <i key={k} className="line" style={{ left: left(column(k)), background: lane(k).color }} />)}
-        {[...stops].reverse().filter((k) => !through.includes(k)).map((k) => <i key={k} className="line own" style={{ left: left(column(k)), background: lane(k).color }} />)}
+      <span className="gutter" aria-hidden="true">{through.filter((k) => !apart(lane(k))).map((k) => <i key={k} className="line" style={{ left: left(column(k)), background: lane(k).color }} />)}
+        {[...stops].reverse().filter((k) => !through.includes(k) || apart(lane(k))).map((k) => <i key={k} className="line own" style={{ left: left(column(k)), background: lane(k).color }} />)}
         {ends.length > 1 && <i className="link-line" style={{ left: left(ends[0]!), width: `calc(var(--step) * ${ends.at(-1)! - ends[0]!})` }} />}
         {[...stops].reverse().map((k) => <i key={k} className="stop" style={{ left: left(column(k)), borderColor: lane(k).color, ...(e.finished && { background: lane(k).color }) }} />)}</span>
       <div className="body">
