@@ -5,7 +5,7 @@
 export const CHAINS: Record<'marvel' | 'dc', string[]> = {
   marvel: [
     'usm1 usm1b usm1c usm usix usmb usm3 usm3b usm3c usm4 usm4b usm4c dosm miles1 miles2 miles3 miles3b milesm milesm2 milesm3 ahm1 ahm1b ahm2 ahm2b',
-    'uxm1 uxm1b uxm2 uxm2b uwar uxm2c', 'jms jms2 jms2b jms2c jms3 jms3b jms4 omd bnd bndb bndc bndd bnde bndf slott slottb slottc slottd ssm ssmb ssmc sv rg',
+    'uxm1 uxm1b uxm2 uxm2b uwar uxm2c', 'jms jms2 jms2b jms2c jms3 jms3b jms4 omd bnd bndb bndc bndd bnde bndf slott slottb slottc slottd ssm ssmb ssmc',
     'ddb ddb1b ddb2 ddb2b ddb3 ddb3b ddbru ddbru2 ddbru3', 'newx newx2 newx3', 'alias alias2 alias3', 'ult1 ult1b ult2 ult2b', 'wff wffb wffc', 'pmax pmaxb pmaxc pmaxd pmaxe', 'supp supp2',
     'axm axmb axmc', 'wsol dcap reborn cap602 cap611', 'bna1 bna1b bna1c bna2 bna3 bna3b', 'x23a x23b', 'xf1 xf2 messc xf3 xf4 xf5 xf6 xf7 xf8', 'messc messw secc', 'pwj pwj2', 'ironf ironfb', 'annih conq gotg08 gotg08b timp',
     'nova07 nova07b nova07c timp', 'iim1 iimw iimd', 'dp1 dp2 dp3 dp4 dp5', 'sw swb swc', 'drff ff1 ff1b ff1c ff2 ff2b ff2c', 'pmj pmj2', 'shield shield2', 'uxf uxfb uxfc', 'loki lokib laa', 'prucka pzone',
