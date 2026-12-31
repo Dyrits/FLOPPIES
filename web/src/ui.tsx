@@ -3,12 +3,14 @@ import { createContext, type ReactNode, useContext, useEffect, useRef, useState 
 import { STATUS, type Status, write } from './api.ts';
 
 // ---- covers
+/** A title that can wrap after a slash, as in Superman/Batman. */
+export const wrappable = (title: string) => title.split('/').flatMap((part, i) => (i ? ['/', <wbr key={i} />, part] : [part]));
 export function Cover({ src, label, className = '' }: { src: string | null; label: string; className?: string }) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
   return src && !failed
     ? <img className={`cover ${className}`} src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
-    : <span className={`cover blank ${className}`}>{label}</span>;
+    : <span className={`cover blank ${className}`}>{wrappable(label)}</span>;
 }
 export const issueCover = (id: number | null | undefined) => (id ? `/covers/issue/${id}` : null);
 

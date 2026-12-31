@@ -4,7 +4,7 @@ import type { Bar, FoundSeries as Found, Known, Restored, Stats as Figures } fro
 import { CHANGED, plural, type ShelfSeries, useApi, write } from './api.ts';
 import { finder } from './find.ts';
 import { type Entry, type Page, startWith } from './timeline.tsx';
-import { Cover, issueCover, Pills, useShared, Wait } from './ui.tsx';
+import { Cover, issueCover, Pills, useShared, Wait, wrappable } from './ui.tsx';
 
 /** In the header of every page. */
 export function SearchBox() {
@@ -52,7 +52,7 @@ function Results({ q }: { q: string }) {
     return [made, character && !made.length ? pages.flatMap((p) => { const fits = finder(p.entries, p)(character); return p.entries.filter((_, i) => fits[i] === 2).map((e) => ({ e, p })); }) : []];
   }, [marvel, dc, q, character]);
   const read = (wanted: boolean) => known?.filter((k) => (k.role === 'characters') === wanted).map((k) => <section key={k.role + k.name}><h2>{TITLE[k.role]} {k.name}</h2><div className="rail">{k.series.map((s) =>
-    <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(s.issue)} label={s.name} /><b>{s.name}</b><span className="dim">{s.year}</span><span className="dim">{plural(s.n, 'issue')} read</span></Link>)}</div></section>);
+    <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(s.issue)} label={s.name} /><b>{wrappable(s.name)}</b><span className="dim">{s.year}</span><span className="dim">{plural(s.n, 'issue')} read</span></Link>)}</div></section>);
   return <><MySeries q={q} />{read(false)}<Stories list={by} /><ComicResults q={q} known={Boolean(known?.length || by.length)} />{read(true)}<Stories list={about} /></>;
 }
 function Stories({ list }: { list: { e: Entry; p: Page }[] }) {
@@ -70,7 +70,7 @@ const matches = (q: string, ...fields: (string | null)[]) => {
 function MySeries({ q }: { q: string }) {
   const { data } = useApi<ShelfSeries[]>('/api/series');
   const mine = (data ?? []).filter((s) => matches(q, s.name, s.publisher, String(s.year)));
-  return mine.length ? <section><h2>In your library</h2><div className="rail">{mine.map((s) => <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(s.coverId)} label={s.name} /><b>{s.name}</b><span className="dim">{s.done} of {s.total} read</span></Link>)}</div></section> : null;
+  return mine.length ? <section><h2>In your library</h2><div className="rail">{mine.map((s) => <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(s.coverId)} label={s.name} /><b>{wrappable(s.name)}</b><span className="dim">{s.done} of {s.total} read</span></Link>)}</div></section> : null;
 }
 type Language = 'en' | 'fr' | 'all';
 function ComicResults({ q, known }: { q: string; known: boolean }) {
@@ -78,7 +78,7 @@ function ComicResults({ q, known }: { q: string; known: boolean }) {
   const { data, error } = useApi<{ best: Found[]; more: Found[] }>(`/api/search/comics?q=${encodeURIComponent(q)}&lang=${language === 'all' ? '' : language}`);
   const years = (s: Found) => s.yearEnd === s.year ? s.year : s.yearEnd ? `${s.year} to ${s.yearEnd}` : `since ${s.year}`;
   const { data: covers } = useApi<Record<number, number>>(`/api/search/covers?q=${encodeURIComponent(q)}`);
-  const rows = (list: Found[]) => <div className="grid results">{list.map((s) => <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(covers?.[s.id])} label={s.name} /><b>{s.name}</b>
+  const rows = (list: Found[]) => <div className="grid results">{list.map((s) => <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(covers?.[s.id])} label={s.name} /><b>{wrappable(s.name)}</b>
     <span className="dim">{years(s)}</span><span className="dim">{[plural(s.count, 'issue'), s.publisher, language === 'all' && s.language].filter(Boolean).join(' · ')}</span>{s.inLibrary && <span className="mine">In your library</span>}</Link>)}</div>;
   // The name of someone is rarely a title too.
   if (known && data && !data.best.length && !data.more.length) return null;

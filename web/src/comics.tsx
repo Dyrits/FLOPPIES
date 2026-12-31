@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { call, type Details, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, useApi, write } from './api.ts';
-import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, useGuard, useReads, useShared, Wait } from './ui.tsx';
+import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, useGuard, useReads, useShared, Wait, wrappable } from './ui.tsx';
 
 const titled = (s: { name: string; year: number | null }) => (s.year ? `${s.name} (${s.year})` : s.name);
 
@@ -21,7 +21,7 @@ export function Library() {
         // In the Reading row, the cover is the issue to read next.
         const next = seriesStatus(s) === 'reading' && s.nextId ? s.nextId : null;
         return <div className="tile"><Link href={`/series/${s.id}`}><Cover src={issueCover(next ?? s.coverId)} label={s.name} />
-          <span className="progress"><i style={{ width: `${(s.done / (s.total || 1)) * 100}%` }} /></span><b>{titled(s)}</b></Link>
+          <span className="progress"><i style={{ width: `${(s.done / (s.total || 1)) * 100}%` }} /></span><b>{wrappable(titled(s))}</b></Link>
           <span className="dim">{s.done} of {s.total}</span>
           {next && <span className="dim">Next: {num(s.nextNumber!) || 'one issue'}</span>}
           {next && <span className="row status"><IconButton icon="check" label={`Mark ${named(s.name, s.nextNumber!)} read`} onClick={() => mark([next], `${named(s.name, s.nextNumber!)} marked read`)} />
@@ -42,7 +42,7 @@ export function IssueTile({ issue, name, onOpen, onToggle }: { issue: Omit<Shown
     <div className={`issue${issue.reads ? ' read' : issue.skipped ? ' skipped' : ''}`}>
       <button className="open" onClick={onOpen} aria-label={`Open ${label}`}><Cover src={issue.hasCover ? issueCover(issue.id) : null} label={label} /></button>
       <button className="tick" aria-pressed={Boolean(issue.reads)} aria-label={`${label} read${issue.skipped && !issue.reads ? ' (skipped)' : ''}`} onClick={onToggle}>{issue.skipped && !issue.reads ? <Icon name="skip" /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.6 3.6 7.4-8" /></svg>}</button>
-      <b>{label}</b><span className="dim">{issue.coverDate && format(issue.coverDate, { month: 'short', year: 'numeric' })}</span>
+      <b>{wrappable(label)}</b><span className="dim">{issue.coverDate && format(issue.coverDate, { month: 'short', year: 'numeric' })}</span>
     </div>
   );
 }
@@ -169,7 +169,7 @@ function NewIssues() {
       <div className="bar"><h2>{offset === 0 ? 'New this week' : 'New issues'} <span className="dim">{show(from)} to {show(to)}</span></h2>
         <div className="row"><button className="link" onClick={() => setOffset(offset - 1)}>Earlier</button><button className="link" onClick={() => setOffset(offset + 1)}>Later</button></div></div>
       {!data ? <Wait error={error} /> : !data.length ? <Wait>No issues recorded for this week yet. Volunteers add them, often a few days after release.</Wait> : <div className="rail" key={name}>{data.map((i) => (
-        <Link key={i.id} className="tile" href={`/series/${i.seriesId}`}><Cover src={i.hasCover ? issueCover(i.id) : null} label={named(i.name, i.number)} /><b>{named(i.name, i.number)}</b>{i.mine && <span className="mine">In your library</span>}</Link>))}</div>}
+        <Link key={i.id} className="tile" href={`/series/${i.seriesId}`}><Cover src={i.hasCover ? issueCover(i.id) : null} label={named(i.name, i.number)} /><b>{wrappable(named(i.name, i.number))}</b>{i.mine && <span className="mine">In your library</span>}</Link>))}</div>}
     </section>
   );
 }
