@@ -1,12 +1,14 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import { createBackup } from './backup.ts';
 import { DAY } from './client.ts';
-import { createComics, ISSUE_COLUMNS } from './comics.ts';
+import { createComics } from './comics.ts';
 import { createCovers, type Picture } from './covers.ts';
-import type { Db, Read } from './db.ts';
+import { type Db, HOLD, type Read } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createGcd, type GcdOptions } from './gcd.ts';
 import { createMetron, type MetronOptions } from './metron.ts';
 import { createPeople, rank } from './people.ts';
+import { createRefresh, patient } from './refresh.ts';
 import { createState } from './state.ts';
 import { createTimeline } from './timeline.ts';
 
@@ -14,8 +16,6 @@ export interface AppOptions { db: Db; metron?: MetronOptions; gcd?: GcdOptions;
   /** Milliseconds between two requests made in the background. 0 makes none. */ pace?: number;
   /** Called when `gather` may have something to do. */ wake?: () => void }
 
-// What you decided about a series. Without a decision (null), its status follows from the issues read.
-const HOLD = [null, 'reading', 'paused', 'wrapped', 'dropped'];
 const id = (value: unknown) => {
   const n = Number(value);
   if (!Number.isSafeInteger(n) || n < 1) throw new HttpError(400, 'That id is not valid.');
@@ -43,12 +43,22 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   const comics = createComics(state, createGcd(db, gcd), source);
   const people = createPeople(state, { details: comics.issueDetails, metron: Boolean(source), pace });
   const timeline = createTimeline(state, comics);
+  const refresh = createRefresh(state, { fetch: (key) => comics.getSeries(key, true), metron: Boolean(source), pace });
+  const backup = createBackup(state);
   const cover = createCovers(db);
   const app = express();
+  // A whole log is far bigger than anything else that is sent.
+  app.use('/api/restore', express.json({ limit: '32mb' }));
   app.use(express.json({ limit: '1mb' }));
-  // Anything you mark as read can bring new names.
-  app.use('/api', (req, res, next) => { if (req.method !== 'GET' || req.path === '/stats') res.on('finish', wake); next(); });
-  app.locals.gather = people.step;
+  // Anything you mark as read can bring new names, and opening the library is a good time to look for new issues.
+  app.use('/api', (req, res, next) => { if (req.method !== 'GET' || ['/stats', '/series', '/new'].includes(req.path)) res.on('finish', wake); next(); });
+  const jobs = [patient(people.step), refresh.step];
+  /** One turn of the work done in the background. Answers how long until the next, or null when there is none. */
+  app.locals.gather = async () => {
+    const waits: number[] = [];
+    for (const job of jobs) { const wait = await job(); if (wait !== null) waits.push(wait); }
+    return waits.length ? Math.min(...waits) : null;
+  };
 
   // ---- finding things
   app.get('/api/search/comics', async (req, res) => void res.json(await comics.search(text(req.query.q, 200).trim(), /^[a-z]{2}$/.test(text(req.query.lang)) ? text(req.query.lang) : '')));
@@ -64,7 +74,11 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
     if (!/^\d{4}-W\d\d$/.test(week)) throw new HttpError(400, 'Give a week to look at.');
     const mine = new Set([...state.series().values()].filter((s) => s.mine).map((s) => s.id));
     const issues = await comics.released(week, (series) => mine.has(series));
-    for (const i of issues) if (i.image) weekly.set(i.id, i.image);
+    const stored = db.prepare('SELECT 1 FROM issues WHERE id = ?');
+    for (const i of issues) {
+      if (i.image) weekly.set(i.id, i.image);
+      if (mine.has(i.seriesId) && !stored.get(i.id)) refresh.ask(i.seriesId);
+    }
     res.json(issues.map(({ image, ...i }) => ({ ...i, hasCover: Boolean(image), mine: mine.has(i.seriesId) }))
       .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)));
   });
@@ -85,7 +99,11 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
       };
     }));
   });
-  app.get('/api/series/:id', async (req, res) => void res.json(await comics.getSeries(id(req.params.id))));
+  app.get('/api/series/:id', async (req, res) => {
+    const key = id(req.params.id);
+    await refresh.catchUp(key);
+    res.json(await comics.getSeries(key));
+  });
   app.post('/api/series/:id/refresh', async (req, res) => void res.json(await comics.getSeries(id(req.params.id), true)));
   app.patch('/api/series/:id', (req, res) => {
     const key = id(req.params.id);
@@ -240,14 +258,8 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
       publishers: rank(known.flatMap(({ s, n }) => (s.publisher ? [[s.publisher, n] as const] : [])), 8), ...people.ranked(),
     });
   });
-  app.get('/api/export', (_req, res) => {
-    res.attachment('floppies.json').json({
-      series: db.prepare('SELECT id, name, year, publisher, hold FROM series WHERE in_library = 1').all(),
-      issues: db.prepare(`SELECT ${ISSUE_COLUMNS}, s.name AS series, s.year FROM issues i JOIN series s ON s.id = i.series_id WHERE s.in_library = 1 ORDER BY s.name, i.sort`).all(),
-      reads: db.prepare('SELECT kind, ref, date FROM reads').all(),
-      timeline: timeline.exported(),
-    });
-  });
+  app.get('/api/export', (_req, res) => void res.attachment('floppies.json').json(backup.save(timeline.exported())));
+  app.post('/api/restore', (req, res) => void res.json(backup.restore(req.body)));
 
   // ---- covers
   const weekly = new Map<number, string>(); // Cover links for new and searched issues, whose series may not be stored.

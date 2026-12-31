@@ -21,6 +21,7 @@ button, select, input, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; }
 .button, .pill, select, input { min-height: 44px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); padding: 9px 18px; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+input[hidden] { display: none; }
 .button, .pill { font-weight: 550; background: var(--soft); }
 .button:hover, .pill:hover { border-color: var(--dim); }
 .button.dark, .pill[aria-pressed='true'], .pill[aria-current] { background: var(--ink); color: var(--bg); border-color: var(--ink); }

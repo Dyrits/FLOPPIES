@@ -24,7 +24,7 @@ const COLORS = ['#e4572e', '#17bebb', '#ffc914', '#2e282a', '#76b041', '#7a4ea8'
 export async function startFake() {
   const app = express();
   const log: string[] = [];
-  const state = { signature: 'a', limited: false, burst: 20 };
+  const state = { signature: 'a', limited: false, burst: 20, /** Issues that came out since, by series. */ more: {} as Record<number, number> };
   let base = '';
   const row = (s: (typeof SERIES)[number]) => ({
     id: s.id, name: s.name, sort_name: s.name, year_began: s.year, year_ended: null, country: 'us', language: s.language, publisher: { id: 1, name: 'Quay Press' },
@@ -60,7 +60,7 @@ export async function startFake() {
   app.get('/api/v2/issues/', (req, res) => {
     if (req.query.on_sale_iso_week) return void res.json(page(req, [issue(SERIES[1]!, 6), { ...issue(SERIES[3]!, 1), price: '12,00 EUR' }, issue(SERIES[0]!, 250), { ...issue(SERIES[2]!, 1), isbn: '9781302900000' }]));
     const s = SERIES.find((x) => x.id === Number(req.query.series))!;
-    res.json(page(req, Array.from({ length: s.count }, (_, i) => issue(s, i + 1))));
+    res.json(page(req, Array.from({ length: s.count + (state.more[s.id] ?? 0) }, (_, i) => issue(s, i + 1))));
   });
   app.get('/api/v2/issues/:id/', (req, res) => {
     const key = Number(req.params.id);

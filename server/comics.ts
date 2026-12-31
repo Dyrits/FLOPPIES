@@ -35,7 +35,8 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
           .run(id, series.name, series.year, series.yearEnd, series.publisher, series.type, series.language, series.description, now, now);
         const put = db.prepare(`INSERT INTO issues (id, series_id, number, title, sort, cover_date, store_date, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET series_id = excluded.series_id, number = excluded.number, title = excluded.title, sort = excluded.sort,
-            cover_date = excluded.cover_date, store_date = excluded.store_date, image = excluded.image`);
+            cover_date = excluded.cover_date, store_date = excluded.store_date, image = excluded.image
+          WHERE (series_id, number, title, sort, cover_date, store_date, image) IS NOT (excluded.series_id, excluded.number, excluded.title, excluded.sort, excluded.cover_date, excluded.store_date, excluded.image)`);
         const from = db.prepare('SELECT DISTINCT series_id AS id FROM issues WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(issues.map((i) => i.id)));
         for (const s of from) if (s.id !== id) state.forget(Number(s.id));
         issues.forEach((i, position) => put.run(i.id, id, i.number, i.title, position, i.coverDate, i.storeDate, i.image));
