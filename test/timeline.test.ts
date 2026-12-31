@@ -1,10 +1,14 @@
 import { CHAINS } from '../server/chains.ts';
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { METRON } from '../server/metron.ts';
 import { expand, rearrange } from '../server/ranges.ts';
 import { TIMELINE } from '../server/timeline-data.ts';
-import { startApp } from './fake.ts';
+import { CLOUDFLARE, startApp } from './fake.ts';
 
 let box: Awaited<ReturnType<typeof startApp>>;
 before(async () => { box = await startApp(0, true); });
@@ -440,14 +444,47 @@ test('a correction made while a series is being looked up is kept', async () => 
   own.close();
 });
 
-test('saving your own story does not set an earlier part growing', async () => {
+test('every part with a plus keeps up with new issues, each after its own last one', async () => {
   const own = await startApp(0, true);
-  const body = { title: 'Both', about: '', lane: 'm', after: '', parts: [{ series: HARBOUR, numbers: '' }, { series: FERRY, numbers: '1-3' }] };
+  const body = { title: 'Both', about: '', lane: 'm', after: '', parts: [{ series: FERRY, numbers: '' }, { series: HARBOUR, numbers: '1-3' }] };
   const { body: { id } } = await own.call('POST', '/api/timeline/marvel', body);
   const story = async () => (await own.call('GET', `/api/timeline/story/${id}`)).body;
+  const list = async () => (await story()).items.map((i: any) => `${i.part}/${i.number}`).join(' ');
+  const out = async (series: number, more: number) => {
+    own.fake.state.more[series - METRON] = more;
+    await own.call('POST', `/api/series/${series}/refresh`);
+  };
+  await out(FERRY, 2);
+  assert.equal(await list(), '0/1 0/2 0/3 0/4 0/5 0/6 0/7 0/8 1/1 1/2 1/3');
+  assert.deepEqual((await story()).parts.map((p: any) => p.written), ['1+', '1–3']);
+  // Saved as it stands, or without the part behind it, it goes on growing.
+  const save = async (parts: object[]) => { const a = await own.call('PUT', `/api/timeline/story/${id}`, { ...body, parts }); assert.deepEqual([a.status, a.body.error], [200, undefined]); };
+  await save((await story()).parts.map((p: any, from: number) => ({ from, series: p.series.id, numbers: p.written })));
+  await out(FERRY, 3);
+  assert.equal(await list(), '0/1 0/2 0/3 0/4 0/5 0/6 0/7 0/8 0/9 1/1 1/2 1/3');
+  await save([{ from: 0, series: FERRY, numbers: '1+' }]);
+  await out(FERRY, 4);
+  assert.equal(await list(), '0/1 0/2 0/3 0/4 0/5 0/6 0/7 0/8 0/9 0/10');
+  // Where the story takes the same series up again later, the new ones belong there.
+  await save([{ from: 0, series: FERRY, numbers: '1+' }, { series: HARBOUR, numbers: '1' }, { series: FERRY, numbers: '9, 10+' }]);
+  await out(FERRY, 5);
+  assert.equal((await story()).items.map((i: any) => `${i.part}/${i.number}`).slice(-4).join(' '), '1/1 2/9 2/10 2/11');
+  own.close();
+});
+
+test('a story that came with the app, with a series you added to it, keeps up with both', async () => {
+  const own = await startApp(0, true);
+  const id = 'marvel-siege';
+  const story = async () => (await own.call('GET', `/api/timeline/story/${id}`)).body;
   const s = await story();
-  await own.call('PUT', `/api/timeline/story/${id}`, { ...body, parts: [{ from: 0, series: HARBOUR, numbers: s.parts[0].written }] });
-  assert.equal((await story()).parts[0].written, s.parts[0].written);
+  const change = (parts: object[]) => own.call('PUT', `/api/timeline/story/${id}`, { title: s.title, about: s.about, how: s.how, lane: s.lane, after: '', parts });
+  assert.equal((await change([{ from: 0, numbers: s.parts[0].written }, { series: FERRY, numbers: '5+' }])).status, 200);
+  assert.equal((await change([{ from: 0, numbers: s.parts[0].written }, { from: 1, numbers: '5+' }, { series: HARBOUR, numbers: '1' }])).status, 200);
+  own.fake.state.more[FERRY - METRON] = 2;
+  await own.call('POST', `/api/series/${FERRY}/refresh`);
+  const now = await story();
+  assert.deepEqual(now.items.filter((i: any) => i.part > 0).map((i: any) => `${i.part}/${i.number}`), ['1/5', '1/6', '1/7', '1/8', '2/1']);
+  assert.equal(now.parts[1].written, '5+');
   own.close();
 });
 
@@ -466,5 +503,46 @@ test('undo gives a reading back its number, so a story stays as paused or not as
   const undo = await unmark(second);
   await own.call('POST', '/api/reads/undo', undo);
   assert.equal(await onTop(), true);
+  own.close();
+});
+
+test('a story changed before every part could grow goes on growing at its end', { skip: CLOUDFLARE }, async () => {
+  const data = mkdtempSync(join(tmpdir(), 'longbox-'));
+  const old = await startApp(0, true, data);
+  await old.call('GET', `/api/series/${FERRY}`);
+  old.close();
+  // As such a change was stored: one plus for the whole story, and none on the parts.
+  const edit = { issues: { parts: [{ name: 'Night Ferry', year: 2012, series: FERRY }], list: [{ part: 0, number: '5' }, { part: 0, number: '6' }], open: true } };
+  const db = new DatabaseSync(join(data, 'longbox.db'));
+  db.prepare("INSERT INTO timeline_notes (key, value) VALUES ('edit:marvel-siege', ?)").run(JSON.stringify(edit));
+  // One whose last number is not the furthest in the series.
+  const around = { issues: { ...edit.issues, list: ['6', '1', '2', '3'].map((number) => ({ part: 0, number })) } };
+  db.prepare("INSERT INTO timeline_notes (key, value) VALUES ('edit:marvel-siege10', ?)").run(JSON.stringify(around));
+  db.close();
+  const now = await startApp(0, true, data);
+  now.fake.state.more[FERRY - METRON] = 1;
+  await now.call('POST', `/api/series/${FERRY}/refresh`);
+  const story = (await now.call('GET', '/api/timeline/story/marvel-siege')).body;
+  assert.deepEqual([story.items.map((i: any) => i.number), story.parts[0].written], [['5', '6', '7'], '5+']);
+  // It goes on from its last listed one, with none twice.
+  assert.deepEqual((await now.call('GET', '/api/timeline/story/marvel-siege10')).body.items.map((i: any) => i.number), ['6', '1', '2', '3', '4', '5', '7']);
+  now.close();
+});
+
+test('an issue that grew into a story stays in it when you change another part', async () => {
+  const own = await startApp(0, true);
+  const id = 'marvel-siege';
+  await own.call('POST', `/api/timeline/story/${id}/match`, { part: 0 });
+  const story = async () => (await own.call('GET', `/api/timeline/story/${id}`)).body;
+  const s = await story();
+  const change = async (parts: object[]) => assert.equal((await own.call('PUT', `/api/timeline/story/${id}`, { title: s.title, about: s.about, how: s.how, lane: s.lane, after: '', parts })).status, 200);
+  await change([{ from: 0, numbers: '1+' }, { series: FERRY, numbers: '1' }]);
+  // Years after the story, so only its place in the part holds it there.
+  own.fake.state.more[131] = 30;
+  await own.call('POST', `/api/series/${METRON + 131}/refresh`);
+  await own.call('POST', '/api/reads', { items: [{ ref: METRON + 131030 }] });
+  await change([{ from: 0, numbers: (await story()).parts[0].written }, { from: 1, numbers: '1-2' }]);
+  const item = (await story()).items.find((i: any) => i.part === 0 && i.number === '30');
+  assert.deepEqual([item.issue, Boolean(item.read)], [METRON + 131030, true]);
   own.close();
 });
