@@ -192,10 +192,9 @@ summary { cursor: pointer; font-weight: 550; }
 /* The logos are the buttons: no frame, and only the chosen one is in colour. */
 .publishers { gap: 16px; }
 .publishers button { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: none; padding: 0; }
-.publishers svg { display: block; height: 28px; width: auto; opacity: 0.45; filter: grayscale(1); transition: opacity 0.15s, filter 0.15s; }
-.publishers .dc svg { height: 32px; }
-.publishers button:hover svg { opacity: 0.85; filter: grayscale(0.2); }
-.publishers [aria-pressed='true'] svg { opacity: 1; filter: none; }
+.publishers img { display: block; opacity: 0.45; filter: grayscale(1); transition: opacity 0.15s, filter 0.15s; }
+.publishers button:hover img { opacity: 0.85; filter: grayscale(0.2); }
+.publishers [aria-pressed='true'] img { opacity: 1; filter: none; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 16px; margin-top: 26px; }
 .cards > p, .cards > .note { grid-column: 1 / -1; margin: 0; }
 .hero .kicker { font-weight: 600; opacity: 0.85; }
