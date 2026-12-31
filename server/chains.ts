@@ -10,7 +10,7 @@ export const CHAINS: Record<'marvel' | 'dc', string[]> = {
     'axm axmb axmc', 'wsol dcap reborn cap602 cap611', 'bna1 bna1b bna1c bna2 bna3 bna3b', 'x23a x23b', 'xf1 xf2 messc xf3 xf4 xf5 xf6 xf7 xf8', 'messc messw secc', 'pwj pwj2', 'ironf ironfb', 'annih conq gotg08 gotg08b timp',
     'nova07 nova07b nova07c timp', 'iim1 iimw iimd', 'dp1 dp2 dp3 dp4 dp5', 'sw swb swc', 'drff ff1 ff1b ff1c ff2 ff2b ff2c', 'pmj pmj2', 'shield shield2', 'uxf uxfb uxfc', 'loki lokib laa', 'prucka pzone',
     'ddwaid ddwaidb ddwaidc ddwaid2 ddwaid2b', 'hawk hawkb', 'thor thor12 thor14 mthor mthorb mthorc thor18 wotr kthor', 'anxm bota anx2 anx3 anx4', 'uxr1 bota uxr2 uxr3', 'av1 av1b av2 av3 SW', 'rem1 cap', 'msm msmb msm3 msm4 msm5',
-    's99a s99b s99c', 'usg1 usg2 usg3 usg4 usg5', 'silk1 silk2', 'gwen gwen2 gwen2b gwen3', 'strange strangeb', 'csam1 csam2', 'csr1 semp', 'ewu1 ewu2', 'bp1 bp2 bp3 bp4', 'specs specsb', 'runa run1 run2 run3', 'venom venomb venom2 kib',
+    'asmww asmclone asmosb asmse asm32 asmfall asmvi rg', 's99a s99b s99c', 'usg1 usg2 usg3 usg4 usg5', 'silk1 silk2', 'gwen gwen2 gwen2b gwen3', 'strange strangeb', 'csam1 csam2', 'csr1 semp', 'ewu1 ewu2', 'bp1 bp2 bp3 bp4', 'specs specsb', 'runa run1 run2 run3', 'venom venomb venom2 kib',
     'ihulk ihulkb ihulkc ihulkd', 'nsa1 nsa2 e99 nsa3 nsa4 nsa5', 'dd dd2 dd3 ddend ddrf', 'hox hickx hickx2 inferno', 'bwid bwid2', 'im20 im20b', 'mk21 mk21b mk21c', 'immx sos immx2', 'xred sos xred2', 'ff22 ff22c ff22b', 'ithor ithorb',
     'us1 us2 us3 us4', 'bx1 bx2 bx3 bx4', 'ux1 ux2 ux3', 'ul1 ul2 ul3', 'w1 w2',
     'avengers-academy-2010-1 avengers-academy-2010-2 avengers-academy-2010-3 avengers-academy-2010-4',
