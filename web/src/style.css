@@ -87,6 +87,8 @@ a.tile:hover .cover, .tile > a:hover .cover, .pick:hover:not(:disabled) .cover, 
 .issue { position: relative; display: flex; flex-direction: column; line-height: 1.3; content-visibility: auto; contain-intrinsic-size: auto 230px; overflow-clip-margin: 24px; }
 .issue .cover { margin-bottom: 8px; transition: transform 0.18s; }
 .open { border: 0; background: none; padding: 0; }
+/* A long title wraps instead of running into the next cover. */
+.tile b, .issue b { overflow-wrap: anywhere; }
 .tick { position: absolute; top: 0; right: 0; width: 48px; height: 48px; padding: 8px; border: 0; background: none; }
 .tick svg { width: 32px; height: 32px; padding: 6px; border-radius: 50%; background: #0009; stroke: #fff; stroke-width: 2.6; fill: none; stroke-linecap: round; stroke-linejoin: round; opacity: 0.75; }
 .tick[aria-pressed='true'] svg { background: var(--ok); stroke: var(--on-ok); opacity: 1; }
@@ -321,7 +323,16 @@ summary { cursor: pointer; font-weight: 550; }
   .story { --step: 28px; padding-left: calc(var(--step) * var(--columns) + 8px); }
   .gutter { left: -2px; }
   .stop { width: 18px; height: 18px; margin-left: -9px; top: 17px; }
-  .inside .grid.issues { grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); }
+  /* The issues of a story are a list: a small cover, the title and date beside it, then the tick. */
+  .inside .grid.issues { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .inside .issue { display: grid; grid-template-columns: 64px minmax(0, 1fr) 48px; grid-template-rows: 1fr auto auto 1fr; column-gap: 14px; contain-intrinsic-size: auto 97px; }
+  .inside .issue > :first-child { grid-area: 1 / 1 / -1; }
+  .inside .issue .cover { margin: 0; }
+  .inside .issue > b { grid-area: 2 / 2; }
+  .inside .issue > .dim { grid-area: 3 / 2; }
+  .inside .issue > .tick { position: static; grid-area: 1 / 3 / -1; align-self: center; }
+  /* Its title is right beside it. */
+  .inside .issue .cover.blank { font-size: 0; }
   .chosen { grid-template-columns: 1fr auto; }
   .chosen > div { grid-column: 1 / -1; }
 }

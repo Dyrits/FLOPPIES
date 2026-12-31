@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import type { SeriesProgress, StoryDetails as Story, TimelineStory as Entry } from '../../../server/contract.ts';
 import { plural, seriesStatus, STATUS, useApi, write } from '../api.ts';
 import { IssueTile, IssueViewer, type Shown } from '../comics.tsx';
-import { Cover, Icon, IconButton, issueCover, Modal, useGuard, useReads, useShared, Wait } from '../ui.tsx';
+import { Cover, Icon, IconButton, issueCover, Modal, useGuard, useReads, useShared, Wait, wrappable } from '../ui.tsx';
 import { SeriesPicker } from './editor.tsx';
 import { day, called, useLookup } from './shared.ts';
 
@@ -83,7 +83,7 @@ export function StoryView({ id, entries, show, here, close, edit }: { id: string
         const label = called(name, i.number, s.items.filter((x) => x.part === i.part).length === 1);
         const issue = i.issue && known.find((k) => k.id === i.issue);
         return issue && i.out ? <IssueTile key={n} issue={label === name ? { ...issue, number: '[nn]', title: name } : issue} name={several ? name : undefined} onOpen={() => setOpen(known.indexOf(issue))} onToggle={() => i.read ? unmark([i.issue!], `${label} marked unread`) : mark([i.issue!], `${label} marked read`)} />
-          : <div key={n} className="issue waiting"><Cover src={issue && i.hasCover ? issueCover(i.issue) : null} label={label} /><b>{several || label === name ? label : `#${i.number}`}</b><span className="dim">{!i.out && s.coming?.[0] === i.number ? day(s.coming[1]) : ''}</span></div>;
+          : <div key={n} className="issue waiting"><Cover src={issue && i.hasCover ? issueCover(i.issue) : null} label={label} /><b>{wrappable(several || label === name ? label : `#${i.number}`)}</b><span className="dim">{!i.out && s.coming?.[0] === i.number ? day(s.coming[1]) : ''}</span></div>;
       })}</div>
       {open !== null && known[open] && <IssueViewer issues={known} index={open} go={setOpen} upTo={upTo} />}
       {fixing !== null && <Modal label="Choose the series" onClose={() => setFixing(null)}><div className="stack"><h2>Which series is {s.parts[fixing]!.name}?</h2>
