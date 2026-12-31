@@ -15,7 +15,7 @@ export const CHAINS: Record<'marvel' | 'dc', string[]> = {
     'us1 us2 us3 us4', 'bx1 bx2 bx3 bx4', 'ux1 ux2 ux3', 'ul1 ul2 ul3', 'w1 w2',
   ],
   dc: [
-    'tlh dv', 'plan plan2', 'cw1 cw2 cw3', 'gc gcb gcc gcd gc37', 'pe sbsg sb2 sbv', 'sb3 sbm', 'sfk sb5 sbd', 'wwr1 wwr2 wwr3', 'wyo wyb', 'hush h2',
+    'tlh dv tlhw', 'plan plan2', 'cw1 cw2 cw3', 'gc gcb gcc gcd gc37', 'pe sbsg sb2 sbv', 'sb3 sbm', 'sfk sb5 sbd', 'wwr1 wwr2 wwr3', 'wyo wyb', 'hush h2',
     'gl1a glnf glrv glw gl1 glal gl2a glrr glao gl2 glbd gl3 gl4 glbh glend', 'glrc glc1 glc2 glc3 glc4 glc5 glc6', 'jsa jsab jsac', 'sx1 sx2 sx3 sx4', 'gm1 gm1b rip fc gm2 gm2b inc1 inc2 inc3', 'rr1 rr2 rr3', 'bgs1 bgs2', 'gcs1 gcs2',
     'frb fl FP', 'jl1 tw fe dw', 'ss1 ss1b ss1c ss2 ss2b', 'wwa wwb wwc', 'fm fmb', 'bnr bnrb bnrc bnrd', 'aqua aqb aqc', 'am1 rot am2', 'st1 rot', 'eleg bwo1 bwo2', 'nwh1 nwh2 nwh3 gr1 gr2', 'arrow2 arrow2b',
     'tk tk2 tkb tkc tkd tkd2 tkd3 bcw', 'spr sprb sprc sprd', 'fw fw2 fwb fwb2 fwc fwd fwe fwf fwg', 'reb but dc', 'met dm', 'wk cwk bwk', 'jls jlsa jlsb jlsc', 'jty1 jty2', 'fa fab fac', 'nw nw2 nwb nwc', 'wws wws2',
