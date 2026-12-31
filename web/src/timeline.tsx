@@ -56,7 +56,18 @@ export function Timeline() {
   const [find, setFind] = useState<Find>({ text: '', lane: null });
   const kept = recall('timeline-only');
   const [only, setOnly] = useState<Only>(kept === 'left' || kept === 'read' ? kept : 'all');
-  return publisher === 'marvel' || publisher === 'dc' ? <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} /> : <Redirect to={`/timeline/${last}`} replace />;
+  // Held here, as its button stays on screen with the logos while the other publisher loads.
+  const [adding, setAdding] = useState<Adding>(null);
+  const [, go] = useLocation();
+  useEffect(() => setAdding(null), [publisher]);
+  if (publisher !== 'marvel' && publisher !== 'dc') return <Redirect to={`/timeline/${last}`} replace />;
+  return (
+    <>
+      <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
+      <PublisherSwitch publisher={publisher} onChange={(p) => go(`/timeline/${p}`)} />
+      <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} adding={adding} setAdding={setAdding} />
+    </>
+  );
 }
 
 const bring = (selector: string, block: 'start' | 'nearest' = 'start') => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
@@ -65,18 +76,19 @@ const bring = (selector: string, block: 'start' | 'nearest' = 'start') => setTim
 type Only = 'all' | 'left' | 'read';
 /** What the list is narrowed down to: some words, or one universe, whose name is then the text. */
 interface Find { text: string; lane: string | null; of?: Publisher }
+/** The story being added or edited. */
+type Adding = { after?: string; edit?: Story } | null;
 function useFound(page: Page | undefined, text: string) {
   const search = useMemo(() => (page ? finder(page.entries, page) : null), [page]);
   return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
 }
 
-function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void }) {
+function Universe({ publisher, find, setFind, only, setOnly, adding, setAdding }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void; adding: Adding; setAdding: (a: Adding) => void }) {
   const [, go] = useLocation();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
   useEffect(() => remember('timeline', publisher), [publisher]);
   const [open, setOpen] = useState<Set<number> | null>(null);
   const [story, setStory] = useState<string | null>(null);
-  const [adding, setAdding] = useState<{ after?: string; edit?: Story } | null>(null);
   const other = publisher === 'marvel' ? 'dc' : 'marvel';
   const typed = find.lane ? '' : find.text;
   const on = Boolean(find.lane || typed.trim());
@@ -112,12 +124,10 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
   const [saved, setSaved] = useState<string | null>(() => wanted || null);
   useEffect(() => { wanted = ''; }, []);
   useEffect(() => { if (saved && page?.entries.some((e) => e.id === saved)) { show(saved); setSaved(null); } });
-  if (!page) return <><h1>Timeline</h1><Wait error={error} /></>;
+  if (!page) return error ? <Wait error={error} /> : <Growing publisher={publisher} />;
 
   return (
     <>
-      <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
-      <PublisherSwitch publisher={publisher} onChange={(p) => go(`/timeline/${p}`)} />
       <UpNext page={page} show={show} />
       <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }} />
       <div className="find"><input type="text" value={find.text} onChange={(e) => narrow(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') narrow(''); }} aria-label="Find in the timeline" placeholder="Find a title, writer, year or #issue" autoComplete="off" enterKeyHint="search" />
@@ -410,6 +420,19 @@ function Editor({ publisher, page, after: follow, edit, onClose, done }: { publi
           <div className="row"><button className="button dark" disabled={busy}>{busy ? 'Saving…' : edit ? 'Save' : 'Add to the timeline'}</button>{edit?.edited && <button type="button" className="button" disabled={busy} onClick={original}>Go back to the original</button>}</div></>}
       </form>
     </Modal>
+  );
+}
+
+/** A line that grows, a universe branching off it, while a timeline is on its way. */
+function Growing({ publisher }: { publisher: Publisher }) {
+  return (
+    <div className={`growing ${publisher}`} role="status">
+      <svg viewBox="0 0 160 40" aria-hidden="true">
+        <path d="M8 28H152M44 28C60 28 56 12 72 12H128" />
+        {([[8, 28], [44, 28], [100, 12], [112, 28], [128, 12], [152, 28]] as const).map(([x, y]) => <circle key={`${x}-${y}`} cx={x} cy={y} r="4" />)}
+      </svg>
+      <span className="said">Loading the timeline</span>
+    </div>
   );
 }
 

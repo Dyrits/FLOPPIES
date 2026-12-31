@@ -199,6 +199,14 @@ summary { cursor: pointer; font-weight: 550; }
 .publishers img { display: block; opacity: 0.45; filter: grayscale(1); transition: opacity 0.15s, filter 0.15s; }
 .publishers button:hover img { opacity: 0.85; filter: grayscale(0.2); }
 .publishers [aria-pressed='true'] img { opacity: 1; filter: none; }
+.growing { display: flex; justify-content: center; margin: 72px 0; }
+.growing.marvel { color: #ed1d24; }
+.growing.dc { color: #027fc1; }
+.growing svg { width: min(240px, 100%); fill: var(--bg); stroke: currentColor; stroke-width: 3; stroke-linecap: round; animation: growing 1.6s ease-in-out infinite; }
+.growing path { fill: none; }
+@keyframes growing { from { clip-path: inset(0 100% 0 0); } 70%, 85% { clip-path: inset(0); opacity: 1; } to { clip-path: inset(0); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .growing svg { animation: none; } }
+.said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 16px; margin-top: 26px; }
 .cards > p, .cards > .note { grid-column: 1 / -1; margin: 0; }
 .hero .kicker { font-weight: 600; opacity: 0.85; }
