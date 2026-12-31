@@ -7,7 +7,7 @@ import { Cover, Icon, IconButton, issueCover, Modal, useGuard, useReads, useShar
 import { SeriesPicker } from './editor.tsx';
 import { day, called, useLookup } from './shared.ts';
 
-export function StoryView({ id, entries, show, here, close, add, edit }: { id: string; entries: Entry[]; show: (id: string) => void; here: boolean; close: () => void; add: () => void; edit: (s: Story) => void }) {
+export function StoryView({ id, entries, show, here, close, edit }: { id: string; entries: Entry[]; show: (id: string) => void; here: boolean; close: () => void; edit: (s: Story) => void }) {
   const { data: s, error } = useApi<Story>(`/api/timeline/story/${id}`);
   const { mark, unmark } = useReads();
   const guard = useGuard();
@@ -30,6 +30,8 @@ export function StoryView({ id, entries, show, here, close, add, edit }: { id: s
   });
   const series = [...new Map(s.parts.flatMap((p) => p.series ?? []).map((x) => [x.id, x])).values()];
   const alone = series.length === 1 && s.parts.every((p) => p.series);
+  const out = series.filter((x) => !x.inLibrary);
+  const collect = () => change({ library: true }, `${out.length === 1 ? out[0]!.name : `${out.length} series`} added to your library`);
   const suggest = (reading: boolean) => change({ reading }, reading ? `${s.title} is on top` : `${s.title} paused`);
   const line = (x: SeriesProgress) => {
     const part = s.parts.findIndex((p) => p.series?.id === x.id), p = s.parts[part]!;
@@ -67,7 +69,7 @@ export function StoryView({ id, entries, show, here, close, add, edit }: { id: s
         {here ? <IconButton icon="pause" label="Pause this story" onClick={() => suggest(false)} /> : (waiting.length > 0 || left.length > 0) && <IconButton icon="play" label="Read this story now" onClick={() => suggest(true)} />}
         {waiting.length > 0 ? <IconButton icon="check" label={waiting.length === 1 ? 'Mark the last one read' : 'Mark all read'} onClick={() => mark(waiting, `${s.title}: marked read`)} /> : read.length > 0 && <button className="button act pick-check" aria-pressed="true" aria-label="Mark all unread" title="Mark all unread" onClick={(e) => { if (e.detail < 2) void unmark(read, `${s.title}: marked unread`); }}><Icon name="check" /></button>}
         {(s.passed || s.items.some((i) => !i.read)) && <button className="button act pick-skip" aria-pressed={s.passed} aria-label={s.passed ? "Don't skip this story" : 'Skip this story'} title={s.passed ? "Don't skip this story" : 'Skip this story'} onClick={(e) => { if (e.detail < 2) void pass(!s.passed); }}><Icon name="skip" /></button>}
-        <IconButton icon="plus" label="Add a story after this" onClick={add} />
+        {out.length > 0 && <IconButton icon="plus" label="Add to library" onClick={collect} />}
         <IconButton icon="edit" label="Edit" onClick={() => edit(s)} />
         <IconButton icon="bin" label="Remove from the timeline" onClick={remove} />
       </div>

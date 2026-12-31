@@ -57,6 +57,13 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
     });
     return { undo };
   }
+  /** Every series of a story joins the library. None of them starts by that, and a status one still had stays. */
+  function collect(id: string) {
+    const { list } = look().items(entry(id));
+    const undo = before(id, list);
+    db.transaction(() => { for (const s of new Set(list.flatMap((i) => i.series ?? []))) if (!s.mine) setSeries(s, s.hold); });
+    return { undo };
+  }
   /** A series got another status: the stories you started or put aside by hand go along. */
   function followSeries(key: number, on: boolean) {
     const { items, byId } = look();
@@ -94,6 +101,6 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
       putStandings(db, b.series);
     });
   }
-  return { begin, started, lastRead, startOrPause, status, followSeries, advance, putBack };
+  return { begin, started, lastRead, startOrPause, status, collect, followSeries, advance, putBack };
 }
 export type Wishes = ReturnType<typeof createWishes>;

@@ -22,13 +22,13 @@ export function SeriesPicker({ start = '', pick }: { start?: string; pick: (s: F
 
 interface Chosen { /** Which part of the story it was. */ from?: number; series: number; name: string; year: number | null; numbers: string }
 /** Adds a story of yours, or changes any story. */
-export function Editor({ publisher, page, after: follow, edit, onClose, done }: { publisher: Publisher; page: Page; after?: string; edit?: Story; onClose: () => void; done: (id: string) => void }) {
+export function Editor({ publisher, page, edit, onClose, done }: { publisher: Publisher; page: Page; edit?: Story; onClose: () => void; done: (id: string) => void }) {
   const { say } = useShared();
   const [title, setTitle] = useState(edit?.title ?? '');
   const [about, setAbout] = useState(edit?.about ?? '');
   const [how, setHow] = useState(edit?.how ?? '');
-  const [lane, setLane] = useState(edit?.lane ?? page.entries.find((e) => e.id === (follow ?? page.reading[0]?.entry))?.lane ?? (publisher === 'dc' ? 'p' : 'm'));
-  const [after, setAfter] = useState<string | null>(edit ? (page.entries.find((e) => e.id === edit.own?.after)?.id ?? page.entries[page.entries.findIndex((e) => e.id === edit.id) - 1]?.id ?? '') : (follow ?? null));
+  const [lane, setLane] = useState(edit?.lane ?? page.entries.find((e) => e.id === page.reading[0]?.entry)?.lane ?? (publisher === 'dc' ? 'p' : 'm'));
+  const [after, setAfter] = useState<string | null>(edit ? (page.entries.find((e) => e.id === edit.own?.after)?.id ?? page.entries[page.entries.findIndex((e) => e.id === edit.id) - 1]?.id ?? '') : null);
   const [parts, setParts] = useState<Chosen[]>(edit ? edit.parts.map((p, from) => ({ from, series: p.series?.id ?? 0, name: p.name, year: p.year ?? p.series?.year ?? null, numbers: p.written })) : []);
   const [picking, setPicking] = useState(!edit);
   const [error, setError] = useState('');
