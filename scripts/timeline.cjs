@@ -118,11 +118,13 @@ const SECTION={'A new century':'Nu Marvel','A bigger multiverse':'Infinite Front
 const TIMELESS={'marvel-uxm1':{title:'Ultimate X-Men, The Tomorrow People',plain:false,years:[2001,2002],by:'Mark Millar, Geoff Johns, Adam Kubert, Andy Kubert',how:'#1–6 are a complete first story. #½ is a separate short story by Geoff Johns.',runs:[[0,'1 2 3 4 5 6 ½']]},
 'marvel-uxm2':{title:'Ultimate X-Men, World Tour',plain:false,years:[2002,2002],by:'Mark Millar, Chuck Austen, Adam Kubert, Chris Bachalo, Esad Ribić',about:'A trip around the world brings the X-Men face to face with Professor X’s past.',how:'Read Return to Weapon X first. #13–14 are a separate story about Gambit, by another team.',parts:[['Ultimate X-Men',2001]],runs:[[0,'13 14 15 16 17 18 19 20']]},
 'marvel-newx':{title:'New X-Men, E Is for Extinction / Imperial',plain:false,years:[2001,2002],by:'Grant Morrison, Frank Quitely, Ethan Van Sciver, Igor Kordey and others',how:'Easy to start here. The Annual goes after #116. The art changes often: Quitely’s issues are superb, others are rougher.',runs:[[0,'114 115 116'],[1,'2001'],[0,'117 118 119 120 121 122 123 124 125 126']]},'dc-tj':{how:'Read The Killing Joke and Under the Red Hood first. Sits a little outside the main continuity.'},'marvel-smls':{about:'Peter Parker ages in real time from the 1960s on.'},'marvel-inv':{how:'Start of the second Ultimate line. It opens in 616.'},'marvel-inc':{about:'Miles Morales visits the Ultimate universe of 6160.'},'marvel-fin':{about:'A farewell to the Ultimate universe of 6160.'},
-'marvel-dmd99':{about:'The Doom of 2099 travels back to face the Doom of the present.'},'marvel-cap25':{about:'Chip Zdarsky’s Captain America.'},'marvel-av26':{about:'Chip Zdarsky’s Avengers.'},'marvel-dd':{how:'Easy to start here. The story ends in Devil’s Reign. Drawn by the artist of the 2024 Ultimate Spider-Man.'},
+'marvel-dmd99':{about:'The Doom of 2099 travels back to face the Doom of the present.'},'marvel-cap25':{about:'Chip Zdarsky’s Captain America.',runs:[[0,'1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18']]},'marvel-av26':{about:'Chip Zdarsky’s Avengers.'},'marvel-dd':{how:'Easy to start here. The story ends in Devil’s Reign. Drawn by the artist of the 2024 Ultimate Spider-Man.'},
 'marvel-immx':{how:'Read Hickman’s X-Men first, up to Inferno. #5–7 run alongside A.X.E.: Judgment Day. Pause after #10 for Sins of Sinister. The story ends in Fall of the House of X.'},
 'dc-wyo':{about:'Two stories told in turns: Diana’s present, and her origin.',how:'Read the issues in number order. The Lies is the present. Year One, in the even issues from #2 to #14, is the origin.'},
 'dc-h2':{how:'The sequel to Hush, so read that first. This is the first half, and it stops on a cliffhanger.'},'dc-bf':{how:'Easy to start here.'},'dc-fire':{how:'Easy to start here, no other reading needed. 15 issues.'},'dc-aga':{how:'12 issues. Read the Absolute Black Canary one-shot between #6 and #7.'},'dc-aca':{how:'Read some Absolute Batman first. 12 issues.'},
-'dc-su8':{title:'Superman',about:'Superman after Kingdom of Zod.'},'dc-ab5':{title:'Absolute Batman'}};
+'dc-su8':{title:'Superman',about:'Superman after Kingdom of Zod.'},'dc-ab5':{title:'Absolute Batman'},
+// The Secret Files issue reads before #1.
+'dc-pe':{runs:[[1,'1'],[0,'1 2 3 4 5 6 7']]}};
 // Notes that pointed at a neighbour, a volume or a part number, which are not the same here.
 const NOTE={'marvel-e99':['The one-shots just below fit','The 2099 one-shots of 2019 fit'],'marvel-gwen':['the Spider-Verse entry just above','the Spider-Verse story'],'marvel-miles3':['the event just above','Cataclysm'],'dc-bnrb':['the Batman story just above','Batman, Death of the Family'],
 'marvel-ddb3':['Read Vols. 1 and 2 first.','Read The Widow first.'],'marvel-jms2c':['Read Vols. 1 and 2 first.','Read the stories before it first.'],'marvel-jms4':['Fine to read without Vols. 3 and 4.','It can be read without Sins Past and The Other.'],
@@ -170,8 +172,8 @@ const REWORD={
 'dc-aqc':[[', so you can skip it.','.']],
 'dc-inc3':[['The Special is an optional set of','The Special is a set of']],
 'dc-ss1c':[[', so you can skip it.','.']],
-'dc-jty1':[['You can skip #101–105, a short quiet stretch after it.','#101–105, a short quiet stretch after it, aren’t in this timeline.']],
-'dc-jty2':[[', and skip the other tie-ins. You can also skip #118–124: Failsafe, at #125, is a fresh start.','. #118–124 aren’t in this timeline; Failsafe, at #125, is a fresh start.']],
+'dc-jty1':[['You can skip #101–105, a short quiet stretch after it.','#101–105, a short quiet stretch, come after it.']],
+'dc-jty2':[[', and skip the other tie-ins. You can also skip #118–124: Failsafe, at #125, is a fresh start.','. #118–124 come after it; Failsafe, at #125, is a fresh start.']],
 'dc-bz3':[['are an optional side story.','are a side story.']]};
 // Stories told apart by hand, and the one each was part of.
 const BEFORE={'marvel-uxm1b':'marvel-uxm1','marvel-uxm2b':'marvel-uxm2','marvel-uwar':'marvel-uxm2','marvel-uxm2c':'marvel-uxm2'};
