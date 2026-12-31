@@ -1,3 +1,4 @@
+import type { Hold, ShelfSeries } from './contract.ts';
 import type { Read } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromFurthestRead } from './ranges.ts';
@@ -13,7 +14,7 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
   const { db } = state;
 
   /** The series in your library, latest activity first, each with what comes next. */
-  function shelf() {
+  function shelf(): ShelfSeries[] {
     const series = [...state.series().values()].filter((s) => s.mine).sort((a, b) => b.updatedAt - a.updatedAt);
     const [reads, skips] = [state.reads(), state.skipped()];
     return series.map(({ mine: _, syncedAt: __, ...s }) => {
@@ -21,7 +22,7 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
       const waiting = (i: { id: number }) => !reads.has(i.id) && !skips.has(i.id);
       // Next is the first one waiting after the last one read, or else a gap left behind.
       const next = fromFurthestRead(list, (i) => reads.has(i.id)).find(waiting);
-      return { ...s, ...tally(list, reads, skips), coverId: (list.find((i) => i.hasCover) ?? list[0])?.id ?? null, nextId: next?.id ?? null, nextNumber: next?.number ?? null };
+      return { ...s, hold: s.hold as Hold, ...tally(list, reads, skips), coverId: (list.find((i) => i.hasCover) ?? list[0])?.id ?? null, nextId: next?.id ?? null, nextNumber: next?.number ?? null };
     });
   }
 

@@ -1,3 +1,4 @@
+import type { NextIssue, ReadingCard } from '../contract.ts';
 import type { Listed, SeriesRow } from '../state.ts';
 import { lately, waiting, waits } from './match.ts';
 import { linkKey } from './order.ts';
@@ -11,7 +12,7 @@ interface Log { reads: ReadonlyMap<number, number>; skipped: ReadonlySet<number>
  * What to read: a card for each thing you are reading, one for the first unread issue of the whole order when no other card
  * shows it, and, with a single card, what comes after it.
  */
-export function suggest<S extends Story>(all: S[], { reads, skipped, links, issuesOf }: Log) {
+export function suggest<S extends Story>(all: S[], { reads, skipped, links, issuesOf }: Log): { reading: ReadingCard[]; direct: ReadingCard | null; then: NextIssue[] } {
   const status = new Map<SeriesRow, 'reading' | 'aside' | ''>();
   /** As on the shelf: reading, set aside (paused, dropped, wrapped or removed), or neither. */
   const statusOf = (s: SeriesRow) => {

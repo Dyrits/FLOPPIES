@@ -1,4 +1,5 @@
 import { around } from '../chains.ts';
+import type { Hold, MapData, StoryDetails, TimelinePage } from '../contract.ts';
 import { ranges } from '../ranges.ts';
 import type { SeriesRow } from '../state.ts';
 import { tally } from '../status.ts';
@@ -29,7 +30,7 @@ export function createViews({ shipped, entriesOf, entry, publisherOf }: Order, {
     return `${p.name}${began ? ` (${began})` : ''}${p.writers ? ` by ${p.writers}` : ''} #${ranges(mine.map((i) => i.number))}${years ? ` (${years})` : ''}`;
   });
 
-  function page(publisher: Publisher) {
+  function page(publisher: Publisher): TimelinePage {
     const { items, links, reads, skipped } = look();
     const { name, lanes, map, sections, sources } = TIMELINE[publisher];
     const passed = noted('passed');
@@ -42,24 +43,24 @@ export function createViews({ shipped, entriesOf, entry, publisherOf }: Order, {
     });
     type Story = (typeof all)[number];
     return {
-      name, lanes, map, sections, sources, gone: shipped[publisher].filter((e) => note(`gone:${e.id}`)).map((e) => ({ id: e.id, title: note<Edit>(`edit:${e.id}`)?.title ?? e.title })), ...suggest(all, { reads, skipped, links, issuesOf }),
+      name, lanes, map: map as MapData, sections, sources: sources as [string, string][], gone: shipped[publisher].filter((e) => note(`gone:${e.id}`)).map((e) => ({ id: e.id, title: note<Edit>(`edit:${e.id}`)?.title ?? e.title })), ...suggest(all, { reads, skipped, links, issuesOf }),
       entries: all.map(({ e, list, used, read, passed, finished }) => ({
         id: e.id, section: e.section, lane: e.lane, also: e.also ?? [], title: e.title, by: e.by, about: e.about, how: e.how ?? '', year: e.years[0] || Number(span(list).slice(0, 4)) || null,
         issues: described(e, list, used), total: list.length, read, finished, passed, out: list.some((i) => i.out), sale: e.out && e.out > today() ? e.out : null,
       })),
     };
   }
-  function story(id: string) {
+  function story(id: string): StoryDetails {
     const e = entry(id);
     const { items, links, reads, skipped } = look();
     const { list, used } = items(e);
     const counts = (s: SeriesRow) => {
       const all = issuesOf(s).inOrder;
-      return { hold: s.hold, inLibrary: s.mine, ...tally(all, reads, skipped) };
+      return { hold: s.hold as Hold, inLibrary: s.mine, ...tally(all, reads, skipped) };
     };
     return {
       id, publisher: publisherOf(id), title: e.title, when: e.when || span(list), by: e.by, about: e.about, how: e.how ?? '', main: Boolean(e.main), lane: e.lane, passed: Boolean(note(`passed:${id}`)),
-      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? e.next : null, own: e.own ?? null, edited: Boolean(e.edited), ...around(id, (other) => Boolean(note(`gone:${other}`))),
+      out: e.out ?? null, coming: e.next && e.next[1]! > today() ? (e.next as [string, string]) : null, own: e.own ?? null, edited: Boolean(e.edited), ...around(id, (other) => Boolean(note(`gone:${other}`))),
       parts: e.parts.map((p, part) => {
         const s = used.get(part);
         const mine = list.filter((i) => i.part === part);

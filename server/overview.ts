@@ -1,3 +1,4 @@
+import type { Stats } from './contract.ts';
 import { type createPeople, rank } from './people.ts';
 import type { State } from './state.ts';
 import type { createTimeline } from './timeline.ts';
@@ -9,7 +10,7 @@ const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, i.cover
 /** Looking back over the whole log: the statistics, and the copy you can take with you. */
 export function createOverview(state: State, people: ReturnType<typeof createPeople>, timeline: ReturnType<typeof createTimeline>) {
   const { db } = state;
-  function stats() {
+  function stats(): Stats {
     const [reads, owners, series] = [state.reads(), state.ownersOfReads(), state.series()];
     const known = [...reads].flatMap(([issue, all]) => { const s = series.get(owners.get(issue) ?? 0); return s ? [{ s, n: all.length }] : []; });
     const ids = new Map(known.map(({ s }) => [`${s.name} (${s.year})`, s.id]));

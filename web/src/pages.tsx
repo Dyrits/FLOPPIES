@@ -1,11 +1,11 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
+import type { Bar, FoundSeries as Found, Known, Stats as Figures } from '../../server/contract.ts';
 import { CHANGED, plural, type ShelfSeries, useApi } from './api.ts';
 import { finder } from './find.ts';
 import { type Entry, type Page, startWith } from './timeline.tsx';
 import { Cover, issueCover, Pills, Wait } from './ui.tsx';
 
-interface Found { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; language: string; count: number; inLibrary: boolean }
 /** In the header of every page. */
 export function SearchBox() {
   const [path, go] = useLocation();
@@ -37,7 +37,6 @@ export function Search() {
   );
 }
 
-interface Known { name: string; role: 'writers' | 'artists' | 'characters'; series: { id: number; name: string; year: number | null; issue: number; n: number }[] }
 const TITLE = { writers: 'Written by', artists: 'Drawn by', characters: 'With' };
 const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const creditedTo = (names: string, q: string) => names.split(/, | and /).some((n) => plain(n) === q || plain(n).endsWith(` ${q}`));
@@ -65,9 +64,8 @@ function Stories({ list }: { list: { e: Entry; p: Page }[] }) {
 }
 
 const matches = (q: string, ...fields: (string | null)[]) => {
-  const simple = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const text = simple(fields.filter(Boolean).join(' '));
-  return simple(q).split(/\s+/).every((w) => text.includes(w));
+  const text = plain(fields.filter(Boolean).join(' '));
+  return plain(q).split(/\s+/).every((w) => text.includes(w));
 };
 function MySeries({ q }: { q: string }) {
   const { data } = useApi<ShelfSeries[]>('/api/series');
@@ -91,9 +89,8 @@ function ComicResults({ q, known }: { q: string; known: boolean }) {
         : <section><h2>Series</h2>{rows(data.best)}{data.more.length > 0 && <details key={q + language} className="more"><summary className="button">{data.more.length} more with a similar title</summary>{rows(data.more)}</details>}</section>}</>;
 }
 
-type Bar = { label: string; n: number; id?: number };
 export function Stats() {
-  const { data, error } = useApi<{ issues: number; series: Bar[]; publishers: Bar[]; characters: Bar[]; writers: Bar[]; artists: Bar[]; known: number; all: number }>('/api/stats');
+  const { data, error } = useApi<Figures>('/api/stats');
   // Names come in on their own.
   const waiting = data ? data.all - data.known : 0;
   useEffect(() => {

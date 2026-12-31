@@ -1,4 +1,4 @@
-import type { TIMELINE } from '../timeline-data.ts';
+import type { Publisher, StoryItem } from '../contract.ts';
 import type { SeriesRow } from '../state.ts';
 import type { Step } from '../ranges.ts';
 import type { Standing } from '../status.ts';
@@ -13,7 +13,7 @@ export interface TimelineEntry {
 export interface TimelineData {
   name: string; lanes: { key: string; name: string; color: string; x: number }[]; map: unknown; sections: { title: string; lead: string; lanes: string[] }[]; entries: TimelineEntry[]; sources: string[][];
 }
-export type Publisher = keyof typeof TIMELINE;
+export type { Publisher };
 /** One of your own entries, as stored. A part is [series name, year, series id, issue numbers, 1 when new issues join it, writers]. */
 export type OwnPart = [name: string, year: number | null, series: number, numbers: string, open: 0 | 1, writers?: string];
 export interface OwnRow { id: number; publisher: Publisher; after: string; lane: string; title: string; main: number; about: string; parts: string }
@@ -22,9 +22,8 @@ export interface Part { name: string; year: number | null; began?: number; write
 export interface Entry extends Omit<TimelineEntry, 'parts' | 'runs'> { parts: Part[]; list: Step[]; own?: { id: number; after: string }; edited?: boolean; /** What it was put after, if that was your choice. */ after?: string }
 /** What you changed in a story that came with the app. The rest still follows the app. */
 export interface Edit { title?: string; about?: string; how?: string; lane?: string; after?: string; issues?: { parts: Part[]; list: Step[]; open: boolean } }
-export interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
 /** `series` is null while nothing is found. `lost` means looked for in vain, though the rest of the story was found. */
-export interface Placed extends Item { /** When it went on sale, or else its cover date. */ sold: string | null; series: SeriesRow | null; lost: boolean }
+export interface Placed extends StoryItem { /** When it went on sale, or else its cover date. */ sold: string | null; series: SeriesRow | null; lost: boolean }
 export interface Link { series: number | null; tried: number }
 /** A story started or put aside by hand, until something in it is read. Everything else follows from the status of its series. */
 export interface Wish { on: boolean; after: number }

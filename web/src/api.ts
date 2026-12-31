@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
-export interface Issue { id: number; seriesId: number; number: string; title: string; coverDate: string | null; storeDate: string | null; skipped: number; hasCover: number; reads: number }
-export interface SeriesInfo { id: number; name: string; year: number | null; yearEnd: number | null; publisher: string | null; type: string | null; language: string; description: string; inLibrary: number; hold: Hold; syncedAt: number }
-export interface Series extends SeriesInfo { issues: Issue[] }
-export type Hold = 'reading' | 'paused' | 'wrapped' | 'dropped' | null;
-export interface ShelfSeries { id: number; name: string; year: number | null; publisher: string | null; hold: Hold; total: number; done: number; skipped: number; coverId: number | null; nextId: number | null; nextNumber: string | null }
+import type { Hold } from '../../server/contract.ts';
+
+export type { Hold, Issue, Series, SeriesInfo, ShelfSeries } from '../../server/contract.ts';
 export type Status = 'want' | 'reading' | 'read' | 'paused' | 'dropped';
 
 

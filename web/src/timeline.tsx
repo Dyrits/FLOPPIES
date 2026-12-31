@@ -1,26 +1,14 @@
 import { type CSSProperties, type FormEvent, type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Redirect, useLocation, useParams } from 'wouter';
-import { call, type Hold, named, plural, type Series, seriesStatus, STATUS, useApi, write } from './api.ts';
-import { finder, type Findable } from './find.ts';
+import type { FoundSeries as Found, Lane, NextIssue as Next, Publisher, ReadingCard as Card, SeriesProgress, StoryDetails as Story, TimelinePage as Page, TimelineStory as Entry } from '../../server/contract.ts';
+import { call, named, plural, type Series, seriesStatus, STATUS, useApi, write } from './api.ts';
+import { finder } from './find.ts';
 import { IssueTile, IssueViewer, type Shown } from './comics.tsx';
 import { Cover, Icon, IconButton, issueCover, Modal, Pills, useReads, useShared, Wait } from './ui.tsx';
 
-type Publisher = 'marvel' | 'dc';
-interface Lane { key: string; name: string; color: string; x: number }
+export type { Entry, Page };
 /** Not one universe but many: each story has a world of its own, so no line runs from one to the next. */
 const apart = (l: Lane) => l.name === 'Other Earths';
-interface MapData {
-  h: number; end: number; Y: Record<string, number>; uni: [string, [number, number][], [string, number, 'start' | 'end', number][]][]; cross: [string, string, number][];
-  box?: { lane: string; a: number; b: number; y: number; h: number; label: string }; years: number[]; from?: number;
-}
-export interface Entry extends Findable { id: string; total: number; read: number; finished: boolean; passed: boolean; out: boolean; sale: string | null }
-interface Next { entry: string; title: string; name: string; part: number; number: string; issue: number | null; hasCover: boolean; tried: boolean }
-interface Card extends Next { read: number; total: number }
-export interface Page { name: string; lanes: Lane[]; map: MapData; sections: { title: string; lead: string; lanes: string[] }[]; sources: [string, string][]; /** Those you removed. */ gone: { id: string; title: string }[]; reading: Card[]; direct: Card | null; then: Next[]; entries: Entry[] }
-interface Status { id: number; name: string; year: number | null; hold: Hold; inLibrary: number; total: number; done: number; skipped: number }
-interface Part { name: string; year: number | null; numbers: string; written: string; /** You chose its series yourself. */ fixed: boolean; series: Status | null; missing: number; tried: boolean; corrected: boolean }
-interface Item { part: number; number: string; issue: number | null; read: number; skipped: boolean; hasCover: boolean; date: string | null; out: boolean }
-interface Story { id: string; title: string; when: string; by: string; about: string; how: string; lane: string; passed: boolean; out: string | null; coming: [string, string] | null; own: { id: number; after: string } | null; edited: boolean; parts: Part[]; items: Item[]; /** The stories it follows, and those that follow it. */ before: string[]; after: string[] }
 
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -274,7 +262,7 @@ function StoryView({ id, entries, show, here, close, add, edit }: { id: string; 
   const series = [...new Map(s.parts.flatMap((p) => p.series ?? []).map((x) => [x.id, x])).values()];
   const alone = series.length === 1 && s.parts.every((p) => p.series);
   const suggest = (reading: boolean) => change({ reading }, reading ? `${s.title} is on top` : `${s.title} paused`);
-  const line = (x: Status) => {
+  const line = (x: SeriesProgress) => {
     const part = s.parts.findIndex((p) => p.series?.id === x.id), p = s.parts[part]!;
     const status = x.inLibrary ? seriesStatus(x) : null;
     const to = (hold: 'reading' | 'paused' | 'dropped', label: string) => change({ series: x.id, hold }, `${x.name}: ${label}`);
@@ -331,7 +319,6 @@ function StoryView({ id, entries, show, here, close, add, edit }: { id: string; 
   );
 }
 
-interface Found { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; count: number }
 function SeriesPicker({ start = '', pick }: { start?: string; pick: (s: Found) => void }) {
   const [q, setQ] = useState(start);
   const input = useRef<HTMLInputElement>(null);

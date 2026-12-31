@@ -57,7 +57,7 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
   }
   /** One of your parts, from a series and what you typed. */
   async function partFrom(series: number, numbers: string, before: OwnPart[] = []): Promise<OwnPart> {
-    const s = (await comics.getSeries(series)) as { id: number; name: string; year: number | null; issues: { id: number; number: string }[] };
+    const s = await comics.getSeries(series);
     const [list, open] = numbersFrom(numbers, s);
     const chosen = new Set(list.split(' '));
     const known = before.find((p) => p[2] === s.id && p[3] === list)?.[5];

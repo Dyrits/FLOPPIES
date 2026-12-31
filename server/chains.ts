@@ -1,8 +1,10 @@
+import type { Publisher } from './contract.ts';
+
 /**
  * Stories that go on in one another, in reading order and without the publisher. Mostly one series by one writer, with the event
  * that its story runs through. A story can be in two: Battle of the Atom comes between the parts of two X-Men series.
  */
-export const CHAINS: Record<'marvel' | 'dc', string[]> = {
+export const CHAINS: Record<Publisher, string[]> = {
   marvel: [
     'usm1 usm1b usm1c usm usix usmb usm3 usm3b usm3c usm4 usm4b usm4c dosm miles1 miles2 miles3 miles3b milesm milesm2 milesm3 ahm1 ahm1b ahm2 ahm2b',
     'uxm1 uxm1b uxm2 uxm2b uwar uxm2c', 'jms jms2 jms2b jms2c jms3 jms3b jms4 omd bnd bndb bndc bndd bnde bndf slott slottb slottc slottd ssm ssmb ssmc',
@@ -27,7 +29,7 @@ export const CHAINS: Record<'marvel' | 'dc', string[]> = {
 /** The stories right before and right after one. One you removed is stepped over. */
 export function around(id: string, gone: (id: string) => boolean = () => false) {
   const publisher = id.split('-')[0];
-  const step = (by: number) => [...new Set((CHAINS[publisher as 'marvel' | 'dc'] ?? []).flatMap((c) => {
+  const step = (by: number) => [...new Set((CHAINS[publisher as Publisher] ?? []).flatMap((c) => {
     const list = c.split(' ').map((k) => `${publisher}-${k}`);
     let at = list.indexOf(id);
     if (at < 0) return [];

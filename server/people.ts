@@ -1,4 +1,5 @@
 import { DAY, MINUTE } from './client.ts';
+import type { Known } from './contract.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import type { Details } from './source.ts';
@@ -59,12 +60,12 @@ export function createPeople(state: State, { details, metron, pace }: { details:
     return { characters: top('characters'), writers: top('writers'), artists: top('artists'), known: all.filter((id) => people.has(id)).length, all: all.length };
   }
   /** What you read by someone, or with a character in it. "Bendis" finds Brian Michael Bendis, but a character needs the whole name. */
-  function named(query: string) {
+  function named(query: string): Known[] {
     const simple = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const q = simple(query);
     if (!q) return [];
     const [reads, owners, series] = [state.reads(), state.ownersOfReads(), state.series()];
-    const found = new Map<string, { name: string; role: 'writers' | 'artists' | 'characters'; n: number; series: Map<number, { issue: number; n: number }> }>();
+    const found = new Map<string, { name: string; role: Known['role']; n: number; series: Map<number, { issue: number; n: number }> }>();
     for (const [issue, p] of state.people()) {
       const owner = owners.get(issue);
       if (!reads.has(issue) || !owner || !series.has(owner)) continue;

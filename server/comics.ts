@@ -1,10 +1,9 @@
+import type { FoundSeries, Issue, Series, SeriesInfo } from './contract.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import { annual, plain } from './ranking.ts';
 import type { Found, Source, SourceSeries } from './source.ts';
 import type { State } from './state.ts';
-
-export interface IssueRow { id: number; seriesId: number; number: string; title: string; coverDate: string | null; storeDate: string | null; skipped: number; hasCover: number; reads: number }
 
 /** Comics come from Metron when Floppies has a login for it, otherwise from the Grand Comics Database. Series keep the source they came from. */
 export function createComics(state: State, gcd: Source, metron: Source | null) {
@@ -46,7 +45,7 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     db.prepare('SELECT id, name, year, year_end AS yearEnd, publisher, type, language, description, in_library AS inLibrary, hold, synced_at AS syncedAt FROM series WHERE id = ?').get(id);
   const issuesOf = (id: number) => {
     const [reads, skipped] = [state.reads(), state.skipped()];
-    return state.list(id).map((i): IssueRow => ({
+    return state.list(id).map((i): Issue => ({
       id: i.id, seriesId: id, number: i.number, title: i.title, coverDate: i.date, storeDate: i.store, skipped: Number(skipped.has(i.id)), hasCover: Number(i.hasCover), reads: reads.get(i.id)?.length ?? 0,
     }));
   };
@@ -64,7 +63,7 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     const to = issuesOf(id);
     const plain = (n: string) => n.trim().toLowerCase().replace(/^0+(?=\d)/, '');
     const match = new Map(to.map((i) => [plain(i.number), i.id]));
-    const target = (i: IssueRow) => (from.length === 1 && to.length === 1 ? to[0]!.id : match.get(plain(i.number)));
+    const target = (i: Issue) => (from.length === 1 && to.length === 1 ? to[0]!.id : match.get(plain(i.number)));
     if (marked.some((i) => !target(i))) return;
     for (const i of marked) {
       db.prepare("UPDATE reads SET ref = ? WHERE kind = 'issue' AND ref = ?").run(String(target(i)), String(i.id));
@@ -75,7 +74,7 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     db.prepare('UPDATE series SET in_library = 0, hold = NULL WHERE id = ?').run(gcdId!);
   }
 
-  async function getSeries(id: number, fresh = false): Promise<unknown> {
+  async function getSeries(id: number, fresh = false): Promise<Series> {
     const known = seriesRow(id);
     if (metron && known?.inLibrary && !fromMetron(id)) {
       // Followed since before Metron. If Metron has it too, answer with that copy: the page follows its id.
@@ -86,7 +85,7 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
       }
     }
     if (fresh || !known) await sync(id, fresh);
-    return { ...seriesRow(id), issues: issuesOf(id) };
+    return { ...(seriesRow(id) as unknown as SeriesInfo), issues: issuesOf(id) };
   }
 
   /** New cover links for a series whose links expired. At most once every five minutes, however many covers ask. */
@@ -95,9 +94,9 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     if (row && Date.now() - row.syncedAt > 5 * 60_000) await sync(seriesId, true);
   }
 
-  async function search(name: string, language: string) {
+  async function search(name: string, language: string): Promise<{ best: FoundSeries[]; more: FoundSeries[] }> {
     const { best, more } = await main.search(name, language);
-    const show = ({ gcdId, ...s }: Found) => ({ ...s, inLibrary: [s.id, gcdId].some((id) => id && state.series().get(id)?.mine) });
+    const show = ({ gcdId, ...s }: Found) => ({ ...s, inLibrary: [s.id, gcdId].some((id) => Boolean(id && state.series().get(id)?.mine)) });
     return { best: best.map(show), more: more.map(show) };
   }
 
