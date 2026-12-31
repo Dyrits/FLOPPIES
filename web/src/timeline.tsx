@@ -430,7 +430,7 @@ function PublisherSwitch({ publisher, onChange }: { publisher: Publisher; onChan
   return (
     <div className="pills publishers" role="group" aria-label="Publisher">
       {PUBLISHERS.map(([id, name, logo]) => (
-        <button key={id} className={`pill ${id}`} aria-pressed={id === publisher} aria-label={name} title={name} onClick={() => onChange(id)}>{logo}</button>
+        <button key={id} className={id} aria-pressed={id === publisher} aria-label={name} title={name} onClick={() => onChange(id)}>{logo}</button>
       ))}
     </div>
   );
