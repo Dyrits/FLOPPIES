@@ -560,3 +560,10 @@ test('an issue that grew into a story stays in it when you change another part',
   assert.deepEqual([item.issue, Boolean(item.read)], [METRON + 131030, true]);
   own.close();
 });
+
+test('no section or story is called optional, and none is to be skipped', () => {
+  for (const { entries, sections } of Object.values(TIMELINE)) {
+    const said = [...sections.flatMap((s) => [s.title, s.lead]), ...entries.flatMap((e) => [e.title, e.about, e.how ?? ''])];
+    for (const words of said) assert.doesNotMatch(words, /\boptional\b|\bskip(s|ped|pable|ping)?\b|not (needed|essential)/i, words);
+  }
+});

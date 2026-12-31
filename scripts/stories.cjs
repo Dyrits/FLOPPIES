@@ -9,7 +9,7 @@ const SPLIT={
  ['','The Ultimates, Super-Human','0:1-6','','Homeland Security follows on directly.'],
  ['ult1b','The Ultimates, Homeland Security','0:7-13','The team comes together, and learns who it is really up against.','Read Super-Human first. The Ultimates 2 comes further down.']],
 'marvel-ult2':[
- ['','The Ultimates 2, Gods and Monsters','0:1-6 1:1','','The direct sequel to The Ultimates. The Annual is optional.'],
+ ['','The Ultimates 2, Gods and Monsters','0:1-6 1:1','','The direct sequel to The Ultimates.'],
  ['ult2b','The Ultimates 2, Grand Theft America','0:7-13','There is a traitor on the team, and the country pays for it.','Read Gods and Monsters first. The end of Millar’s story.']],
 'marvel-ddb3':[
  ['','Daredevil, Golden Age / Decalogue','0:66-75','An old crime lord gets out of prison, and the people of Hell’s Kitchen talk about their guardian.','Read The Widow first.'],
@@ -28,7 +28,7 @@ const SPLIT={
  ['','Hawkeye, My Life as a Weapon / Little Hits','0:1-11'],
  ['hawkb','Hawkeye, L.A. Woman / Rio Bravo','0:12-22','Kate heads west, Clint’s brother turns up, and the Tracksuits come for the building.','Read Little Hits first. The two stories take turns, so keep to number order.']],
 'marvel-milesm':[
- ['','Spider-Man, Civil War II','0:1-11','','Read it after Secret Wars. Same writer as his first series. #6–10 tie into Civil War II, which you can skip.'],
+ ['','Spider-Man, Civil War II','0:1-11','','Read it after Secret Wars. Same writer as his first series. #6–10 tie into Civil War II.'],
  ['milesm2','Spider-Man, Sitting in a Tree','0:12-21','Miles follows his father to another world, and meets Spider-Gwen.','#12–14 cross over with Spider-Gwen #16–18.'],
  ['milesm3','Spider-Man, Sinister Six Reborn','0:234-240','His uncle has a new team and an old plan.','The numbering jumps from #21 to #234. The end of Bendis’s run.']],
 'marvel-bwid':[
@@ -72,7 +72,7 @@ const SPLIT={
  ['usm1b','Ultimate Spider-Man, Double Trouble / Legacy','0:14-27','Doctor Octopus and Kraven come for Peter, and so does the Green Goblin.','Read Power and Responsibility / Learning Curve first.'],
  ['usm1c','Ultimate Spider-Man, Public Scrutiny / Venom','0:28-39,½','Someone is ruining Spider-Man’s name, and an old friend has something to show Peter.','Read Double Trouble / Legacy first. #½ is a short extra.']],
 'marvel-ddb':[
- ['','Daredevil, Wake Up / Underboss','0:16-19,26-31','','#16–19 are Wake Up, a separate story in David Mack’s experimental style; skip to #26 if it isn’t for you.'],
+ ['','Daredevil, Wake Up / Underboss','0:16-19,26-31','','#16–19 are Wake Up, a separate story in David Mack’s experimental style.'],
  ['ddb1b','Daredevil, Out / The Trial of the Century','0:32-40','A newspaper learns who Daredevil is.','Read Underboss first.']],
 'marvel-wff':[
  ['','Fantastic Four, Imaginauts / Unthinkable','0:60-70,500-502','','Easy to start here. The numbering jumps from #70 to #500 because Marvel went back to the original series’ count.'],
@@ -80,7 +80,7 @@ const SPLIT={
  ['wffc','Fantastic Four, Disassembled / Rising Storm','0:514-524','The family tries to find its way back, just as Galactus takes an interest.','The end of the run.']],
 'marvel-ddb2':[
  ['','Daredevil, Lowlife / Hardcore','0:41-50'],
- ['ddb2b','Daredevil, The King of Hell’s Kitchen / The Widow','0:56-65','Matt has changed the rules of his neighbourhood, and the bill arrives.','Read Hardcore first. #51–55 are a separate story that you can skip.']],
+ ['ddb2b','Daredevil, The King of Hell’s Kitchen / The Widow','0:56-65','Matt has changed the rules of his neighbourhood, and the bill arrives.','Read Hardcore first. #51–55 are a separate story.']],
 'marvel-usm':[
  ['','Ultimate Spider-Man, Irresponsible / Cats & Kings','0:40-45,47-53','A new mutant, a new thief and an old crime lord.','#46 is left out here because it opens Ultimate Six.'],
  ['usix','Ultimate Six','0:46 1:1-7','Five of the worst people Peter has met get out of prison, and they want a sixth.','Read Irresponsible / Cats & Kings up to #45 and The Ultimates first. Ultimate Spider-Man #46 is the prologue.'],
@@ -182,7 +182,7 @@ const SPLIT={
  ['','Peter Parker: The Spectacular Spider-Man, Into the Twilight / Most Wanted','0:1-6,297-300','','The numbering jumps from #6 to #297.'],
  ['specsb','Peter Parker: The Spectacular Spider-Man, Amazing Fantasy / Coming Home','0:301-310','A trip through time, and a last, quiet goodbye.','#310 is the ending. By the writer of Life Story.']],
 'marvel-venom':[
- ['','Venom, Rex / The Abyss','0:1-15','','Easy to start here. #13–15 tie into War of the Realms and can be skipped.'],
+ ['','Venom, Rex / The Abyss','0:1-15','','Easy to start here. #13–15 tie into War of the Realms.'],
  ['venomb','Venom, Absolute Carnage','0:16 1:1 0:17 1:2 0:18 1:3 0:19 1:4 0:20 1:5','Carnage wants everyone who ever wore a symbiote.','Read Rex / The Abyss first. The two series take turns.']],
 'marvel-venom2':[
  ['','Venom, Venom Island / Venom Beyond','0:21-30','An island with bad memories, then a world where things went differently.','Read Absolute Carnage first.'],
@@ -221,7 +221,7 @@ const SPLIT={
  ['','Immortal X-Men (Part 1)','0:1-10','','Read Hickman’s X-Men first, up to Inferno. #5–7 run alongside A.X.E.: Judgment Day. Leads straight into Sins of Sinister.'],
  ['immx2','Immortal X-Men (Part 2)','0:11-18','The Quiet Council deals with what Sinister did, and then with the end of Krakoa.','Read Sins of Sinister first. The story ends in Fall of the House of X.']],
 'marvel-xred':[
- ['','X-Men Red (Part 1)','0:1-10','','Read alongside Immortal X-Men, if you like that one. #5–7 run alongside A.X.E.: Judgment Day.'],
+ ['','X-Men Red (Part 1)','0:1-10','','Read alongside Immortal X-Men. #5–7 run alongside A.X.E.: Judgment Day.'],
  ['xred2','X-Men Red (Part 2)','0:11-18','Mars goes to war with itself.','Read Sins of Sinister first.']],
 'marvel-ff22':[
  ['','Fantastic Four, Whatever Happened to the Fantastic Four? / Four Stories About Hope','0:1-11','','Easy to start here.'],
@@ -241,11 +241,11 @@ const SPLIT={
  ['omac','Countdown to Infinite Crisis and The OMAC Project','0:1 1:1-3 2:219 3:829 4:642 5:219 1:4-6','A murder, a spy satellite, and a choice that divides Superman, Batman and Wonder Woman.','The one lead-in not to miss. Superman #219 to Wonder Woman #219 are the story Sacrifice, which goes between The OMAC Project #3 and #4.'],
  ['vu','Villains United','6:1-6','Almost every villain joins one society. Six of them refuse.','Leads into Secret Six.'],
  ['dov','Day of Vengeance','3:826 4:639 2:216 7:1-6','The Spectre sets out to destroy all magic, and a handful of misfits try to stop him.','Action Comics #826, Adventures of Superman #639 and Superman #216 are the prologue.'],
- ['rtw','Rann-Thanagar War','8:1-6','Two planets go to war, and Earth’s space heroes are caught in the middle.','The easiest of the lead-ins to skip.'],
+ ['rtw','Rann-Thanagar War','8:1-6','Two planets go to war, and Earth’s space heroes are caught in the middle.','The lead-in set mostly in space.'],
  ['jlacc','JLA, Crisis of Conscience','9:115-119','The League’s old secret comes out.','Read Identity Crisis first.'],
- ['','Infinite Crisis','10:1-7 11:1 12:1 13:1 14:1 15:1','','Read The OMAC Project first; the other lead-ins above are optional. You can pause after #3 for Gotham Central, Sunday Bloody Sunday / Corrigan II. The specials can be read between #5 and #7, or after.']],
+ ['','Infinite Crisis','10:1-7 11:1 12:1 13:1 14:1 15:1','','Read The OMAC Project first; the other lead-ins above feed into it too. You can pause after #3 for Gotham Central, Sunday Bloody Sunday / Corrigan II. The specials can be read between #5 and #7, or after.']],
 'dc-tk':[
- ['','Batman, I Am Gotham / Night of the Monster Men','0:1 1:1-8','','Readers are split on this run. #7–8 are part of a crossover you can skip.'],
+ ['','Batman, I Am Gotham / Night of the Monster Men','0:1 1:1-8','','Readers are split on this run. #7–8 are part of a crossover.'],
  ['tk2','Batman, I Am Suicide / I Am Bane','1:9-15 2:1 1:16-20,23-24','Batman breaks into the prison of a man who won’t forgive it.','Read I Am Gotham first. The Button goes between #20 and #23.']],
 'dc-sprc':[
  ['','Superman, Black Dawn / Breaking Point','0:20-32'],
