@@ -107,7 +107,7 @@ a.tile:hover .cover, .tile > a:hover .cover, .pick:hover:not(:disabled) .cover, 
 .act .play, .act .plus { color: light-dark(#13803f, #5fd38d); }
 .act .play { fill: currentColor; }
 .act .pause { color: light-dark(#b36b00, #ffc14d); stroke-width: 3; }
-.act .check { color: light-dark(#1f5fd0, #8db4ff); stroke-width: 2.6; }
+.act .check, .act .upto { color: light-dark(#1f5fd0, #8db4ff); stroke-width: 2.6; }
 .act .drop { color: light-dark(#7a3fc4, #c5a0ff); }
 .act .skip { color: light-dark(#0b7285, #66d0e0); }
 .solid { fill: currentColor; }
