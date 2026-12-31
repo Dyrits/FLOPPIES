@@ -208,7 +208,7 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  const OWN={dc:[['d55','(DCeased) Earth-55','#7bc41c','dceased-2019 dceased-the-unkillables-2020 dceased-hope-at-worlds-end-2020 dceased-dead-planet-2020 dceased-war-of-the-undead-gods-2022'],
   ['wk','White Knight','#b45cff','wk cwk batman-white-knight-presents-harley-quinn-2020 bwk'],['mil','(Milestone) Earth-93','#f5b700','static-2021 icon-rocket-2021 hardware-2021'],
   ['dks','(Dark Knights of Steel) Earth-118','#b07d4f','dark-knights-of-steel-2021 dark-knights-of-steel-allwinter-2024 dark-knights-of-steel-ii-2026']],
-  marvel:[['max','(MAX) Earth-200111','#b07d4f','pmax pmaxb pmaxc pmaxd pmaxe pmj pmj2 furym punisher-soviet-2019'],['e65','(Spider-Gwen) Earth-65','#ff8a1f','gwen gwen2 gwen2b gwen3']]}[p];
+  marvel:[['max','Earth-200111','#b07d4f','pmax pmaxb pmaxc pmaxd pmaxe pmj pmj2 furym punisher-soviet-2019 wih gfury'],['e65','(Spider-Gwen) Earth-65','#ff8a1f','gwen gwen2 gwen2b gwen3']]}[p];
  // Stories that were on the wrong line: two that stand outside the main continuity, and one that ends a New Earth story.
  const MOVED={dc:{tj:'o',bcw:'o',tlhw:'n'},marvel:{}}[p];
  for(const [key,,,ids] of OWN)for(const id of ids.split(' '))MOVED[id]=key;
