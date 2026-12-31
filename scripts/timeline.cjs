@@ -206,14 +206,16 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  const WORLDS={dc:{f:'Flashpoint',a:'(Absolute) Earth-Alpha',o:'(Alternate) Earths'},marvel:{m:'Earth-616',u:'(Ultimate) Earth-1610',n:'(Ultimate) Earth-6160',f:'(2099) Earth-928',o:'(Alternate) Earths'}}[p];
  // [key, name, colour, stories]
  const OWN={dc:[['d55','(DCeased) Earth-55','#7bc41c','dceased-2019 dceased-the-unkillables-2020 dceased-hope-at-worlds-end-2020 dceased-dead-planet-2020 dceased-war-of-the-undead-gods-2022'],
-  ['wk','White Knight','#8d99ae','wk cwk batman-white-knight-presents-harley-quinn-2020 bwk'],['mil','(Milestone) Earth-93','#f5b700','static-2021 icon-rocket-2021 hardware-2021'],
-  ['dks','(Dark Knights of Steel) Earth-118','#ff5ca8','dark-knights-of-steel-2021 dark-knights-of-steel-allwinter-2024 dark-knights-of-steel-ii-2026']],
-  marvel:[['max','(MAX) Earth-200111','#8d99ae','pmax pmaxb pmaxc pmaxd pmaxe pmj pmj2 furym punisher-soviet-2019'],['e65','(Spider-Gwen) Earth-65','#ff8a1f','gwen gwen2 gwen2b gwen3']]}[p];
+  ['wk','White Knight','#b45cff','wk cwk batman-white-knight-presents-harley-quinn-2020 bwk'],['mil','(Milestone) Earth-93','#f5b700','static-2021 icon-rocket-2021 hardware-2021'],
+  ['dks','(Dark Knights of Steel) Earth-118','#b07d4f','dark-knights-of-steel-2021 dark-knights-of-steel-allwinter-2024 dark-knights-of-steel-ii-2026']],
+  marvel:[['max','(MAX) Earth-200111','#b07d4f','pmax pmaxb pmaxc pmaxd pmaxe pmj pmj2 furym punisher-soviet-2019'],['e65','(Spider-Gwen) Earth-65','#ff8a1f','gwen gwen2 gwen2b gwen3']]}[p];
  // Stories that were on the wrong line: two that stand outside the main continuity, and one that ends a New Earth story.
  const MOVED={dc:{tj:'o',bcw:'o',tlhw:'n'},marvel:{}}[p];
  for(const [key,,,ids] of OWN)for(const id of ids.split(' '))MOVED[id]=key;
  for(const id in MOVED){const e=E.find(o=>o.id===p+'-'+id);if(!e)throw new Error('No such story: '+id);e.lane=MOVED[id]}
- const lanes=Object.entries(T.L).map(([key,[name,color,x]])=>({key,name:WORLDS[key]??name,color,x}));
+ // Colours that differ from the artifact's: the dotted line is the same grey on both maps, and Battleworld is Doom's green.
+ const COLORS={dc:{o:'#8d99ae'},marvel:{o:'#8d99ae',b:'#16a34a',f:'#22d3ee'}}[p];
+ const lanes=Object.entries(T.L).map(([key,[name,color,x]])=>({key,name:WORLDS[key]??name,color:COLORS[key]??color,x}));
  lanes.splice(lanes.findIndex(l=>l.key==='o'),0,...OWN.map(([key,name,color])=>({key,name,color,x:68})));
  // The stretches of years that a line's stories cover.
  const spans=key=>E.filter(e=>e.lane===key).map(e=>[e.years[0],Math.min(e.years[1]+.9,map.end)]).sort((a,b)=>a[0]-b[0]).reduce((all,[a,b])=>{const last=all.at(-1);if(last&&a<=last[1]+.2)last[1]=Math.max(last[1],b);else all.push([a,b]);return all},[]);
