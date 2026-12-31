@@ -5,7 +5,7 @@
 export const CHAINS: Record<'marvel' | 'dc', string[]> = {
   marvel: [
     'usm1 usm1b usm1c usm usix usmb usm3 usm3b usm3c usm4 usm4b usm4c dosm miles1 miles2 miles3 miles3b milesm milesm2 milesm3 ahm1 ahm1b ahm2 ahm2b',
-    'uxm1 uxm1b uxm2 uxm2b uwar uxm2c', 'jms jms2 jms2b jms2c jms3 jms3b jms4 omd bnd bndb bndc bndd bnde bndf slott slottb slottc slottd ssm ssmb ssmc',
+    'uxm1 uxm1b uxm2 uxm2b uwar uxm2c', 'jms jms2 jms2b jms2c jms3 jms3b jms4 omd bnd bndb bndc bndd bnde bndf slott slottb slottc slottd ssm ssmb ssmc sv rg',
     'ddb ddb1b ddb2 ddb2b ddb3 ddb3b ddbru ddbru2 ddbru3', 'newx newx2 newx3', 'alias alias2 alias3', 'ult1 ult1b ult2 ult2b', 'wff wffb wffc', 'pmax pmaxb pmaxc pmaxd pmaxe', 'supp supp2',
     'axm axmb axmc', 'wsol dcap reborn cap602 cap611', 'bna1 bna1b bna1c bna2 bna3 bna3b', 'x23a x23b', 'xf1 xf2 messc xf3 xf4 xf5 xf6 xf7 xf8', 'messc messw secc', 'pwj pwj2', 'ironf ironfb', 'annih conq gotg08 gotg08b timp',
     'nova07 nova07b nova07c timp', 'iim1 iimw iimd', 'dp1 dp2 dp3 dp4 dp5', 'sw swb swc', 'drff ff1 ff1b ff1c ff2 ff2b ff2c', 'pmj pmj2', 'shield shield2', 'uxf uxfb uxfc', 'loki lokib laa', 'prucka pzone',
@@ -15,7 +15,7 @@ export const CHAINS: Record<'marvel' | 'dc', string[]> = {
     'us1 us2 us3 us4', 'bx1 bx2 bx3 bx4', 'ux1 ux2 ux3', 'ul1 ul2 ul3', 'w1 w2',
   ],
   dc: [
-    'tlh dv', 'plan plan2', 'cw1 cw2 cw3', 'gc gcb gcc gcd gc37', 'pe sbsg sb2 sbv', 'sb3 sbm', 'sfk sb5 sbd', 'wwr1 wwr2 wwr3', 'wyo wyb', 'hush h2',
+    'tlh dv tlhw', 'plan plan2', 'cw1 cw2 cw3', 'gc gcb gcc gcd gc37', 'pe sbsg sb2 sbv', 'sb3 sbm', 'sfk sb5 sbd', 'wwr1 wwr2 wwr3', 'wyo wyb', 'hush h2',
     'gl1a glnf glrv glw gl1 glal gl2a glrr glao gl2 glbd gl3 gl4 glbh glend', 'glrc glc1 glc2 glc3 glc4 glc5 glc6', 'jsa jsab jsac', 'sx1 sx2 sx3 sx4', 'gm1 gm1b rip fc gm2 gm2b inc1 inc2 inc3', 'rr1 rr2 rr3', 'bgs1 bgs2', 'gcs1 gcs2',
     'frb fl FP', 'jl1 tw fe dw', 'ss1 ss1b ss1c ss2 ss2b', 'wwa wwb wwc', 'fm fmb', 'bnr bnrb bnrc bnrd', 'aqua aqb aqc', 'am1 rot am2', 'st1 rot', 'eleg bwo1 bwo2', 'nwh1 nwh2 nwh3 gr1 gr2', 'arrow2 arrow2b',
     'tk tk2 tkb tkc tkd tkd2 tkd3 bcw', 'spr sprb sprc sprd', 'fw fw2 fwb fwb2 fwc fwd fwe fwf fwg', 'reb but dc', 'met dm', 'wk cwk bwk', 'jls jlsa jlsb jlsc', 'jty1 jty2', 'fa fab fac', 'nw nw2 nwb nwc', 'wws wws2',
