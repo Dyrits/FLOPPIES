@@ -25,9 +25,9 @@ npx wrangler secret put METRON_TOKEN         # see below
 
 Until the password is set, Floppies shows nothing but a notice. Changing it signs every device out.
 
-Later versions go out with `npm run deploy`, and your log stays. *Export everything* on the Statistics page downloads it: do that now and then, as a backup. `npm run test:cloudflare` runs the tests in Cloudflare's runtime. To try that runtime on your computer, put `LONGBOX_PASSWORD` in `.env` and run `npm run dev:cloudflare`.
+Later versions go out with `npm run deploy`, and your log stays. *Export everything* on the Statistics page downloads it: do that now and then, as a backup. *Restore from a file*, next to it, brings it back. `npm run test:cloudflare` runs the tests in Cloudflare's runtime. To try that runtime on your computer, put `LONGBOX_PASSWORD` in `.env` and run `npm run dev:cloudflare`.
 
-The log on your computer and the one on Cloudflare are separate.
+The log on your computer and the one on Cloudflare are separate. An export of one can be restored into the other.
 
 The app was first called Longbox. The class `Longbox`, `LONGBOX_PASSWORD` and `data/longbox.db` keep that name on purpose. The `name` in `wrangler.jsonc` has to be that of the worker that holds your log: with another one, Cloudflare would start a second app with an empty log.
 
@@ -36,6 +36,12 @@ Cloudflare's free plan allows 5 million rows read a day. So the app reads what i
 ## Your data
 
 Floppies keeps no catalogue of its own to look after. The database (`data/longbox.db` on a computer) holds your reading log, and a copy of the series and covers you opened. The copy can be fetched again, your log can't, so back it up.
+
+An export holds your library, what you read and skipped, also in series you have removed since, and what you changed in the timeline. Restoring only adds: nothing you have is removed or overwritten, so it undoes a loss, not a mistake.
+
+## New issues
+
+Floppies fetches the series in your library again by itself, one at a time: once a day while a series runs, once a month when it ended. One that shows under *New this week* is fetched before its turn. A series you dropped or wrapped yourself is left alone. *Check for new issues* on a series does it right away.
 
 ## The timeline
 
@@ -55,7 +61,7 @@ Metron allows 20 requests a minute and 5,000 a day. A search costs one to four, 
 
 **[Grand Comics Database](https://www.comics.org)** otherwise. It covers the whole world, so there is more to filter out. It allows 30 requests an hour, or 2,000 a day with a free account in `GCD_USERNAME` and `GCD_PASSWORD`.
 
-Series you added before you had Metron move to Metron's copy the next time you open them, with everything you read and skipped. If one issue you read is missing there, the series stays as it was.
+Series you added before you had Metron move to Metron's copy the next time they are opened or fetched again, with everything you read and skipped. If one issue you read is missing there, the series stays as it was.
 
 ## How it fits together
 
@@ -65,9 +71,15 @@ Series you added before you had Metron move to Metron's copy the next time you o
 | `server/client.ts` | How both are asked: one request at a time, retries, cache, limits |
 | `server/ranking.ts` | Which search results are the series you meant |
 | `server/comics.ts` | Search, series import and issue details |
-| `server/timeline.ts` | The timeline: finds its issues in your log, what comes next, your own entries |
+| `server/timeline.ts` | The timeline, put together from `server/timeline/`: finds its issues in your log, what comes next, your own entries |
 | `server/people.ts` | Characters, writers and artists of what you read, for the stats |
+| `server/refresh.ts` | Fetches the series you follow again, for their new issues |
+| `server/backup.ts` | The export, and restoring it |
 | `server/covers.ts` | Downloads each cover once, then serves it from the database |
+| `server/log.ts` | Your reading log, and what each change to it does to a series |
+| `server/status.ts` | The statuses of a series, and how far you are with it |
+| `server/overview.ts` | The statistics |
+| `server/contract.ts` | What the server answers, as types the screen reads too |
 | `server/app.ts` | HTTP routes, the same everywhere |
 | `server/node.ts` | Floppies on a computer |
 | `server/cloudflare.ts` | Floppies on Cloudflare: the password, and a Durable Object that holds the app and its SQLite database |

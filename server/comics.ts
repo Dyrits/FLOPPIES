@@ -6,6 +6,10 @@ import type { Found, Source, SourceSeries } from './source.ts';
 import type { State } from './state.ts';
 
 /** Comics come from Metron when Floppies has a login for it, otherwise from the Grand Comics Database. Series keep the source they came from. */
+/** SELECT list for an issue. `reads` counts its readings. */
+export const ISSUE_COLUMNS = `i.id, i.series_id AS seriesId, i.number, i.title, i.cover_date AS coverDate, i.store_date AS storeDate, i.skipped, i.image IS NOT NULL AS hasCover,
+  (SELECT COUNT(*) FROM reads r WHERE r.kind = 'issue' AND r.ref = CAST(i.id AS TEXT)) AS reads`;
+
 export function createComics(state: State, gcd: Source, metron: Source | null) {
   const { db } = state;
   const main = metron ?? gcd;
@@ -30,7 +34,8 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
           .run(id, series.name, series.year, series.yearEnd, series.publisher, series.type, series.language, series.description, now, now);
         const put = db.prepare(`INSERT INTO issues (id, series_id, number, title, sort, cover_date, store_date, image) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
           ON CONFLICT(id) DO UPDATE SET series_id = excluded.series_id, number = excluded.number, title = excluded.title, sort = excluded.sort,
-            cover_date = excluded.cover_date, store_date = excluded.store_date, image = excluded.image`);
+            cover_date = excluded.cover_date, store_date = excluded.store_date, image = excluded.image
+          WHERE (series_id, number, title, sort, cover_date, store_date, image) IS NOT (excluded.series_id, excluded.number, excluded.title, excluded.sort, excluded.cover_date, excluded.store_date, excluded.image)`);
         const from = db.prepare('SELECT DISTINCT series_id AS id FROM issues WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(issues.map((i) => i.id)));
         for (const s of from) if (s.id !== id) state.forget(Number(s.id));
         issues.forEach((i, position) => put.run(i.id, id, i.number, i.title, position, i.coverDate, i.storeDate, i.image));
@@ -61,9 +66,9 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     const marked = from.filter((i) => i.reads || i.skipped);
     if (!old.inLibrary && !marked.length) return;
     const to = issuesOf(id);
-    const plain = (n: string) => n.trim().toLowerCase().replace(/^0+(?=\d)/, '');
-    const match = new Map(to.map((i) => [plain(i.number), i.id]));
-    const target = (i: Issue) => (from.length === 1 && to.length === 1 ? to[0]!.id : match.get(plain(i.number)));
+    const bare = (n: string) => n.trim().toLowerCase().replace(/^0+(?=\d)/, '');
+    const match = new Map(to.map((i) => [bare(i.number), i.id]));
+    const target = (i: Issue) => (from.length === 1 && to.length === 1 ? to[0]!.id : match.get(bare(i.number)));
     if (marked.some((i) => !target(i))) return;
     for (const i of marked) {
       db.prepare("UPDATE reads SET ref = ? WHERE kind = 'issue' AND ref = ?").run(String(target(i)), String(i.id));

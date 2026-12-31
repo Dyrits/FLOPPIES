@@ -50,7 +50,7 @@ export class Longbox {
     const made = createApp({
       pace,
       // An alarm goes off even when nobody has the app open.
-      wake: () => void (async () => { if (pace && (await storage.getAlarm()) === null) await storage.setAlarm(Date.now() + pace); })(),
+      wake: () => void (pace && this.#alarmBy(Date.now() + pace)),
       db: openDb({ sql: storage.sql, transactionSync: (work) => storage.transactionSync(work) }),
       metron: { token: env.METRON_TOKEN, username: env.METRON_USERNAME, password: env.METRON_PASSWORD, ...(env.METRON_URL && { base: env.METRON_URL }) },
       gcd: { username: env.GCD_USERNAME, password: env.GCD_PASSWORD, ...(env.GCD_URL && { base: env.GCD_URL }) },
@@ -58,9 +58,14 @@ export class Longbox {
     app = made;
     this.#gather = made.gather;
   }
+  /** Sets the alarm, unless it already goes off sooner. */
+  async #alarmBy(time: number) {
+    const set = await this.#storage.getAlarm();
+    if (set === null || set > time) await this.#storage.setAlarm(time);
+  }
   async alarm() {
     const next = await this.#gather();
-    if (next !== null) await this.#storage.setAlarm(Date.now() + next);
+    if (next !== null) await this.#alarmBy(Date.now() + next);
   }
   fetch(request: Request) {
     return handleAsNodeRequest(PORT, request);

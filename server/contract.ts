@@ -19,6 +19,9 @@ export interface Known { name: string; role: 'writers' | 'artists' | 'characters
 export interface Bar { label: string; n: number; id?: number }
 export interface Stats { issues: number; series: Bar[]; publishers: Bar[]; characters: Bar[]; writers: Bar[]; artists: Bar[]; known: number; all: number }
 
+/** What a restore added. */
+export interface Restored { series: number; reads: number; skips: number; stories: number }
+
 // ---- the timeline
 export interface Lane { key: string; name: string; color: string; x: number }
 export interface MapData {

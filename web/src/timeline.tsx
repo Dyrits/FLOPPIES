@@ -3,8 +3,9 @@ import { Redirect, useLocation, useParams } from 'wouter';
 import type { NextIssue as Next, Publisher, ReadingCard as Card, StoryDetails as Story, TimelinePage as Page, TimelineStory as Entry } from '../../server/contract.ts';
 import { useApi, write } from './api.ts';
 import { finder } from './find.ts';
-import { Cover, IconButton, issueCover, Pills, useReads, Wait } from './ui.tsx';
+import { Cover, IconButton, issueCover, useReads, Wait } from './ui.tsx';
 import { Editor } from './timeline/editor.tsx';
+import { PublisherSwitch } from './timeline/publishers.tsx';
 import { called, useLookup } from './timeline/shared.ts';
 import { StoryView } from './timeline/story.tsx';
 import { Rails, Row } from './timeline/universes.tsx';
@@ -85,7 +86,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
   return (
     <>
       <div className="bar first"><h1>Timeline</h1><button className="button dark" onClick={() => setAdding({})}>Add a story</button></div>
-      <Pills label="Publisher" value={publisher} onChange={(p) => go(`/timeline/${p}`)} options={[['marvel', 'Marvel'], ['dc', 'DC']]} />
+      <PublisherSwitch publisher={publisher} onChange={(p) => go(`/timeline/${p}`)} />
       <UpNext page={page} show={show} />
       <Rails page={page} at={page.entries.filter((e) => active.has(e.id))} lane={find.lane} choose={(key) => { if (key === find.lane) return narrow(''); narrow(page.lanes.find((l) => l.key === key)!.name, key); bring('.find', 'nearest'); }}
         pick={(n) => { if (on) narrow(''); if (!page.entries.some((e) => e.section === n && listed(e))) setOnly('all'); setOpen(new Set(sections).add(n)); bring(`#part-${n}`); }} />

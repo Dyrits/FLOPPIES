@@ -1,10 +1,10 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import type { Bar, FoundSeries as Found, Known, Stats as Figures } from '../../server/contract.ts';
-import { CHANGED, plural, type ShelfSeries, useApi } from './api.ts';
+import type { Bar, FoundSeries as Found, Known, Restored, Stats as Figures } from '../../server/contract.ts';
+import { CHANGED, plural, type ShelfSeries, useApi, write } from './api.ts';
 import { finder } from './find.ts';
 import { type Entry, type Page, startWith } from './timeline.tsx';
-import { Cover, issueCover, Pills, Wait } from './ui.tsx';
+import { Cover, issueCover, Pills, useShared, Wait } from './ui.tsx';
 
 /** In the header of every page. */
 export function SearchBox() {
@@ -89,6 +89,31 @@ function ComicResults({ q, known }: { q: string; known: boolean }) {
         : <section><h2>Series</h2>{rows(data.best)}{data.more.length > 0 && <details key={q + language} className="more"><summary className="button">{data.more.length} more with a similar title</summary>{rows(data.more)}</details>}</section>}</>;
 }
 
+/** Brings back what an export holds. */
+function Restore() {
+  const { say } = useShared();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const restore = async (file: File) => {
+    setBusy(true);
+    try {
+      // What isn't JSON is no export either: the server says so.
+      const data: unknown = await file.text().then(JSON.parse).catch(() => ({}));
+      const { series, reads, skips, stories } = await write<Restored>('POST', '/api/restore', data);
+      const added = [series && `${series} series`, reads && plural(reads, 'reading'), skips && plural(skips, 'skip'), stories && `${stories} ${stories === 1 ? 'story' : 'stories'}`].filter(Boolean);
+      say(added.length ? `Restored ${added.join(', ')}` : 'You already have everything in that file.');
+    } catch (error) {
+      say((error as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return <>
+    <button className="button" disabled={busy} title="Adds what the file holds. Nothing is removed." onClick={() => input.current!.click()}>{busy ? 'Restoring…' : 'Restore from a file'}</button>
+    <input ref={input} type="file" accept=".json,application/json" hidden onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void restore(file); }} />
+  </>;
+}
+
 export function Stats() {
   const { data, error } = useApi<Figures>('/api/stats');
   // Names come in on their own.
@@ -108,7 +133,7 @@ export function Stats() {
       <div className="columns">{bars('Most-read series', data.series, (b) => `/series/${b.id}`)}{bars('Most-read publishers', data.publishers)}
         {bars('Most-seen characters', data.characters, search)}{bars('Most-read writers', data.writers, search)}{bars('Most-read artists', data.artists, search)}</div>
       {waiting > 0 && <p className="dim" role="status">Characters, writers and artists are based on {data.known} of {data.all} issues. The rest is being fetched, about ten a minute, even with this page closed.</p>}
-      <p className="foot"><a className="button" href="/api/export" download>Export everything</a></p>
+      <div className="row foot"><a className="button" href="/api/export" download>Export everything</a><Restore /></div>
     </>
   );
 }
