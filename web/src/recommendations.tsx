@@ -8,7 +8,7 @@ type Sections = typeof import('./recommendations-data.ts').RECOMMENDATIONS;
 
 const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Series worth reading from outside Marvel and DC. A title looks the series up, and the bin takes it off the list. */
+/** Series worth reading from outside Marvel, DC and Valiant. A title looks the series up, and the bin takes it off the list. */
 export function Recommendations() {
   const { data, error } = useApi<{ removed: string[] }>('/api/recommendations');
   // A long list, so it only arrives with this page.
@@ -36,7 +36,7 @@ export function Recommendations() {
   return (
     <>
       <h1>Recommendations</h1>
-      <p className="lede">Top rated series from outside Marvel and DC, since 2000.</p>
+      <p className="lede">Top rated series from outside Marvel, DC and Valiant, since 2000.</p>
       <div className="find"><input type="text" value={text} onChange={(e) => search(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') search(''); }} aria-label="Find a recommendation" placeholder="Find a title or year" autoComplete="off" enterKeyHint="search" />
         {text ? <button aria-label="Clear" onClick={() => search('')}>×</button> : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>}
         <p className="dim" role="status">{count ? `${count.toLocaleString('en-GB')} series` : 'Nothing found.'}</p></div>
@@ -46,10 +46,11 @@ export function Recommendations() {
           {s.groups.map((g) => {
             const key = `${s.title}/${g.title}`;
             // What a search finds is open, unless you close it.
-            const isOpen = words.length ? !shut.has(key) : open.has(key);
+            // A section with no groups of its own shows its series right away.
+            const isOpen = !g.title || (words.length ? !shut.has(key) : open.has(key));
             return (
               <section key={key} className="chapter">
-                <h3><button aria-expanded={isOpen} onClick={() => (words.length ? setShut(flip(shut, key)) : setOpen(flip(open, key)))}><span>{g.title}</span><span className="dim">{g.series.length}</span></button></h3>
+                {g.title && <h3><button aria-expanded={isOpen} onClick={() => (words.length ? setShut(flip(shut, key)) : setOpen(flip(open, key)))}><span>{g.title}</span><span className="dim">{g.series.length}</span></button></h3>}
                 {isOpen && <ul className="lines">{g.series.map(([id, title, year, issues, score, reviews, readers]) => (
                   <li key={id}>
                     <div><Link href={`/search?q=${encodeURIComponent(title)}`}>{title}</Link>
