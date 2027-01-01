@@ -63,9 +63,10 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 /* An open row keeps its heading, and the button that folds it, in sight. The heading takes the same room open or folded, so nothing moves. */
 .shelf.open > .bar { position: sticky; top: var(--under); z-index: 4; background: var(--bg); }
 /* The last place of a row that holds more: shaped like a cover. */
-.rest { display: grid; place-items: center; align-self: start; aspect-ratio: 0.658; width: 100%; border: 0; border-radius: 10px; background: var(--soft); transition: transform 0.18s; }
+.rest { display: grid; place-items: center; align-self: start; aspect-ratio: 0.658; padding: 0; border: 0; border-radius: 10px; background: var(--soft); transition: transform 0.18s; }
 .rest svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .rest:hover { transform: translateY(-4px); }
+.grid > .rest { width: 100%; }
 .new { margin-top: -28px; border-bottom: 1px solid var(--line); margin-bottom: 36px; padding-bottom: 14px; }
 .new h2 { margin: 0; }
 .new h2 .dim { font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
@@ -81,7 +82,8 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 /* The button's room is kept while there is no button, so a long name wraps the same way open or folded. */
 .shelf > .bar h2 { display: flex; align-items: center; min-width: 0; max-width: calc(100% - 54px); min-height: 38px; gap: 8px; }
 .shelf > .bar .act { flex: none; margin-block: -4px; }
-.shelf > .grid { margin-top: 4px; }
+/* The covers start at the same height on one line and laid out, and that line has room for a cover to lift. */
+.shelf > .grid { margin-top: 10px; }
 .shelf h2 { margin: 0; }
 .shelf h2 .dim, .picks h2 .dim { flex: none; font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
 .tile { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-decoration: none; line-height: 1.3; }
@@ -408,11 +410,18 @@ summary { cursor: pointer; font-weight: 550; }
 .picks { margin-top: 22px; }
 /* A publisher's heading: its logo, its name, and the count as on the shelves. */
 .picks h2 { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 20px; }
-.picks h2 .mark { flex: none; max-width: 120px; height: 44px; }
+.picks h2 .mark { flex: none; max-width: 120px; height: 44px; object-position: left bottom; mask-position: left bottom; -webkit-mask-position: left bottom; }
+/* A logo stands on the same line as the name beside it, however wide or tall it is, and so does the button that folds the row. */
+.picks h2, .picks .shelf > .bar h2 { align-items: last baseline; }
+.picks .shelf > .bar .act { align-self: flex-end; margin-bottom: -11px; }
+.picks h2 .mark.dots { width: 40px; height: 10px; }
 .picks .shelf { margin-top: 0; }
-.picks .shelf > .bar { margin-block: -4px -2px; }
+/* Names sit at the foot of their line here, so the bar leaves the room below that the shelves get from centring theirs. */
+.picks .shelf > .bar { margin-block: -4px 0; padding-bottom: 12px; }
 .picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; margin-top: 12px; }
-.picks .shelf > .grid { margin-top: 4px; }
+.picks .shelf > .grid { margin-top: 10px; }
+.picks .rail { gap: 14px; }
+.picks .rail > * { width: 130px; }
 .pick .art { position: relative; display: block; margin-bottom: 8px; }
 .pick .art .cover { margin: 0; }
 .pick b { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -426,5 +435,5 @@ summary { cursor: pointer; font-weight: 550; }
   .picks .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
   .picks .cover.blank { font-size: 14px; padding: 7px; }
   .picks h2 .mark { max-width: 88px; height: 40px; }
-  .picks h2 .mark.dots { width: 40px; }
+  .picks .rail > * { width: 106px; }
 }

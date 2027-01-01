@@ -1,5 +1,5 @@
 import { createPortal, flushSync } from 'react-dom';
-import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
 import { STATUS, type Status, write } from './api.ts';
 
 // ---- covers
@@ -103,15 +103,18 @@ export function Shelf<T extends { id: string | number }>({ items, status, tile, 
   const opened = useRef(new Set(left?.open));
   useEffect(() => {
     if (!left) return;
-    // The rows have yet to count how many covers they show. The row you were in goes back where it was, even if the series has since moved on.
+    // The page goes to its top on arriving, so this waits for that. The row you were in goes back where it was, even if the series has since moved on.
     const frame = requestAnimationFrame(() => {
       const row = document.querySelector(`[data-row="${left.row}"]`)?.closest('section');
-      if (row) scrollBy(0, row.getBoundingClientRect().top - left.top);
+      if (!row) return;
+      const rail = row.querySelector('.rail');
+      if (rail) rail.scrollLeft = left.along;
+      scrollBy(0, row.getBoundingClientRect().top - left.top);
     });
     return () => cancelAnimationFrame(frame);
   }, [left]);
   const keep = (row: Status, cell: Element, pressed: Element) => {
-    if (pressed.closest('a')) history.replaceState({ ...history.state, shelves: { row, top: cell.closest('section')!.getBoundingClientRect().top, open: [...opened.current], sort } satisfies Left }, '');
+    if (pressed.closest('a')) history.replaceState({ ...history.state, shelves: { row, top: cell.closest('section')!.getBoundingClientRect().top, along: cell.closest('.rail')?.scrollLeft ?? 0, open: [...opened.current], sort } satisfies Left }, '');
   };
   const orders: [string, keyof typeof ICONS, ((a: T, b: T) => number)?][] = [['latest activity', 'calendar'], ...sorts];
   const [by, icon, compare] = orders[sort]!;
@@ -128,41 +131,36 @@ export function Shelf<T extends { id: string | number }>({ items, status, tile, 
     </>
   );
 }
-interface Left { row: Status; top: number; open: Status[]; sort: number }
-/** One row of a library: up to two lines of covers. Where there are more, the last place shows them all. */
+interface Left { row: Status; top: number; /** How far the row was scrolled sideways. */ along: number; open: Status[]; sort: number }
+/** How many covers a folded row holds before the place that shows them all. */
+const FOLDED = 10;
+/** One row of a library: a line of covers that scrolls sideways. Where there are many, the one after the tenth lays them all out. */
 export function Row({ title, label, opened = false, onOpen, children }: {
   title: ReactNode; /** The title in words, for the buttons' names. */ label: string;
   /** Laid out in full from the start, as it was when you left. */ opened?: boolean; onOpen?: (open: boolean) => void; children: ReactNode[];
 }) {
-  const [open, setOpen] = useState(opened);
-  // How many covers go on a line, which is up to the screen.
-  const [wide, setWide] = useState(0);
+  const [chosen, setOpen] = useState(opened);
   const section = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const measure = () => setWide(getComputedStyle(box.current!).gridTemplateColumns.split(' ').length);
-    measure();
-    const watch = new ResizeObserver(measure);
-    watch.observe(box.current!);
-    return () => watch.disconnect();
-  }, []);
-  const room = wide * 2;
-  const more = wide > 0 && children.length > room;
+  const more = children.length > FOLDED;
+  const open = more && chosen;
   const toggle = (next: boolean) => {
     flushSync(() => setOpen(next));
     onOpen?.(next);
     // Far down a long row, folding it would leave you somewhere below it.
     if (!next && section.current!.getBoundingClientRect().top < parseFloat(getComputedStyle(section.current!).scrollMarginTop)) section.current!.scrollIntoView();
     // The button you pressed is gone, so the keyboard moves to what took its place.
-    const to = box.current!.children[room - 1];
+    // Folded again, the line is back at its start.
+    const to = box.current!.children[next ? FOLDED : 0];
     (to?.matches('a, button') ? to as HTMLElement : to?.querySelector<HTMLElement>('a, button'))?.focus({ preventScroll: true });
+    if (!next) box.current!.scrollLeft = 0;
   };
   return (
-    <section ref={section} className={`shelf${open && more ? ' open' : ''}`}>
+    <section ref={section} className={`shelf${open ? ' open' : ''}`}>
       <div className="bar"><h2>{title} <span className="dim">{children.length}</span></h2>
-        {open && more && <button className="button act" aria-label={`Show less: ${label}`} title="Show less" onClick={() => toggle(false)}><Icon name="fold" /></button>}</div>
-      <div ref={box} className="grid">{!wide ? null : open || !more ? children
-        : [...children.slice(0, room - 1), <button key="rest" className="rest" aria-label={`Show all: ${label}`} title="Show all" onClick={() => toggle(true)}><Icon name="unfold" /></button>]}</div>
+        {open && <button className="button act" aria-label={`Show less: ${label}`} title="Show less" onClick={() => toggle(false)}><Icon name="fold" /></button>}</div>
+      <div ref={box} className={open ? 'grid' : 'rail'}>{open || !more ? children
+        : [...children.slice(0, FOLDED), <button key="rest" className="rest" aria-label={`Show all: ${label}`} title="Show all" onClick={() => toggle(true)}><Icon name="unfold" /></button>]}</div>
     </section>
   );
 }
@@ -178,8 +176,8 @@ const ICONS = {
   upto: <path d="M2 12.5L6.5 17 16 7.5M12 16l1 1 9-9.5" />,
   prev: <path d="M14.5 5.5L8 12l6.5 6.5" />,
   next: <path d="M9.5 5.5L16 12l-6.5 6.5" />,
-  unfold: <path d="M6 9l6 6 6-6" />,
-  fold: <path d="M6 15l6-6 6 6" />,
+  unfold: <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />,
+  fold: <path d="M12 2.5v7M8 6l4 4 4-4M12 21.5v-7M8 18l4-4 4 4" />,
   earlier: <path d="M11.5 6l-6 6 6 6M18.5 6l-6 6 6 6" />,
   later: <path d="M5.5 6l6 6-6 6M12.5 6l6 6-6 6" />,
   skip: <><path className="solid" d="M5.5 6v12l9-6z" /><path d="M18 6v12" /></>,
