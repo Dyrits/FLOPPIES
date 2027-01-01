@@ -167,7 +167,12 @@ a.tile:hover .cover, .tile > a:hover .cover, .pick:hover:not(:disabled) .cover, 
 .pick-skip { --c: light-dark(#0b7285, #66d0e0); }
 .pick-drop { --c: light-dark(#7a3fc4, #c5a0ff); }
 .hero .button { color-scheme: light; background: #fff; color: #0c0c0d; border-color: #fff; }
-.about { max-width: 70ch; margin-top: 24px; white-space: pre-line; }
+/* The synopsis unfolds under the whole card, so the cover and the title stay where they are. */
+/* The same room beside the information button as between the others. */
+.hero > div > .row { gap: 12px; }
+.hero .tell[aria-expanded='true'] { background: #fff3; color: #fff; }
+.hero .synopsis { grid-column: 1 / -1; max-width: 70ch; margin-top: -8px; white-space: pre-line; }
+.synopsis small { display: block; margin-top: 4px; opacity: 0.75; }
 
 dialog { border: 0; padding: 0; width: min(920px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); border-radius: 24px; background: var(--bg); color: var(--ink); }
 dialog::backdrop { background: #000a; }
@@ -227,6 +232,9 @@ summary { cursor: pointer; font-weight: 550; }
   .hero > div > * { grid-column: 2; }
   .hero > .cover { grid-row: 1 / span 4; align-self: start; }
   .hero > div > .row { grid-column: 1 / -1; margin-top: 8px; }
+  .hero .synopsis { margin-top: 8px; }
+  /* Five buttons in a line on the narrowest phones. */
+  .hero > div > .row, .hero .status { gap: 10px; }
   .status { gap: 14px; }
   .hero .act { width: 50px; min-height: 50px; }
   .viewer { grid-template-columns: 1fr; gap: 20px; }

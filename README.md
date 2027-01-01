@@ -47,7 +47,7 @@ What fails is left for a while before it is tried again, also after a restart: a
 
 ## Series pages
 
-A series shows the description its database has for it. Many have none, and the page then shows the synopsis of the first issue, which costs one more request the first time. Each issue's own synopsis is in its window, folded under *Story and characters*.
+The card at the top of a series has a synopsis, folded behind the information button. It is the description its database has for the series. Many have none, and it is then the synopsis of the first issue, which costs one more request the first time. Each issue's own synopsis is in its window, folded under *Story and characters*.
 
 ## The timeline
 
