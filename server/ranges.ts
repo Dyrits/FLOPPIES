@@ -1,6 +1,7 @@
 /** One way of writing each number: GCD has "30 [471]", others "1/2" and "1,000,000". */
 export const clean = (n: string) => {
-  const t = n.trim().toLowerCase().replace(/(?<=.)\s*[[(].*$/, '').replace(/,/g, '').replace(/^0+(?=\d)/, '');
+  // A number that isn't printed on the book is in brackets: the first Earth One graphic novels are "[1]".
+  const t = n.trim().toLowerCase().replace(/^\[(\d+)\]/, '$1').replace(/(?<=.)\s*[[(].*$/, '').replace(/,/g, '').replace(/^0+(?=\d)/, '');
   return t === '1/2' || t === '0.5' || t === '.5' ? '½' : t;
 };
 /** The number of an issue as the timeline matches it. One without a number counts as #1. */
