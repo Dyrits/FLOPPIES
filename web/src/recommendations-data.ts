@@ -4,8 +4,8 @@
 // Left out on purpose: Valiant, which has a timeline of its own, and Transformers, G.I. Joe (with the rest of their shared universe), Power Rangers and Buffy.
 export type Pick = [id: string, title: string, year: number, issues: number | null, score: number, reviews: number, readers: number | null];
 export const RECOMMENDATIONS: { title: string; groups: { title: string; series: Pick[] }[] }[] = [
-  {"title": "", "groups": [
-    {"title": "Modern classics", "series": [
+  {"title": "Modern classics", "groups": [
+    {"title": "", "series": [
       ["goodreads/scott-pilgrim","Scott Pilgrim",2004,null,4.19,224264,null],
       ["goodreads/y-the-last-man","Y: The Last Man",2002,null,4.07,121024,null],
       ["goodreads/locke-key","Locke & Key",2008,null,4.15,101506,null],

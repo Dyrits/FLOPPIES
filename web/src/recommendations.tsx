@@ -42,14 +42,15 @@ export function Recommendations() {
         <p className="dim" role="status">{count ? `${count.toLocaleString('en-GB')} series` : 'Nothing found.'}</p></div>
       {shown.map((s) => (
         <section key={s.title}>
-          {s.title && <h2>{s.title}</h2>}
+          <h2>{s.title}</h2>
           {s.groups.map((g) => {
             const key = `${s.title}/${g.title}`;
             // What a search finds is open, unless you close it.
-            const isOpen = words.length ? !shut.has(key) : open.has(key);
+            // A section with no groups of its own shows its series right away.
+            const isOpen = !g.title || (words.length ? !shut.has(key) : open.has(key));
             return (
               <section key={key} className="chapter">
-                <h3><button aria-expanded={isOpen} onClick={() => (words.length ? setShut(flip(shut, key)) : setOpen(flip(open, key)))}><span>{g.title}</span><span className="dim">{g.series.length}</span></button></h3>
+                {g.title && <h3><button aria-expanded={isOpen} onClick={() => (words.length ? setShut(flip(shut, key)) : setOpen(flip(open, key)))}><span>{g.title}</span><span className="dim">{g.series.length}</span></button></h3>}
                 {isOpen && <ul className="lines">{g.series.map(([id, title, year, issues, score, reviews, readers]) => (
                   <li key={id}>
                     <div><Link href={`/search?q=${encodeURIComponent(title)}`}>{title}</Link>
