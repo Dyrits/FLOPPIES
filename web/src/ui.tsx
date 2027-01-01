@@ -1,5 +1,5 @@
-import { createPortal } from 'react-dom';
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
+import { createContext, type ReactNode, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { STATUS, type Status, write } from './api.ts';
 
 // ---- covers
@@ -107,31 +107,45 @@ export function Shelf<T extends { id: string | number }>({ items, status, tile, 
     <>
       <div className="bar library"><div>{children}</div>
         <button className="button act" aria-label={hint} title={hint} onClick={() => setSort(next)}><Icon name={icon} /></button></div>
-      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} label={STATUS[s]} count={row.length}>
+      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} label={STATUS[s]}>
         {row.map((i) => <div key={i.id} className="cell">{tile(i)}</div>)}</Row>; })}
     </>
   );
 }
-/** One row of covers. It scrolls sideways until "See all" lays everything out, and only offers that when something is out of sight. */
-export function Row({ title, label, count, opened = false, onOpen, children }: {
-  title: ReactNode; /** The title in words, for the button's name. */ label: string; count: number;
-  /** Laid out from the start, as it was when you left. */ opened?: boolean; onOpen?: (open: boolean) => void;
-  /** A long row can hold back some of its covers until it is laid out. */ children: ReactNode | ((open: boolean) => ReactNode);
+/** One row of a library: up to two lines of covers. Where there are more, the last place shows them all. */
+export function Row({ title, label, opened = false, onOpen, children }: {
+  title: ReactNode; /** The title in words, for the buttons' names. */ label: string;
+  /** Laid out in full from the start, as it was when you left. */ opened?: boolean; onOpen?: (open: boolean) => void; children: ReactNode[];
 }) {
   const [open, setOpen] = useState(opened);
-  const [cut, setCut] = useState(false);
+  // How many covers go on a line, which is up to the screen.
+  const [wide, setWide] = useState(0);
+  const section = useRef<HTMLElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (open) return;
-    const watch = new ResizeObserver(([row]) => setCut(row!.target.scrollWidth > row!.target.clientWidth));
+  useLayoutEffect(() => {
+    const measure = () => setWide(getComputedStyle(box.current!).gridTemplateColumns.split(' ').length);
+    measure();
+    const watch = new ResizeObserver(measure);
     watch.observe(box.current!);
     return () => watch.disconnect();
-  }, [open, count]);
+  }, []);
+  const room = wide * 2;
+  const more = wide > 0 && children.length > room;
+  const toggle = (next: boolean) => {
+    flushSync(() => setOpen(next));
+    onOpen?.(next);
+    // Far down a long row, folding it would leave you somewhere below it.
+    if (!next && section.current!.getBoundingClientRect().top < parseFloat(getComputedStyle(section.current!).scrollMarginTop)) section.current!.scrollIntoView();
+    // The button you pressed is gone, so the keyboard moves to what took its place.
+    const to = box.current!.children[room - 1];
+    (to?.matches('a, button') ? to as HTMLElement : to?.querySelector<HTMLElement>('a, button'))?.focus({ preventScroll: true });
+  };
   return (
-    <section className="shelf">
-      <div className="bar"><h2>{title} <span className="dim">{count}</span></h2>
-        {(open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${label}`} onClick={() => { setOpen(!open); onOpen?.(!open); }}>{open ? 'Show less' : 'See all'}</button>}</div>
-      <div ref={box} className={open ? 'grid' : 'rail'}>{typeof children === 'function' ? children(open) : children}</div>
+    <section ref={section} className={`shelf${open && more ? ' open' : ''}`}>
+      <div className="bar"><h2>{title} <span className="dim">{children.length}</span></h2>
+        {open && more && <button className="button act" aria-label={`Show less: ${label}`} title="Show less" onClick={() => toggle(false)}><Icon name="fold" /></button>}</div>
+      <div ref={box} className="grid">{!wide ? null : open || !more ? children
+        : [...children.slice(0, room - 1), <button key="rest" className="rest" aria-label={`Show all: ${label}`} title="Show all" onClick={() => toggle(true)}><Icon name="unfold" /></button>]}</div>
     </section>
   );
 }
@@ -147,6 +161,8 @@ const ICONS = {
   upto: <path d="M2 12.5L6.5 17 16 7.5M12 16l1 1 9-9.5" />,
   prev: <path d="M14.5 5.5L8 12l6.5 6.5" />,
   next: <path d="M9.5 5.5L16 12l-6.5 6.5" />,
+  unfold: <path d="M6 9l6 6 6-6" />,
+  fold: <path d="M6 15l6-6 6 6" />,
   skip: <><path className="solid" d="M5.5 6v12l9-6z" /><path d="M18 6v12" /></>,
   edit: <path d="M5 19l1-4.5L16.500 4l3.500 3.500L9.500 18z" />,
   plus: <path d="M12 5v14M5 12h14" />,
