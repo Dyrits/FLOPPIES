@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { METRON } from '../server/metron.ts';
-import { expand, rearrange } from '../server/ranges.ts';
+import { clean, expand, rearrange } from '../server/ranges.ts';
 import { TIMELINE } from '../server/timelines.ts';
 import { CLOUDFLARE, startApp } from './fake.ts';
 
@@ -278,6 +278,10 @@ test('a story that came with the app: changed, moved, and put back', async () =>
   await box.call('DELETE', `/api/timeline/story/${own}`);
   assert.deepEqual((await page()).entries.map((e: any) => e.id), order);
   await box.call('DELETE', `/api/timeline/story/${id}`);
+});
+
+test('a number the book does not print is the same number without its brackets', () => {
+  assert.deepEqual(['[1]', '[1] [Eighth Printing]', '30 [471]', '[nn]'].map(clean), ['1', '1', '30', '[nn]']);
 });
 
 test('a mixed reading order survives a change', () => {

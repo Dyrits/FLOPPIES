@@ -259,7 +259,8 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  // [key, name, colour, stories]
  const OWN={dc:[['d55','(DCeased) Earth-55','#7bc41c','dceased-2019 dceased-the-unkillables-2020 dceased-hope-at-worlds-end-2020 dceased-dead-planet-2020 dceased-war-of-the-undead-gods-2022'],
   ['wk','White Knight','#b45cff','wk cwk batman-white-knight-presents-harley-quinn-2020 bwk'],['mil','(Milestone) Earth-93','#f5b700','static-2021 icon-rocket-2021 hardware-2021'],
-  ['dks','(Dark Knights of Steel) Earth-118','#b07d4f','dark-knights-of-steel-2021 dark-knights-of-steel-allwinter-2024 dark-knights-of-steel-ii-2026']],
+  ['dks','(Dark Knights of Steel) Earth-118','#b07d4f','dark-knights-of-steel-2021 dark-knights-of-steel-allwinter-2024 dark-knights-of-steel-ii-2026'],
+  ['e1','(Earth One) Earth-1','#22d3ee','superman-earth-one batman-earth-one teen-titans-earth-one wonder-woman-earth-one green-lantern-earth-one']],
   marvel:[['max','Earth-200111','#b07d4f','pmax pmaxb pmaxc pmaxd pmaxe pmj pmj2 furym punisher-soviet-2019 wih gfury'],['e65','(Spider-Gwen) Earth-65','#ff8a1f','gwen gwen2 gwen2b gwen3']]}[p];
  // Stories that were on the wrong line: two that stand outside the main continuity, and one that ends a New Earth story.
  const MOVED={dc:{tj:'o',bcw:'o',tlhw:'n'},marvel:{}}[p];
@@ -278,7 +279,7 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
  // Every label on the map is its world's name.
  for(const [key,,labels] of map.uni)for(const label of labels)label[0]=lanes.find(l=>l.key===key).name;
  if(map.box)map.box.label=lanes.find(l=>l.key===map.box.lane).name;
- [map.Y,map.h]=p==='dc'?[{n:58,p:58,f:110,a:162,d55:214,wk:266,mil:318,dks:370,o:422},480]:[{f:45,m:115,u:170,n:235,k:290,max:342,e65:394,o:446},503];
+ [map.Y,map.h]=p==='dc'?[{n:58,p:58,f:110,a:162,d55:214,wk:266,mil:318,dks:370,e1:422,o:474},532]:[{f:45,m:115,u:170,n:235,k:290,max:342,e65:394,o:446},503];
 res[p]={name:T.name,lanes,map,sections:chapters,entries:E,sources:[...T.sources.matchAll(/<a href="([^"]+)">(.*?)<\/a>/g)].map(m=>[text(m[2]),m[1].replace(/&amp;/g,'&')])}}
 if(process.env.NEED){fs.writeFileSync(process.env.NEED,JSON.stringify(need));process.exit()}
 if(out)fs.writeFileSync(out,`// The reading order of the "Timeline - Marvel and DC" artifact, issue by issue. Made by scripts/timeline.cjs: change the artifact or that script, then run it again.\n// parts: [series, first year]. runs: [part, issue numbers], in reading order.\nimport type { TimelineData } from './timeline.ts';\nexport const TIMELINE: Record<'marvel' | 'dc', TimelineData> = ${JSON.stringify(res)};\n`);
