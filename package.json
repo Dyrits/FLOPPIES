@@ -1,6 +1,6 @@
 {
   "name": "floppies",
-  "version": "0.35.30",
+  "version": "0.35.31",
   "private": true,
   "description": "A reading log for comics, issue by issue. Never by edition.",
   "type": "module",

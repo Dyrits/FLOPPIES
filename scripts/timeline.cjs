@@ -186,6 +186,8 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
   const parts=[],runs=[];for(const i of list){let k=parts.findIndex(q=>q[0]==i.name&&q[1]==i.year);if(k<0)k=parts.push([i.name,i.year])-1;const r=runs.at(-1);if(r&&r[0]==k)r[1].push(i.n);else runs.push([k,[i.n]])}
   E.push({id:p+'-'+id,section,lane:l,...(x&&{also:[...x]}),...titles(t),when:text(y),years:years(y),by:text(by),about:text(sum),...(note(how)&&{how:note(how)}),...(main&&{main:1}),parts,runs:runs.map(([k,n])=>[k,n.join(' ')]),...(open&&{open:1}),...(T.OUT[id]&&{out:T.OUT[id]}),...(T.NEXT[id]&&{next:[T.NEXT[id][0].slice(1),T.NEXT[id][1]]})})}));
  const chapters=T.S.map(([t,lead,lanes])=>({title:SECTION[text(t)]??text(t),lead:text(lead).replace('Optional. ',''),lanes:[...lanes]}));
+ // Marvel's first chapter starts before the artifact's does, with the two Avengers stories that lead up to The Kang Dynasty.
+ if(p==='marvel'){if(!chapters[0].lead.startsWith('2000–04.'))throw new Error('The first Marvel chapter changed');chapters[0].lead=chapters[0].lead.replace('2000–04.','1998–2004.')}
  for(const n in SECTION)if(!Object.values(TL).some(t=>t.S?.some(([x])=>text(x)===n)))throw new Error('No such section: '+n);
  {const {from,list}=CHAPTERS[p];const rest=new Map(E.splice(E.findIndex(e=>e.section===from)).map(e=>[e.id,e]));chapters.length=from;
   for(const [title,lead,lanes,ids] of list){chapters.push({title,lead,lanes:[...lanes]});for(const id of ids.split(' ')){const e=rest.get(p+'-'+id);if(!e)throw new Error('Not in the artifact: '+id);rest.delete(e.id);E.push({...e,section:chapters.length-1})}}
