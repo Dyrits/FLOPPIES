@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Redirect, useLocation, useParams } from 'wouter';
-import type { NextIssue as Next, Publisher, ReadingCard as Card, StoryDetails as Story, TimelinePage as Page, TimelineStory as Entry } from '../../server/contract.ts';
+import { Redirect, useLocation, useParams, useSearch } from 'wouter';
+import type { NextIssue as Next, Publisher, ReadingCard as Card, StoryDetails as Story, TimelinePage as Page } from '../../server/contract.ts';
 import { useApi, write } from './api.ts';
 import { finder } from './find.ts';
 import { Cover, Icon, IconButton, issueCover, type Show, ShowFilter, useGuard, useReads, Wait, wrappable } from './ui.tsx';
@@ -9,19 +9,22 @@ import { PUBLISHERS, PublisherSwitch } from './timeline/publishers.tsx';
 import { called, useLookup } from './timeline/shared.ts';
 import { StoryView } from './timeline/story.tsx';
 import { Rails, Row } from './timeline/universes.tsx';
+import { computeTimelineView, revealStory, storyParam, type TimelineFind as Find, toggleSection } from './timeline/view.ts';
 
-export type { Entry, Page };
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 
 const known = (id: string | null | undefined) => PUBLISHERS.find(([p]) => p === id)?.[0];
 
-let wanted = '';
-/** The story the timeline opens with, when you come from another page. */
-export const startWith = (story: string) => { wanted = story; };
+/** Reads every publisher's timeline where `enabled(publisher)` is true. */
+export function useTimelines(enabled: (publisher: Publisher) => boolean = () => true): { publisher: Publisher; page: Page | undefined }[] {
+  // The list of publishers never changes, so these run in the same order every time.
+  return PUBLISHERS.map(([publisher]) => ({ publisher, page: useApi<Page>(enabled(publisher) ? `/api/timeline/${publisher}` : null).data }));
+}
 
 export function Timeline() {
   const { publisher } = useParams<{ publisher?: string }>();
+  const search = useSearch();
   const last = known(recall('timeline')) ?? 'marvel';
   // A search goes along from one publisher to the other. A universe belongs to one of them.
   const [find, setFind] = useState<Find>({ text: '', lane: null });
@@ -29,7 +32,7 @@ export function Timeline() {
   const [only, setOnly] = useState<Show>(kept === 'left' || kept === 'read' ? kept : 'all');
   const [, go] = useLocation();
   const chosen = known(publisher);
-  if (!chosen) return <Redirect to={`/timeline/${last}`} replace />;
+  if (!chosen) return <Redirect to={`/timeline/${last}${search ? `?${search}` : ''}`} replace />;
   return (
     <>
       <h1 className="heard">Timeline</h1>
@@ -41,8 +44,6 @@ export function Timeline() {
 
 const bring = (selector: string, block: 'start' | 'nearest' = 'start') => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
 
-/** What the list is narrowed down to: some words, or one universe, whose name is then the text. */
-interface Find { text: string; lane: string | null; of?: Publisher }
 /** The story being added or edited. */
 type Adding = { edit?: Story } | null;
 function useFound(page: Page | undefined, text: string) {
@@ -50,53 +51,58 @@ function useFound(page: Page | undefined, text: string) {
   return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
 }
 
-/** How many stories of another publisher match what you typed. */
-function useElsewhere(publisher: Publisher, typed: string) {
-  const { data } = useApi<Page>(typed.trim() ? `/api/timeline/${publisher}` : null);
-  return { publisher, name: data?.name, count: useFound(data, typed)?.filter((n) => n === 2).length ?? 0 };
-}
-
 function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Show; setOnly: (o: Show) => void }) {
   const [, go] = useLocation();
+  const search = useSearch();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
   useEffect(() => remember('timeline', publisher), [publisher]);
   const [open, setOpen] = useState<Set<number> | null>(null);
   const [story, setStory] = useState<string | null>(null);
   const [adding, setAdding] = useState<Adding>(null);
-  const [first, second] = PUBLISHERS.map(([p]) => p).filter((p) => p !== publisher);
-  const typed = find.lane ? '' : find.text;
-  const on = Boolean(find.lane || typed.trim());
-  const fits = useFound(page, typed);
-  const there = [useElsewhere(first!, typed), useElsewhere(second!, typed)].filter((o) => o.count > 0);
   const [wide, setWide] = useState(false);
   const [shut, setShut] = useState<Set<number>>(new Set());
   const narrow = (text: string, lane: string | null = null) => { setFind({ text, lane }); setWide(false); setShut(new Set()); };
-  const sure = fits?.filter((n) => n === 2).length ?? 0, maybe = fits?.filter((n) => n === 1).length ?? 0;
-  const chosen = (e: Entry, i: number) => (find.lane ? [e.lane, ...e.also].includes(find.lane) : !fits || fits[i]! >= (wide || !sure ? 1 : 2));
-  const found = page?.entries.filter(chosen) ?? [];
-  const listed = (e: Entry) => only === 'all' || (only === 'read' ? e.finished : !e.finished && !e.passed);
-  // The story that is open stays, even when you have just read its last issue.
-  const shown = found.filter((e) => listed(e) || e.id === story);
-  // Few enough to see them all at once.
-  const flat = on || only === 'read';
-  const active = new Set(page?.reading.map((n) => n.entry));
-  const suggested = page?.entries.filter((e) => active.has(e.id) || e.id === page.direct?.entry) ?? [];
-  const sections = open ?? new Set(suggested.length ? suggested.map((e) => e.section) : [0]);
-  const toggle = (n: number) => { const s = new Set(sections); if (!s.delete(n)) s.add(n); setOpen(s); };
+
+  const typed = find.lane ? '' : find.text;
+  const fits = useFound(page, typed);
+  const others = useTimelines((p) => p !== publisher && Boolean(typed.trim()));
+  const otherFinders = useMemo(
+    () => others.map(({ publisher: p, page: data }) => ({ publisher: p, name: data?.name, search: data ? finder(data.entries, data) : null })),
+    others.map((o) => o.page),
+  );
+  const there = useMemo(
+    () => (typed.trim()
+      ? otherFinders.filter((o) => o.publisher !== publisher && o.search).map((o) => ({ publisher: o.publisher, name: o.name, count: o.search!(typed).filter((n) => n === 2).length })).filter((o) => o.count > 0)
+      : []),
+    [otherFinders, publisher, typed],
+  );
+
+  const viewState = { find, only, wide, open, shut, story };
+  const view = computeTimelineView(page, viewState, fits);
+  const { on, sure, maybe, found, shown, flat, active } = view;
+
   const show = (id: string) => {
-    const e = page?.entries.find((x) => x.id === id);
-    if (!e) return;
-    if (on && !found.includes(e)) narrow('');
-    if (!listed(e)) setOnly('all');
-    setShut((s) => new Set([...s].filter((n) => n !== e.section)));
-    setOpen(new Set(sections).add(e.section));
-    setStory(id);
+    const next = revealStory(page, viewState, fits, id);
+    if (!next) return;
+    if (next.clearFind) narrow('');
+    if (next.resetOnly) setOnly('all');
+    setShut(next.shut);
+    setOpen(next.open);
+    setStory(next.story);
     bring(`#story-${id}`);
   };
-  // A story just saved, or asked for from another page, shows itself once the list has it.
-  const [saved, setSaved] = useState<string | null>(() => wanted || null);
-  useEffect(() => { wanted = ''; }, []);
-  useEffect(() => { if (saved && page?.entries.some((e) => e.id === saved)) { show(saved); setSaved(null); } });
+  // A story just saved, or asked for via ?story= from another page, shows itself once the list has it.
+  const [saved, setSaved] = useState<string | null>(() => storyParam(search));
+  useEffect(() => {
+    const target = storyParam(search);
+    if (target) setSaved(target);
+  }, [search]);
+  useEffect(() => {
+    if (!saved || !page?.entries.some((e) => e.id === saved)) return;
+    show(saved);
+    setSaved(null);
+    if (storyParam(location.search) === saved) history.replaceState(history.state, '', `/timeline/${publisher}`);
+  }, [saved, page]);
   if (!page) return error ? <Wait error={error} /> : <Growing publisher={publisher} />;
 
   return (
@@ -120,10 +126,10 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
         const all = found.filter((e) => e.section === n);
         // With one universe chosen, only its line goes all the way down.
         const through = find.lane ? [find.lane] : s.lanes;
-        const isOpen = flat ? !shut.has(n) : sections.has(n);
+        const isOpen = view.isSectionOpen(n);
         return (
           <section key={n} className="chapter">
-            <h2><button aria-expanded={isOpen} onClick={() => (flat ? setShut((s) => { const next = new Set(s); if (!next.delete(n)) next.add(n); return next; }) : toggle(n))}><span>{s.title}</span><span className="dim">{all.filter((e) => e.finished).length} of {all.length} read</span></button></h2>
+            <h2><button aria-expanded={isOpen} onClick={() => { const next = toggleSection(view, shut, n); if (next.shut) setShut(next.shut); if (next.open) setOpen(next.open); }}><span>{s.title}</span><span className="dim">{all.filter((e) => e.finished).length} of {all.length} read</span></button></h2>
             {isOpen && <>{!flat && <p className="dim lead">{s.lead}</p>}
               <ol>{list.map((e) => <Row key={e.id} entry={e} lanes={page.lanes} through={through} columns={through.length + Number(list.some((x) => [x.lane, ...x.also].some((k) => !through.includes(k))))} here={active.has(e.id)} open={story === e.id} onToggle={() => setStory(story === e.id ? null : e.id)}>
                 {story === e.id && <StoryView key={e.id} id={e.id} entries={page.entries} show={show} here={active.has(e.id)} close={() => setStory(null)} edit={(x) => setAdding({ edit: x })} />}</Row>)}</ol></>}

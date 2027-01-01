@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review for Floppies</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 5 4; }
+      .leak { stroke: #dc2626; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .diagram-box { min-height: 300px; }
+      pre.mermaid { display: flex; align-items: center; justify-content: center; min-height: 248px; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans antialiased">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+      <header class="space-y-4 border-b border-slate-200 pb-6">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h1 class="font-serif text-4xl tracking-tight">Floppies — Architecture Review</h1>
+          <p class="font-mono text-xs text-slate-500">1 January 2027 · commit 231787d (0.36.16)</p>
+        </div>
+        <p class="text-sm text-slate-600">
+          No glossary, decision records, or conventions file are pointed to by <span class="font-mono">AGENTS.md</span> (and none exist in the repository), so this scan ran without project conventions. All five candidates from the 0.33.0 review have landed.
+        </p>
+        <div class="flex flex-wrap items-center gap-5 text-xs text-slate-600 pt-1">
+          <span class="inline-flex items-center gap-2"><span class="inline-block w-5 h-3.5 rounded border border-slate-400 bg-white"></span>Module</span>
+          <span class="inline-flex items-center gap-2"><span class="inline-block w-6 border-t-2 border-dashed border-slate-500"></span>Seam</span>
+          <span class="inline-flex items-center gap-2"><span class="inline-block w-6 border-t-2 border-red-600"></span>Leakage</span>
+          <span class="inline-flex items-center gap-2"><span class="inline-block w-5 h-3.5 rounded deep border-2 border-slate-900"></span>Deep module</span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-12">
+
+        <!-- Candidate 1 -->
+        <article id="c1" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">1. Give notes and moved-series lookup one owner in <span class="font-mono text-xl">state</span></h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">local-substitutable</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              server/state.ts · server/timeline/notes.ts · server/timeline/moved.ts · server/timeline/order.ts · server/comics.ts · server/recommendations.ts · server/timeline/match.ts · server/timeline/lookup.ts · server/timeline/editor.ts
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p>
+              <pre class="mermaid">flowchart TD
+  C[comics] --&gt; N1[notes.ts #1]
+  R[recommendations] --&gt; N2[notes.ts #2]
+  T[timeline] --&gt; N3[notes.ts #3]
+  C -.backdoor.-&gt; M[timeline/moved.ts]
+  M -.re-parses TIMELINE + edit + added.-&gt; S[state]
+  R -.moved: check A.-&gt; S
+  T -.moved: checks B/C/D.-&gt; S
+  N1 --&gt; S
+  N2 --&gt; S
+  N3 --&gt; S
+  class M,N1,N2,N3 leak
+  linkStyle 3,4,5,6 stroke:#dc2626,stroke-width:2px;
+  classDef leak stroke:#dc2626,stroke-width:2px,fill:#fef2f2;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p>
+              <pre class="mermaid">flowchart TD
+  C[comics] --&gt; ST[state: typed notes + moved resolution]
+  R[recommendations] --&gt; ST
+  T[timeline] --&gt; ST
+  O[timeline/order: namedByStories] --&gt; ST
+  O --&gt;|injected| C
+  T --&gt; O
+  class ST,O deep
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> <span class="font-mono">timeline/notes.ts</span> is a 12-line pass-through instantiated three times and bypassed three times, <span class="font-mono">moved:</span> resolution is reimplemented four ways, and <span class="font-mono">timeline/moved.ts</span> duplicates <span class="font-mono">order.ts</span> parsing as a side-door for <span class="font-mono">comics</span>.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Fold typed JSON note storage and moved-series resolution into <span class="font-mono">state</span>, delete <span class="font-mono">notes.ts</span> and <span class="font-mono">moved.ts</span>, and let <span class="font-mono">timeline/order</span> supply story-named issues to <span class="font-mono">comics</span>.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>locality: one owner for <span class="font-mono">timeline_notes</span></li>
+            <li>leverage: one <span class="font-mono">moved:</span> rule, four callers</li>
+            <li>delete two shallow modules</li>
+            <li>tests drop SQL-sniffing mocks</li>
+          </ul>
+        </article>
+
+        <!-- Candidate 2 -->
+        <article id="c2" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">2. Unify foldable rows and return-spot behind one deep module</h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">mock</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              web/src/ui.tsx · web/src/recommendations.tsx · web/src/comics.tsx · web/src/main.tsx
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p>
+              <div class="relative flex-1 flex flex-col justify-between py-1">
+                <div class="grid grid-cols-2 gap-3 relative z-10">
+                  <div class="rounded border-2 border-red-400 bg-red-50/40 p-2.5 space-y-1">
+                    <p class="text-xs uppercase tracking-wider font-semibold">Shelf (1 caller)</p>
+                    <p class="text-xs text-slate-600">useEffect + cancel rAF</p>
+                    <p class="text-xs text-slate-600">mirrors opened ref</p>
+                    <p class="text-xs text-red-700 font-mono">queries .rail &amp; section</p>
+                  </div>
+                  <div class="rounded border-2 border-red-400 bg-red-50/40 p-2.5 space-y-1">
+                    <p class="text-xs uppercase tracking-wider font-semibold">Recommendations</p>
+                    <p class="text-xs text-slate-600">useLayoutEffect (no cancel)</p>
+                    <p class="text-xs text-slate-600">mirrors opened ref</p>
+                    <p class="text-xs text-red-700 font-mono">queries .rail &amp; [data-pick]</p>
+                  </div>
+                </div>
+                <svg class="w-full h-12 my-1" viewBox="0 0 360 48" preserveAspectRatio="none" aria-hidden="true">
+                  <line x1="0" y1="24" x2="360" y2="24" stroke="#64748b" stroke-width="1.5" class="seam" />
+                  <line x1="88" y1="2" x2="145" y2="44" stroke="#dc2626" stroke-width="2" />
+                  <line x1="272" y1="2" x2="215" y2="44" stroke="#dc2626" stroke-width="2" />
+                  <text x="180" y="18" text-anchor="middle" fill="#64748b" font-size="10" font-family="ui-monospace, monospace">ROW SEAM</text>
+                </svg>
+                <div class="grid grid-cols-2 gap-3 relative z-10">
+                  <div class="rounded border border-slate-400 bg-stone-50 p-2.5">
+                    <p class="text-xs uppercase tracking-wider font-semibold">Row (shallow)</p>
+                    <p class="text-xs text-slate-600">owns .rail + local open</p>
+                  </div>
+                  <div class="rounded border border-slate-400 bg-stone-50 p-2.5">
+                    <p class="text-xs uppercase tracking-wider font-semibold">history.state</p>
+                    <p class="text-xs text-slate-600">races main.tsx scrollTo</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p>
+              <div class="flex-1 flex flex-col justify-between py-1">
+                <div class="grid grid-cols-2 gap-3">
+                  <div class="rounded border border-slate-400 bg-white p-2.5">
+                    <p class="text-xs uppercase tracking-wider font-semibold">Library</p>
+                    <p class="text-xs text-slate-600">status groups &amp; sort</p>
+                  </div>
+                  <div class="rounded border border-slate-400 bg-white p-2.5">
+                    <p class="text-xs uppercase tracking-wider font-semibold">Recommendations</p>
+                    <p class="text-xs text-slate-600">publisher rows &amp; filters</p>
+                  </div>
+                </div>
+                <svg class="w-full h-9" viewBox="0 0 360 36" preserveAspectRatio="none" aria-hidden="true">
+                  <line x1="90" y1="2" x2="145" y2="33" stroke="#0f172a" stroke-width="1.5" />
+                  <line x1="270" y1="2" x2="215" y2="33" stroke="#0f172a" stroke-width="1.5" />
+                </svg>
+                <div class="rounded-lg deep text-white border-4 border-slate-900 p-3.5 space-y-2">
+                  <div class="flex items-center justify-between border-b border-slate-600 pb-1.5">
+                    <p class="text-xs uppercase tracking-wider font-semibold">Foldable rows module</p>
+                    <span class="text-[11px] font-mono text-emerald-300">one interface</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2 text-xs text-slate-300">
+                    <div class="rounded bg-slate-800/80 px-2.5 py-1.5">fold / unfold &amp; focus</div>
+                    <div class="rounded bg-slate-800/80 px-2.5 py-1.5">open-set tracking</div>
+                    <div class="rounded bg-slate-800/80 px-2.5 py-1.5">.rail scroll &amp; anchor</div>
+                    <div class="rounded bg-slate-800/80 px-2.5 py-1.5">history + rAF adapter</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> <span class="font-mono">Row</span> is shallow at the persistence seam, forcing both <span class="font-mono">Shelf</span> (single caller) and <span class="font-mono">Recommendations</span> to mirror open state, reach into <span class="font-mono">.rail</span>, and maintain drifting <span class="font-mono">history.state</span> restore code.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Absorb open-row tracking, <span class="font-mono">history.state</span> capture, and scroll return into one deep row-stack module behind a small browser adapter, and fold Library's status grouping into <span class="font-mono">Library</span>.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>locality: scroll-return bugs fix once</li>
+            <li>leverage: one interface, two screens</li>
+            <li>delete single-caller <span class="font-mono">Shelf</span></li>
+            <li>restore rules testable in Node</li>
+          </ul>
+        </article>
+
+        <!-- Candidate 3 -->
+        <article id="c3" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">3. Keep restore behind <span class="font-mono text-xl">timeline</span>'s seam</h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">local-substitutable</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              server/backup.ts · server/timeline.ts · server/timeline/editor.ts · server/status.ts · server/app.ts
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before — cross-section of restore</p>
+              <div class="flex-1 flex flex-col justify-between space-y-2">
+                <div class="h-11 border-l-4 border-slate-800 bg-slate-100 px-3 flex items-center justify-between">
+                  <span class="text-xs uppercase tracking-wider font-semibold">backup.restore</span>
+                  <span class="text-xs font-mono text-slate-500">series, issues, reads</span>
+                </div>
+                <div class="border-t-2 border-dashed border-slate-400 my-0.5 text-center">
+                  <span class="relative -top-2.5 bg-white px-2 text-[10px] font-mono uppercase text-red-600">seam pierced by backup.ts</span>
+                </div>
+                <div class="h-10 border-l-4 border-red-600 bg-red-50 px-3 flex items-center justify-between">
+                  <span class="text-xs uppercase tracking-wider text-red-900">OwnPart tuple &amp; own-* remapping</span>
+                  <span class="text-xs font-mono text-red-700">timeline_added</span>
+                </div>
+                <div class="h-10 border-l-4 border-red-600 bg-red-50 px-3 flex items-center justify-between">
+                  <span class="text-xs uppercase tracking-wider text-red-900">Global NOTES prefix regex</span>
+                  <span class="text-xs font-mono text-red-700">edit · was · series</span>
+                </div>
+                <div class="h-10 border-l-4 border-red-600 bg-red-50 px-3 flex items-center justify-between">
+                  <span class="text-xs uppercase tracking-wider text-red-900">Raw hold write (skips pausedOr)</span>
+                  <span class="text-xs font-mono text-red-700">series.hold</span>
+                </div>
+              </div>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After — restore stops at the seams</p>
+              <div class="flex-1 flex flex-col justify-between space-y-2.5">
+                <div class="h-12 border-l-4 border-slate-900 bg-slate-100 px-3 flex items-center justify-between">
+                  <span class="text-xs uppercase tracking-wider font-semibold">backup.restore</span>
+                  <span class="text-xs font-mono text-slate-600">one transaction</span>
+                </div>
+                <div class="border-t-2 border-dashed border-slate-400 my-0.5 text-center">
+                  <span class="relative -top-2.5 bg-white px-2 text-[10px] font-mono uppercase text-slate-500">clean module seams</span>
+                </div>
+                <div class="flex-1 rounded-lg deep text-white border-l-4 border-emerald-400 p-3 flex flex-col justify-center space-y-1">
+                  <span class="text-xs uppercase tracking-wider font-semibold">timeline module</span>
+                  <span class="text-xs text-slate-300">owns export &amp; restore of own stories, after pointers, and note shapes</span>
+                </div>
+                <div class="h-14 rounded-lg deep text-white border-l-4 border-emerald-400 px-3 flex flex-col justify-center">
+                  <span class="text-xs uppercase tracking-wider font-semibold">status module</span>
+                  <span class="text-xs text-slate-300">enforces pausedOr on restored standings</span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> Export treats <span class="font-mono">timeline</span> as opaque, but <span class="font-mono">backup.restore</span> reaches through its seam to validate <span class="font-mono">OwnPart</span> tuples, remap <span class="font-mono">own-*</span> pointers, filter every note prefix, and write raw <span class="font-mono">hold</span> values.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Give <span class="font-mono">timeline</span> the matching restore method inside <span class="font-mono">backup</span>'s transaction and route restored standings through <span class="font-mono">status</span>.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>locality: storage format stays inside <span class="font-mono">timeline</span></li>
+            <li>new note kinds stop silently dropping</li>
+            <li>restored paused series obey <span class="font-mono">pausedOr</span></li>
+            <li>tests run in-memory without HTTP</li>
+          </ul>
+        </article>
+
+        <!-- Candidate 4 -->
+        <article id="c4" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">4. Collapse <span class="font-mono text-xl">createTimeline</span>'s external interface</h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">local-substitutable</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              server/timeline.ts · server/app.ts · server/timeline/order.ts · server/timeline/editor.ts
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before — mass diagram (shallow surface)</p>
+              <div class="flex-1 flex flex-col space-y-2">
+                <div class="rounded border-2 border-red-500 bg-red-50 p-3 space-y-1.5 flex-[1.3]">
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs uppercase tracking-wider font-semibold text-red-900">Interface (19 methods + leaked ownNumber)</span>
+                  </div>
+                  <p class="font-mono text-[11px] leading-relaxed text-red-800">
+                    save · change · remove · reset · restore · redo · putBack · publisherOf · hide · pass · startOrPause · status · collect · match · correct · page · story · advance · followSeries · lastRead · exported
+                  </p>
+                  <p class="text-xs text-red-700">app.ts branches on own- prefix, 5 PATCH shapes, 3 undo shapes + raw SQL in /api/new</p>
+                </div>
+                <div class="rounded border border-slate-400 bg-stone-100 p-3 flex-1 flex items-center justify-between">
+                  <span class="text-xs uppercase tracking-wider font-semibold text-slate-700">Implementation</span>
+                  <span class="text-xs text-slate-500">order · match · views · editor · wishes</span>
+                </div>
+              </div>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After — mass diagram (deep module)</p>
+              <div class="flex-1 flex flex-col space-y-2">
+                <div class="rounded border-2 border-slate-900 bg-emerald-50 p-2.5">
+                  <span class="text-xs uppercase tracking-wider font-semibold text-slate-900">Compact interface (~11 operations)</span>
+                  <p class="font-mono text-[11px] text-slate-700 mt-1">
+                    page · story · create · update · remove · undo · match · correct · pass · hide · …
+                  </p>
+                </div>
+                <div class="rounded-lg deep text-white border-4 border-slate-900 p-3.5 flex-[2.2] flex flex-col justify-center space-y-1.5">
+                  <span class="text-xs uppercase tracking-wider font-semibold">Deep timeline implementation</span>
+                  <p class="text-xs text-slate-300">own vs shipped dispatch stays internal</p>
+                  <p class="text-xs text-slate-300">publisher lookup &amp; undo variants hidden</p>
+                  <p class="text-xs text-slate-300">app.ts only parses HTTP; /api/new drops raw SQL</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> <span class="font-mono">createTimeline</span> exposes 19 split methods so <span class="font-mono">app.ts</span> imports <span class="font-mono">ownNumber</span> past the seam, branches on <span class="font-mono">own-</span> IDs, passes <span class="font-mono">publisherOf</span> back in, and runs raw SQL in <span class="font-mono">/api/new</span>.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Collapse story-kind and undo dispatch inside <span class="font-mono">timeline</span>, drop <span class="font-mono">ownNumber</span> and <span class="font-mono">publisherOf</span> from <span class="font-mono">app.ts</span>, and move <span class="font-mono">/api/new</span> assembly behind a server module.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>interface shrinks by nearly half</li>
+            <li>own vs shipped stays internal</li>
+            <li>zero raw SQL left in <span class="font-mono">app.ts</span></li>
+            <li>tests cross one story-agnostic seam</li>
+          </ul>
+        </article>
+
+        <!-- Candidate 5 -->
+        <article id="c5" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">5. Deepen timeline view state and drop the <span class="font-mono text-xl">startWith</span> global</h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">in-process</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              web/src/timeline.tsx · web/src/pages.tsx · web/src/find.ts
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p>
+              <pre class="mermaid">flowchart TD
+  P[pages.tsx] -.mutable wanted global.-&gt; U[Universe in timeline.tsx]
+  P -.re-parses e.issues regex.-&gt; F[find.ts]
+  P -.useApi in .map.-&gt; API[3 timeline fetches]
+  U --&gt; ST[7 tangled states + every-render useEffect]
+  U -.hardcoded first, second.-&gt; API
+  class P,U,ST leak
+  linkStyle 0,1,2,4 stroke:#dc2626,stroke-width:2px;
+  classDef leak stroke:#dc2626,stroke-width:2px,fill:#fef2f2;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p>
+              <pre class="mermaid">flowchart TD
+  P[pages.tsx] --&gt;|URL ?story=id| U[Timeline screen]
+  P --&gt; TV[timeline view &amp; search module]
+  U --&gt; TV
+  TV --&gt; F[find.ts: line + finder]
+  T[node:test] --&gt; TV
+  class TV deep
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> <span class="font-mono">pages.tsx</span> steers <span class="font-mono">timeline.tsx</span> via a mutable module global and re-parses issue strings inline, while <span class="font-mono">Universe</span> hides seven interacting filter, auto-widen, pinning, and folding rules inside JSX with no tests.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Pass target stories in the URL, move creator matching alongside <span class="font-mono">find.ts</span>'s <span class="font-mono">line()</span>, and extract timeline filtering and section-visibility transitions into a pure in-process module.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>locality: filter rules live outside JSX</li>
+            <li>story links survive refresh and back</li>
+            <li>one issue-line parser across screens</li>
+            <li>hottest screen file becomes testable</li>
+          </ul>
+        </article>
+
+        <!-- Candidate 6 -->
+        <article id="c6" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">6. Give series status one owner across server and screen</h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">in-process</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              server/status.ts · server/timeline/next.ts · server/recommendations.ts · server/refresh.ts · server/log.ts · web/src/api.ts
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before — four copies, one drifting</p>
+              <div class="flex-1 flex flex-col justify-between space-y-2">
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="rounded border-2 border-red-400 bg-red-50/50 p-2">
+                    <p class="text-xs uppercase tracking-wider font-semibold">timeline/next.ts</p>
+                    <p class="text-[11px] text-red-700">0-read paused → aside (drift)</p>
+                  </div>
+                  <div class="rounded border-2 border-red-400 bg-red-50/50 p-2">
+                    <p class="text-xs uppercase tracking-wider font-semibold">web/src/api.ts</p>
+                    <p class="text-[11px] text-slate-600">0-read paused → want</p>
+                  </div>
+                  <div class="rounded border-2 border-red-400 bg-red-50/50 p-2">
+                    <p class="text-xs uppercase tracking-wider font-semibold">recommendations.ts</p>
+                    <p class="text-[11px] text-red-700">calls log.shelf() just for status</p>
+                  </div>
+                  <div class="rounded border border-slate-400 bg-stone-50 p-2">
+                    <p class="text-xs uppercase tracking-wider font-semibold">refresh.ts</p>
+                    <p class="text-[11px] text-slate-600">inline dropped/wrapped check</p>
+                  </div>
+                </div>
+                <div class="rounded border border-dashed border-slate-400 bg-white p-2 text-center">
+                  <p class="text-xs uppercase tracking-wider text-slate-500">status.ts (shallow: HOLD + pausedOr only)</p>
+                </div>
+              </div>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After — collapsed into one deep module</p>
+              <div class="flex-1 flex flex-col justify-between">
+                <div class="grid grid-cols-4 gap-1.5 text-center">
+                  <div class="rounded border border-slate-300 bg-white px-1.5 py-2 text-[10px] uppercase tracking-wider">next</div>
+                  <div class="rounded border border-slate-300 bg-white px-1.5 py-2 text-[10px] uppercase tracking-wider">recs</div>
+                  <div class="rounded border border-slate-300 bg-white px-1.5 py-2 text-[10px] uppercase tracking-wider">refresh</div>
+                  <div class="rounded border border-slate-300 bg-white px-1.5 py-2 text-[10px] uppercase tracking-wider">web</div>
+                </div>
+                <svg class="w-full h-10" viewBox="0 0 360 40" preserveAspectRatio="none" aria-hidden="true">
+                  <line x1="45" y1="2" x2="155" y2="38" stroke="#0f172a" stroke-width="1.5" />
+                  <line x1="135" y1="2" x2="170" y2="38" stroke="#0f172a" stroke-width="1.5" />
+                  <line x1="225" y1="2" x2="190" y2="38" stroke="#0f172a" stroke-width="1.5" />
+                  <line x1="315" y1="2" x2="205" y2="38" stroke="#0f172a" stroke-width="1.5" />
+                </svg>
+                <div class="rounded-lg deep text-white border-4 border-slate-900 p-3.5 space-y-1.5">
+                  <p class="text-xs uppercase tracking-wider font-semibold">Deep status module</p>
+                  <p class="text-xs text-slate-300">one pure seriesStatus rule + HOLD + pausedOr</p>
+                  <p class="text-xs text-slate-400">recommendations reads state directly; drops log.shelf detour</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> Effective series status is derived independently in four modules with real drift on zero-read paused series, and <span class="font-mono">recommendations</span> calls <span class="font-mono">log.shelf()</span> just to read status.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Deepen <span class="font-mono">status</span> to own the single series-status derivation shared across server and screen, and have <span class="font-mono">recommendations</span> read <span class="font-mono">state</span> through it directly.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>locality: status rules cannot drift</li>
+            <li>leverage: one predicate, four callers</li>
+            <li>drops <span class="font-mono">recommendations</span> → <span class="font-mono">log.shelf</span> wiring</li>
+            <li>one pure test surface for statuses</li>
+          </ul>
+        </article>
+
+        <!-- Candidate 7 -->
+        <article id="c7" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">7. Seal <span class="font-mono text-xl">state</span>'s cache seam and inject <span class="font-mono text-xl">covers</span>'s fetch adapter</h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">local-substitutable</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              server/state.ts · server/retries.ts · server/covers.ts · server/comics.ts · server/backup.ts · test/app.test.ts · test/requests.test.ts
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before — cache &amp; fetch leaks</p>
+              <div class="flex-1 flex flex-col justify-between space-y-2.5">
+                <div class="rounded border border-slate-400 bg-stone-50 p-2.5 space-y-1">
+                  <p class="text-xs uppercase tracking-wider font-semibold">comics &amp; backup</p>
+                  <p class="text-xs text-red-700">must call state.forget(id) manually after issue writes</p>
+                </div>
+                <div class="rounded border-2 border-red-400 bg-red-50/40 p-2.5 space-y-1">
+                  <p class="text-xs uppercase tracking-wider font-semibold">retries.ts</p>
+                  <p class="text-xs text-red-700">separate cache ignores SQLite writes</p>
+                </div>
+                <div class="rounded border-2 border-red-400 bg-red-50/40 p-2.5 space-y-1">
+                  <p class="text-xs uppercase tracking-wider font-semibold">covers.ts</p>
+                  <p class="text-xs text-red-700">hardcodes global fetch; tests monkey-patch globalThis</p>
+                </div>
+              </div>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0 flex flex-col">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After — automatic invalidation + injected adapter</p>
+              <div class="flex-1 flex flex-col justify-between space-y-2.5">
+                <div class="rounded-lg deep text-white border-4 border-slate-900 p-3 space-y-1">
+                  <p class="text-xs uppercase tracking-wider font-semibold">state (sealed cache)</p>
+                  <p class="text-xs text-slate-300">auto-invalidates lists on issue writes; follows retries</p>
+                  <p class="text-xs text-emerald-300 font-mono">state.forget deleted from interface</p>
+                </div>
+                <div class="rounded-lg deep text-white border-4 border-slate-900 p-3 space-y-1">
+                  <p class="text-xs uppercase tracking-wider font-semibold">covers + fetch adapter</p>
+                  <p class="text-xs text-slate-300">accepts fetch at seam: real in prod, fake in tests</p>
+                  <p class="text-xs text-slate-400">tests run against real in-memory SQLite</p>
+                </div>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> <span class="font-mono">state</span> intercepts every <span class="font-mono">issues</span> write yet leaks manual <span class="font-mono">forget()</span> onto its interface, <span class="font-mono">retries</span> keeps an uncoordinated cache, and <span class="font-mono">covers</span> hardcodes global <span class="font-mono">fetch</span> so tests monkey-patch globals and sniff SQL.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Auto-invalidate <span class="font-mono">lists</span> (and follow <span class="font-mono">retries</span>) inside <span class="font-mono">state</span>, drop <span class="font-mono">forget()</span>, and accept an injected <span class="font-mono">fetch</span> adapter in <span class="font-mono">covers</span>.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>interface shrinks: callers stop forgetting caches</li>
+            <li>two real adapters justify fetch seam</li>
+            <li>deletes SQL-sniffing test fakes</li>
+            <li>locality: one write-following cache</li>
+          </ul>
+        </article>
+
+        <!-- Candidate 8 -->
+        <article id="c8" class="space-y-4">
+          <div class="space-y-2">
+            <h2 class="font-serif text-2xl">8. Close the five untyped seams in <span class="font-mono text-xl">contract.ts</span></h2>
+            <div class="flex flex-wrap gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs font-semibold uppercase tracking-wider rounded-full px-3 py-1 bg-slate-200 text-slate-700">in-process</span>
+            </div>
+            <p class="font-mono text-sm text-slate-600">
+              server/contract.ts · server/app.ts · server/recommendations.ts · web/src/comics.tsx · web/src/recommendations.tsx · web/src/pages.tsx · web/src/timeline/editor.tsx
+            </p>
+          </div>
+          <div class="grid md:grid-cols-2 gap-4">
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">Before</p>
+              <pre class="mermaid">flowchart LR
+  S[app.ts &amp; recommendations.ts] -.5 untyped JSON payloads.-&gt; W[inline types in 4 web files]
+  class W leak
+  linkStyle 0 stroke:#dc2626,stroke-width:2px;
+  classDef leak stroke:#dc2626,stroke-width:2px,fill:#fef2f2;
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre>
+            </div>
+            <div class="diagram-box rounded-lg border border-slate-200 bg-white p-4 min-w-0">
+              <p class="text-xs uppercase tracking-wider text-slate-500 mb-3">After</p>
+              <pre class="mermaid">flowchart LR
+  S[server builders] --&gt; C[contract.ts: all endpoints]
+  W[web callers] --&gt; C
+  class C deep
+  classDef deep fill:#1e293b,color:#fff,stroke:#0f172a,stroke-width:3px;</pre>
+            </div>
+          </div>
+          <p class="text-sm"><b class="font-semibold">Problem.</b> Five newer or missed endpoints (<span class="font-mono">/api/new</span>, <span class="font-mono">/api/recommendations</span>, <span class="font-mono">/api/recommendations/series</span>, <span class="font-mono">/api/search/comics</span>, <span class="font-mono">/api/search/covers</span>) bypass <span class="font-mono">contract.ts</span> with hand-written inline types on the screen.</p>
+          <p class="text-sm"><b class="font-semibold">Solution.</b> Declare those five response shapes in <span class="font-mono">contract.ts</span> and type both the server builders and web callers against them.</p>
+          <ul class="list-disc pl-5 text-sm space-y-1 text-slate-700">
+            <li>typecheck guards every server–screen seam</li>
+            <li>removes duplicated search result types</li>
+            <li>zero runtime cost</li>
+          </ul>
+        </article>
+
+      </section>
+
+      <section id="top-recommendation" class="rounded-xl border-4 border-slate-900 bg-white p-6 space-y-2">
+        <h2 class="font-serif text-2xl">Top recommendation</h2>
+        <p class="text-base text-slate-800">
+          <a class="underline font-semibold decoration-2 underline-offset-4 hover:text-emerald-700" href="#c1">Give notes and moved-series lookup one owner in <span class="font-mono">state</span></a>: it removes four conflicting <span class="font-mono">moved:</span> checks and a duplicated timeline parser guarding Metron adoption, and clears the ground for keeping <span class="font-mono">backup.restore</span> behind <span class="font-mono">timeline</span>'s seam.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>

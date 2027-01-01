@@ -1,11 +1,10 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import type { Bar, FoundSeries as Found, Known, Publisher, Restored, Stats as Figures } from '../../server/contract.ts';
+import type { Bar, ComicSearch, FoundSeries as Found, Known, Publisher, Restored, SearchCovers, Stats as Figures, TimelineStory as Entry } from '../../server/contract.ts';
 import { CHANGED, plural, type ShelfSeries, useApi, write } from './api.ts';
-import { finder, plain } from './find.ts';
+import { finder, matchesCreator, plain } from './find.ts';
 import { Recommended } from './recommendations.tsx';
-import { type Entry, type Page, startWith } from './timeline.tsx';
-import { PUBLISHERS } from './timeline/publishers.tsx';
+import { useTimelines } from './timeline.tsx';
 import { Cover, Icon, issueCover, Pills, useShared, Wait, wrappable } from './ui.tsx';
 
 /** In the header of every page. */
@@ -41,16 +40,14 @@ export function Search() {
 }
 
 const TITLE = { writers: 'Written by', artists: 'Drawn by', characters: 'With' };
-const creditedTo = (names: string, q: string) => names.split(/, | and /).some((n) => plain(n) === q || plain(n).endsWith(` ${q}`));
 /** Series by title, and what you read and could read by someone or with a character. */
 function Results({ q }: { q: string }) {
   const { data: known } = useApi<Known[]>(`/api/search/names?q=${encodeURIComponent(q)}`);
-  // The list of publishers never changes, so these run in the same order every time.
-  const timelines = PUBLISHERS.map(([publisher]) => ({ publisher, page: useApi<Page>(`/api/timeline/${publisher}`).data }));
+  const timelines = useTimelines();
   const character = known?.find((k) => k.role === 'characters')?.name;
   const [by, about] = useMemo(() => {
     const pages = timelines.flatMap(({ publisher, page }) => (page ? [{ publisher, page }] : []));
-    const made = pages.flatMap(({ publisher, page }) => page.entries.filter((e) => creditedTo(e.by.replace(/^By | and others$/g, ''), plain(q)) || e.issues.some((l) => creditedTo(/ by (.*?) #/.exec(l)?.[1] ?? '', plain(q)))).map((e) => ({ e, publisher })));
+    const made = pages.flatMap(({ publisher, page }) => page.entries.filter((e) => matchesCreator(e, q)).map((e) => ({ e, publisher })));
     return [made, character && !made.length ? pages.flatMap(({ publisher, page }) => { const fits = finder(page.entries, page)(character); return page.entries.filter((_, i) => fits[i] === 2).map((e) => ({ e, publisher })); }) : []];
   }, [...timelines.map((t) => t.page), q, character]);
   const read = (wanted: boolean) => known?.filter((k) => (k.role === 'characters') === wanted).map((k) => <section key={k.role + k.name}><h2>{TITLE[k.role]} {k.name}</h2><div className="rail">{k.series.map((s) =>
@@ -61,7 +58,7 @@ function Stories({ list }: { list: { e: Entry; publisher: Publisher }[] }) {
   const [, go] = useLocation();
   const [all, setAll] = useState(false);
   if (!list.length) return null;
-  return <section><h2>In the timeline</h2><ul className="stories">{(all ? list : list.slice(0, 5)).map(({ e, publisher }) => <li key={e.id}><button onClick={() => { startWith(e.id); go(`/timeline/${publisher}`); }}><b>{e.title}</b><span className="dim">{e.issues.slice(0, 2).join(', ')}{e.issues.length > 2 && ` and ${e.issues.length - 2} more`}</span><span className="dim">{e.read}/{e.total} read</span></button></li>)}</ul>
+  return <section><h2>In the timeline</h2><ul className="stories">{(all ? list : list.slice(0, 5)).map(({ e, publisher }) => <li key={e.id}><button onClick={() => go(`/timeline/${publisher}?story=${encodeURIComponent(e.id)}`)}><b>{e.title}</b><span className="dim">{e.issues.slice(0, 2).join(', ')}{e.issues.length > 2 && ` and ${e.issues.length - 2} more`}</span><span className="dim">{e.read}/{e.total} read</span></button></li>)}</ul>
     {!all && list.length > 5 && <button className="button" onClick={() => setAll(true)}>Show all {list.length} stories</button>}</section>;
 }
 
@@ -77,9 +74,9 @@ function MySeries({ q }: { q: string }) {
 type Language = 'en' | 'fr' | 'all';
 function ComicResults({ q, known }: { q: string; known: boolean }) {
   const [language, setLanguage] = useState<Language>(() => (localStorage.getItem('language') as Language) || 'en');
-  const { data, error } = useApi<{ best: Found[]; more: Found[] }>(`/api/search/comics?q=${encodeURIComponent(q)}&lang=${language === 'all' ? '' : language}`);
+  const { data, error } = useApi<ComicSearch>(`/api/search/comics?q=${encodeURIComponent(q)}&lang=${language === 'all' ? '' : language}`);
   const years = (s: Found) => s.yearEnd === s.year ? s.year : s.yearEnd ? `${s.year} to ${s.yearEnd}` : `since ${s.year}`;
-  const { data: covers } = useApi<Record<number, number>>(`/api/search/covers?q=${encodeURIComponent(q)}`);
+  const { data: covers } = useApi<SearchCovers>(`/api/search/covers?q=${encodeURIComponent(q)}`);
   const rows = (list: Found[]) => <div className="grid results">{list.map((s) => <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(covers?.[s.id])} label={s.name} /><b>{wrappable(s.name)}</b>
     <span className="dim">{years(s)}</span><span className="dim">{[plural(s.count, 'issue'), s.publisher, language === 'all' && s.language].filter(Boolean).join(' · ')}</span>{s.inLibrary && <span className="mine">In your library</span>}</Link>)}</div>;
   // The name of someone is rarely a title too.

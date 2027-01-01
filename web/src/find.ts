@@ -10,12 +10,21 @@ const words = (t: string) => ` ${norm(t)} ${norm(t.replace(/[-–]/g, ''))}`;
 const YEAR = /^(19[89]|20[0-4])\d$/;
 const SMALL = /^(by|the|and|a|of|in)$/;
 
-/** "Avengers (2013) by Jonathan Hickman #1–17 (2012–13)": what comes before the issues, the issues, and when they came out. */
-function line(text: string) {
+/** "Avengers (2013) by Jonathan Hickman #1–17 (2012–13)": what comes before the issues, the credited writers, the issues, and when they came out. */
+export function line(text: string) {
   const at = text.lastIndexOf(' #');
+  const head = at < 0 ? text : text.slice(0, at);
+  const byAt = head.lastIndexOf(' by ');
   const [, numbers = '', from, to] = /^([^(]*)(?:\((?:[a-z]+ )*(\d{4})(?:–(\d{2,4}))?\))?/.exec(at < 0 ? '' : text.slice(at + 2)) ?? [];
   const ranges = [...numbers.matchAll(/(\d+)(?:\.\w+)?(?:–(\d+))?/g)].map((m) => [Number(m[1]), Number(m[2] ?? m[1])] as const);
-  return { name: at < 0 ? text : text.slice(0, at), ranges, years: from ? [Number(from), Number(to ? from.slice(0, 4 - to.length) + to : from)] as const : null };
+  return { name: head, by: byAt < 0 ? '' : head.slice(byAt + 4), ranges, years: from ? [Number(from), Number(to ? from.slice(0, 4 - to.length) + to : from)] as const : null };
+}
+const creditedTo = (names: string, q: string) => names.split(/, | and /).some((n) => plain(n) === q || plain(n).endsWith(` ${q}`));
+/** Whether a story credits a writer matching `query` (full name or surname). */
+export function matchesCreator(entry: Pick<Findable, 'by' | 'issues'>, query: string): boolean {
+  const q = plain(query);
+  if (!q) return false;
+  return creditedTo(entry.by.replace(/^By | and others$/g, ''), q) || entry.issues.some((l) => creditedTo(line(l).by, q));
 }
 const inside = (list: (readonly [number, number])[], n: number) => list.some(([a, b]) => n >= a && n <= b);
 

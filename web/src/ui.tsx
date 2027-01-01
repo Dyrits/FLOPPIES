@@ -1,6 +1,7 @@
 import { createPortal, flushSync } from 'react-dom';
-import { createContext, type ReactNode, useContext, useEffect, useRef, useState } from 'react';
-import { STATUS, type Status, write } from './api.ts';
+import { createContext, type ReactNode, type RefObject, useContext, useEffect, useRef, useState } from 'react';
+import { type Status, write } from './api.ts';
+import { browserSpotAdapter, measureAnchor, readSpot, restoreSpot, type ReturnSpot, saveSpot, toggleRow } from './rows.ts';
 
 // ---- covers
 /** A title that can wrap after a slash, as in Superman/Batman. */
@@ -88,55 +89,36 @@ export function useReads() {
   };
 }
 
-// ---- small pieces
-const ORDER: Status[] = ['reading', 'paused', 'want', 'read', 'dropped'];
-/**
- * A library with a row for each status. The button beside the heading steps through the orders, and shows the one in use:
- * a calendar for latest activity, which is how the items arrive, then a picture for each of `sorts`.
- */
-export function Shelf<T extends { id: string | number }>({ items, status, tile, sorts, children }: {
-  items: T[]; status: (item: T) => Status; tile: (item: T) => ReactNode; sorts: [string, keyof typeof ICONS, (a: T, b: T) => number][]; children: ReactNode;
-}) {
-  // How the shelves were when you opened a series, kept with that page of the browser's history so that going back finds them so.
-  const [left] = useState<Left | undefined>(() => history.state?.shelves);
-  const [sort, setSort] = useState(left?.sort ?? 0);
-  const opened = useRef(new Set(left?.open));
+// ---- foldable cover rows
+/** Keeps foldable rows' open state and return position in browser history so Back lands where you left off. */
+export function useRowStack<Extra>(key: string, { ready = true, root }: { ready?: boolean; root?: RefObject<Element | null> } = {}) {
+  const [initial] = useState<ReturnSpot<Extra> | undefined>(() => readSpot<Extra>(browserSpotAdapter(), key));
+  const pending = useRef(initial);
+  const opened = useRef(new Set(initial?.open));
   useEffect(() => {
-    if (!left) return;
-    // The page goes to its top on arriving, so this waits for that. The row you were in goes back where it was, even if the series has since moved on.
-    const frame = requestAnimationFrame(() => {
-      const row = document.querySelector(`[data-row="${left.row}"]`)?.closest('section');
-      if (!row) return;
-      const rail = row.querySelector('.rail');
-      if (rail) rail.scrollLeft = left.along;
-      scrollBy(0, row.getBoundingClientRect().top - left.top);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [left]);
-  const keep = (row: Status, cell: Element, pressed: Element) => {
-    if (pressed.closest('a')) history.replaceState({ ...history.state, shelves: { row, top: cell.closest('section')!.getBoundingClientRect().top, along: cell.closest('.rail')?.scrollLeft ?? 0, open: [...opened.current], sort } satisfies Left }, '');
+    const spot = pending.current;
+    if (!spot || !ready) return;
+    // The page goes to its top on arriving, so this waits for that. Clear only when the frame actually runs so StrictMode remount still restores.
+    return restoreSpot(browserSpotAdapter(root ? () => root.current : undefined), spot, () => { pending.current = undefined; });
+  }, [ready, root]);
+  return {
+    initial: initial?.extra,
+    rowProps: (id: string) => ({
+      opened: opened.current.has(id),
+      onOpen: (open: boolean) => toggleRow(opened.current, id, open),
+    }),
+    capture: (anchor: string, el: Element, extra: Extra) => {
+      const { top, along } = measureAnchor(el);
+      saveSpot(browserSpotAdapter(), key, { anchor, top, along, open: [...opened.current], extra });
+    },
   };
-  const orders: [string, keyof typeof ICONS, ((a: T, b: T) => number)?][] = [['latest activity', 'calendar'], ...sorts];
-  const [by, icon, compare] = orders[sort]!;
-  const next = (sort + 1) % orders.length;
-  const hint = `Sorted by ${by}. Sort by ${orders[next]![0]}`;
-  const list = compare ? [...items].sort(compare) : items;
-  return (
-    <>
-      <div className="bar library"><div>{children}</div>
-        <button className="button act" aria-label={hint} title={hint} onClick={() => setSort(next)}><Icon name={icon} /></button></div>
-      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} label={STATUS[s]}
-        opened={opened.current.has(s)} onOpen={(open) => { if (open) opened.current.add(s); else opened.current.delete(s); }}>
-        {row.map((i) => <div key={i.id} className="cell" data-row={s} onClickCapture={(e) => keep(s, e.currentTarget, e.target as Element)}>{tile(i)}</div>)}</Row>; })}
-    </>
-  );
 }
-interface Left { row: Status; top: number; /** How far the row was scrolled sideways. */ along: number; open: Status[]; sort: number }
 /** How many covers a folded row holds before the place that shows them all. */
 const FOLDED = 10;
 /** One row of a library: a line of covers that scrolls sideways. Where there are many, the one after the tenth lays them all out. */
-export function Row({ title, label, opened = false, onOpen, children }: {
+export function Row({ title, label, spot, opened = false, onOpen, children }: {
   title: ReactNode; /** The title in words, for the buttons' names. */ label: string;
+  /** Optional return-spot anchor id placed on the row's section. */ spot?: string;
   /** Laid out in full from the start, as it was when you left. */ opened?: boolean; onOpen?: (open: boolean) => void; children: ReactNode[];
 }) {
   const [chosen, setOpen] = useState(opened);
@@ -156,7 +138,7 @@ export function Row({ title, label, opened = false, onOpen, children }: {
     if (!next) box.current!.scrollLeft = 0;
   };
   return (
-    <section ref={section} className={`shelf${open ? ' open' : ''}`}>
+    <section ref={section} data-spot={spot} className={`shelf${open ? ' open' : ''}`}>
       <div className="bar"><h2>{title} <span className="dim">{children.length}</span></h2>
         {open && <button className="button act" aria-label={`Show less: ${label}`} title="Show less" onClick={() => toggle(false)}><Icon name="fold" /></button>}</div>
       <div ref={box} className={open ? 'grid' : 'rail'}>{open || !more ? children

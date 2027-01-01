@@ -4,12 +4,12 @@ import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
 import { pickOf } from './recommendations.ts';
 import { COVERS } from './recommendations-data.ts';
-import { createRetries } from './retries.ts';
+import type { Retries } from './retries.ts';
 
 export interface Picture { type: string; body: Uint8Array }
 
 /** Downloads each cover once and keeps it in the database after that. A link that has expired is renewed. A refused one is left alone for a while. */
-export function createCovers(db: Db, comics: Pick<ReturnType<typeof createComics>, 'coversLately' | 'renewCovers'>, retries = createRetries(db)) {
+export function createCovers(db: Db, comics: Pick<ReturnType<typeof createComics>, 'coversLately' | 'renewCovers'>, retries: Retries, load?: typeof fetch) {
   const running = new Map<string, Promise<Picture>>();
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -19,7 +19,7 @@ export function createCovers(db: Db, comics: Pick<ReturnType<typeof createComics
     if (active >= 4) await new Promise<void>((resolve) => waiting.push(resolve));
     active++;
     try {
-      const response = await fetch(url, { headers: { 'User-Agent': 'Floppies/0.15 (personal reading log)' }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
+      const response = await (load ?? fetch)(url, { headers: { 'User-Agent': 'Floppies/0.15 (personal reading log)' }, signal: AbortSignal.timeout(30_000) }).catch(() => null);
       const type = response?.headers.get('content-type') ?? '';
       // Only plain pictures: an SVG can carry a script.
       if (!response?.ok || !/^image\/(jpeg|png|gif|webp|avif)\b/.test(type)) {

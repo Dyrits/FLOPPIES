@@ -2,16 +2,15 @@ import assert from 'node:assert/strict';
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
-import { type Db, SCHEMA, type Statement } from '../server/db.ts';
 import { HttpError } from '../server/errors.ts';
 import { METRON } from '../server/metron.ts';
 import { createPeople } from '../server/people.ts';
 import { RECOMMENDATIONS } from '../server/recommendations-data.ts';
 import { createRefresh } from '../server/refresh.ts';
 import { createRetries } from '../server/retries.ts';
-import { CLOUDFLARE, startApp } from './fake.ts';
+import { createState } from '../server/state.ts';
+import { CLOUDFLARE, memoryDb, startApp } from './fake.ts';
 
 // How often Floppies asks others for something, above all when it doesn't work.
 
@@ -68,38 +67,35 @@ test('a recommendation cover that is refused is left to the browser', here, asyn
   } finally { box.close(); }
 });
 
-const memory = (): Db => {
-  const db = new DatabaseSync(':memory:');
-  db.exec(SCHEMA);
-  return { prepare: (sql) => db.prepare(sql) as unknown as Statement, transaction: (work) => work() };
-};
-
 // Cloudflare drops the app from memory between two turns of the background work, so each turn here is a new one.
 test('after a restart, a series that failed waits and the others get their turn', async () => {
-  const db = memory();
-  const series = new Map([1, 2, 3].map((id) => [id, { id, mine: 1, hold: null, yearEnd: null, syncedAt: id }]));
-  const state = { series: () => series } as unknown as Parameters<typeof createRefresh>[0];
+  const db = memoryDb();
+  for (const id of [1, 2, 3]) db.prepare("INSERT INTO series (id, name, in_library, synced_at, updated_at) VALUES (?, 'S', 1, ?, 1)").run(id, id);
   const turns: number[] = [];
-  const turn = () => createRefresh(state, { metron: true, pace: 0, retries: createRetries(db), fetch: async (id) => {
-    turns.push(id);
-    if (id === 1) throw new HttpError(502, 'down');
-    series.get(id)!.syncedAt = Date.now();
-  } }).step();
+  const turn = () => {
+    const state = createState(db);
+    return createRefresh(state, { metron: true, pace: 0, retries: createRetries(state), fetch: async (id) => {
+      turns.push(id);
+      if (id === 1) throw new HttpError(502, 'down');
+      state.db.prepare('UPDATE series SET synced_at = ? WHERE id = ?').run(Date.now(), id);
+    } }).step();
+  };
   for (let n = 0; n < 5; n++) await turn();
   assert.deepEqual(turns, [1, 2, 3]);
 });
 
 test('after a restart, an issue that failed waits and the others get their turn', async () => {
-  const db = memory();
-  const reads = new Map([1, 2, 3].map((n) => [METRON + n, [n]]));
-  const known = new Map();
-  const state = { reads: () => reads, people: () => known, db: { prepare: () => ({ run: (id: number) => known.set(id, { characters: ['x'], at: Date.now() }) }) } } as unknown as Parameters<typeof createPeople>[0];
+  const db = memoryDb();
+  for (const n of [1, 2, 3]) db.prepare("INSERT INTO reads (id, kind, ref) VALUES (?, 'issue', ?)").run(n, String(METRON + n));
   const turns: number[] = [];
-  const turn = () => createPeople(state, { metron: true, pace: 0, retries: createRetries(db), details: async (id) => {
-    turns.push(id - METRON);
-    if (id === METRON + 3) throw new HttpError(502, 'down');
-    return { stories: [], synopsis: '', characters: '', pages: null, credits: [], link: '', from: '' };
-  } }).step();
+  const turn = () => {
+    const state = createState(db);
+    return createPeople(state, { metron: true, pace: 0, retries: createRetries(state), details: async (id) => {
+      turns.push(id - METRON);
+      if (id === METRON + 3) throw new HttpError(502, 'down');
+      return { stories: [], synopsis: '', characters: 'Hero', pages: null, credits: [], link: '', from: '' };
+    } }).step();
+  };
   await turn();
   // The pause after a failure holds after a restart too.
   assert.ok((await turn())! > 0);
@@ -110,19 +106,19 @@ test('after a restart, an issue that failed waits and the others get their turn'
 });
 
 test('a series page doesn’t fetch again what just failed', async () => {
-  const db = memory();
-  const series = new Map([[1, { id: 1, mine: 1, hold: null, yearEnd: null, syncedAt: 0 }]]);
+  const state = createState(memoryDb());
+  state.db.prepare("INSERT INTO series (id, name, in_library, synced_at, updated_at) VALUES (1, 'S', 1, 0, 1)").run();
   const turns: number[] = [];
   let error: Error = new HttpError(502, 'down');
-  const refresh = createRefresh({ series: () => series } as unknown as Parameters<typeof createRefresh>[0], { metron: true, pace: 0, retries: createRetries(db), fetch: async (id) => { turns.push(id); throw error; } });
+  const refresh = createRefresh(state, { metron: true, pace: 0, retries: createRetries(state), fetch: async (id) => { turns.push(id); throw error; } });
   for (let n = 0; n < 3; n++) { refresh.ask(1); await refresh.catchUp(1); }
   assert.deepEqual(turns, [1]);
   // Whatever went wrong, the stored copy still shows.
-  db.prepare('DELETE FROM retries').run();
+  state.db.prepare('DELETE FROM retries').run();
   error = new TypeError('an answer that can’t be read');
-  const other = createRefresh({ series: () => series } as unknown as Parameters<typeof createRefresh>[0], { metron: true, pace: 0, retries: createRetries(db), fetch: async () => { throw error; } });
-  other.ask(1);
-  await other.catchUp(1);
+  refresh.ask(1);
+  await refresh.catchUp(1);
+  assert.deepEqual(turns, [1, 1]);
 });
 
 test('a lookup in the timeline that failed is not repeated on every visit, only when you ask', here, async () => {

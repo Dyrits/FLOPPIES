@@ -3,8 +3,10 @@ import { mkdtempSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { crc32, deflateSync } from 'node:zlib';
 import express from 'express';
+import { type Db, SCHEMA, type Statement } from '../server/db.ts';
 import { startNode } from '../server/node.ts';
 
 // Invented series, in the exact shapes the Grand Comics Database (API v2) and Open Library answer with.
@@ -194,6 +196,19 @@ async function onCloudflare(fake: string, port: number, metron: boolean, pace: n
 }
 export const PASSWORD = 'a password for tests';
 export const CLOUDFLARE = process.env.LONGBOX_ON === 'cloudflare';
+
+/** An in-memory SQLite database with the full Floppies schema and real transactions, for direct module tests. */
+export function memoryDb(): Db {
+  const raw = new DatabaseSync(':memory:');
+  raw.exec(SCHEMA);
+  return {
+    prepare: (sql) => raw.prepare(sql) as unknown as Statement,
+    transaction(work) {
+      raw.exec('BEGIN');
+      try { work(); raw.exec('COMMIT'); } catch (error) { raw.exec('ROLLBACK'); throw error; }
+    },
+  };
+}
 
 export async function startApp(port = 0, metron = false, data = mkdtempSync(join(tmpdir(), 'longbox-')), pace = 0) {
   const fake = await startFake();

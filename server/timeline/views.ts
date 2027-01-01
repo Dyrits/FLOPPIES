@@ -1,17 +1,17 @@
 import { around } from '../chains.ts';
 import type { Hold, MapData, StoryDetails, TimelinePage } from '../contract.ts';
 import { ranges } from '../ranges.ts';
-import type { SeriesRow } from '../state.ts';
+import type { SeriesRow, State } from '../state.ts';
 import { tally } from '../status.ts';
 import { TIMELINE } from '../timelines.ts';
 import { lately, type Matcher, today, waits } from './match.ts';
 import { suggest } from './next.ts';
-import type { Notes } from './notes.ts';
 import { linkKey, type Order, written } from './order.ts';
 import type { Edit, Entry, Placed, Publisher, Wish } from './types.ts';
 
 /** A timeline, and a single story, as the screen shows them. */
-export function createViews({ shipped, entriesOf, entry, publisherOf }: Order, { indexed, look }: Matcher, { note, noted }: Notes) {
+export function createViews(state: State, { shipped, entriesOf, entry, publisherOf }: Order, { indexed, look }: Matcher) {
+  const { note, noted } = state;
   /** "2012–13", from when issues came out. */
   const span = (list: Placed[]) => {
     const years = list.map((i) => i.sold?.slice(0, 4)).filter(Boolean).sort() as string[];

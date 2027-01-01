@@ -3,6 +3,8 @@
 export type Publisher = 'marvel' | 'dc' | 'valiant';
 /** What you decided about a series. */
 export type Hold = 'reading' | 'paused' | 'wrapped' | 'dropped' | null;
+/** How a series appears on the shelf, from your decision and the issues read. */
+export type Status = 'want' | 'reading' | 'read' | 'paused' | 'dropped';
 
 // ---- comics
 export interface Issue { id: number; seriesId: number; number: string; title: string; coverDate: string | null; storeDate: string | null; skipped: number; hasCover: number; reads: number }
@@ -12,6 +14,10 @@ export interface Series extends SeriesInfo { issues: Issue[] }
 export interface ShelfSeries { id: number; name: string; year: number | null; publisher: string | null; hold: Hold; total: number; done: number; skipped: number; coverId: number | null; nextId: number | null; nextNumber: string | null }
 /** A series a search found. */
 export interface FoundSeries { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; language: string; count: number; inLibrary: boolean }
+export interface ComicSearch { best: FoundSeries[]; more: FoundSeries[] }
+export type SearchCovers = Record<number, number>;
+/** An issue released in a given week. */
+export interface NewIssue { id: number; seriesId: number; name: string; number: string; hasCover: boolean; mine: boolean }
 
 /** What the database says about one issue. */
 export type { Details } from './source.ts';
@@ -24,6 +30,10 @@ export interface Stats { issues: number; series: Bar[]; publishers: Bar[]; chara
 
 /** What a restore added. */
 export interface Restored { series: number; reads: number; skips: number; stories: number }
+
+// ---- recommendations
+export interface RecommendationsStanding { removed: string[]; read: string[]; dropped: string[] }
+export interface ResolvedRecommendation { series: number | null; title: string }
 
 // ---- the timeline
 export interface Lane { key: string; name: string; color: string; x: number }
