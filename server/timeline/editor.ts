@@ -3,7 +3,7 @@ import { HttpError } from '../errors.ts';
 import { WRITER } from '../people.ts';
 import { bits, clean, expand, numberOf, rearrange } from '../ranges.ts';
 import type { State } from '../state.ts';
-import { TIMELINE } from '../timeline-data.ts';
+import { TIMELINE } from '../timelines.ts';
 import type { Matcher } from './match.ts';
 import type { Notes } from './notes.ts';
 import { type Order, ownNumber, written } from './order.ts';

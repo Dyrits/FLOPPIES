@@ -212,6 +212,7 @@ summary { cursor: pointer; font-weight: 550; }
 .growing { display: flex; justify-content: center; margin: 72px 0; }
 .growing.marvel { color: #ed1d24; }
 .growing.dc { color: #027fc1; }
+.growing.valiant { color: #d42027; }
 .growing svg { width: min(240px, 100%); fill: var(--bg); stroke: currentColor; stroke-width: 3; stroke-linecap: round; animation: growing 1.6s ease-in-out infinite; }
 .growing path { fill: none; }
 @keyframes growing { from { clip-path: inset(0 100% 0 0); } 70%, 85% { clip-path: inset(0); opacity: 1; } to { clip-path: inset(0); opacity: 0; } }

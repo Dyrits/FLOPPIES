@@ -5,7 +5,7 @@ import { useApi, write } from './api.ts';
 import { finder } from './find.ts';
 import { Cover, Icon, IconButton, issueCover, useGuard, useReads, Wait, wrappable } from './ui.tsx';
 import { Editor } from './timeline/editor.tsx';
-import { PublisherSwitch } from './timeline/publishers.tsx';
+import { PUBLISHERS, PublisherSwitch } from './timeline/publishers.tsx';
 import { called, useLookup } from './timeline/shared.ts';
 import { StoryView } from './timeline/story.tsx';
 import { Rails, Row } from './timeline/universes.tsx';
@@ -14,24 +14,27 @@ export type { Entry, Page };
 const remember = (key: string, value: string) => { try { localStorage.setItem(key, value); } catch { /* private window */ } };
 const recall = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
 
+const known = (id: string | null | undefined) => PUBLISHERS.find(([p]) => p === id)?.[0];
+
 let wanted = '';
 /** The story the timeline opens with, when you come from another page. */
 export const startWith = (story: string) => { wanted = story; };
 
 export function Timeline() {
   const { publisher } = useParams<{ publisher?: string }>();
-  const last = recall('timeline') === 'dc' ? 'dc' : 'marvel';
+  const last = known(recall('timeline')) ?? 'marvel';
   // A search goes along from one publisher to the other. A universe belongs to one of them.
   const [find, setFind] = useState<Find>({ text: '', lane: null });
   const kept = recall('timeline-only');
   const [only, setOnly] = useState<Only>(kept === 'left' || kept === 'read' ? kept : 'all');
   const [, go] = useLocation();
-  if (publisher !== 'marvel' && publisher !== 'dc') return <Redirect to={`/timeline/${last}`} replace />;
+  const chosen = known(publisher);
+  if (!chosen) return <Redirect to={`/timeline/${last}`} replace />;
   return (
     <>
       <div className="bar first"><h1>Timeline</h1></div>
-      <PublisherSwitch publisher={publisher} onChange={(p) => go(`/timeline/${p}`)} />
-      <Universe key={publisher} publisher={publisher} find={find.lane && find.of !== publisher ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: publisher })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} />
+      <PublisherSwitch publisher={chosen} onChange={(p) => go(`/timeline/${p}`)} />
+      <Universe key={chosen} publisher={chosen} find={find.lane && find.of !== chosen ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: chosen })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} />
     </>
   );
 }
@@ -49,6 +52,12 @@ function useFound(page: Page | undefined, text: string) {
   return useMemo(() => (search && text.trim() ? search(text) : null), [search, text]);
 }
 
+/** How many stories of another publisher match what you typed. */
+function useElsewhere(publisher: Publisher, typed: string) {
+  const { data } = useApi<Page>(typed.trim() ? `/api/timeline/${publisher}` : null);
+  return { publisher, name: data?.name, count: useFound(data, typed)?.filter((n) => n === 2).length ?? 0 };
+}
+
 function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void }) {
   const [, go] = useLocation();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
@@ -56,12 +65,11 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
   const [open, setOpen] = useState<Set<number> | null>(null);
   const [story, setStory] = useState<string | null>(null);
   const [adding, setAdding] = useState<Adding>(null);
-  const other = publisher === 'marvel' ? 'dc' : 'marvel';
+  const [first, second] = PUBLISHERS.map(([p]) => p).filter((p) => p !== publisher);
   const typed = find.lane ? '' : find.text;
   const on = Boolean(find.lane || typed.trim());
   const fits = useFound(page, typed);
-  const { data: elsewhere } = useApi<Page>(typed.trim() ? `/api/timeline/${other}` : null);
-  const there = useFound(elsewhere, typed)?.filter((n) => n === 2).length ?? 0;
+  const there = [useElsewhere(first!, typed), useElsewhere(second!, typed)].filter((o) => o.count > 0);
   const [wide, setWide] = useState(false);
   const [shut, setShut] = useState<Set<number>>(new Set());
   const narrow = (text: string, lane: string | null = null) => { setFind({ text, lane }); setWide(false); setShut(new Set()); };
@@ -105,9 +113,9 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
             <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
           <p role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</p>
           <IconButton icon="plus" label="Add a story" onClick={() => setAdding({})} /></div>
-        {((sure > 0 && maybe > 0) || there > 0) && <p className="dim">
+        {((sure > 0 && maybe > 0) || there.length > 0) && <p className="dim">
           {sure > 0 && maybe > 0 && <button className="link" onClick={() => setWide(!wide)}>{wide ? 'Hide those that only mention it' : `Show ${maybe} more that mention${maybe === 1 ? 's' : ''} it`}</button>}
-          {there > 0 && <button className="link" onClick={() => go(`/timeline/${other}`)}>{there} in {elsewhere!.name}</button>}</p>}</div>
+          {there.map((o) => <button key={o.publisher} className="link" onClick={() => go(`/timeline/${o.publisher}`)}>{o.count} in {o.name}</button>)}</p>}</div>
       <div className={on || only !== 'all' ? 'found' : undefined}>
       {page.sections.map((s, n) => {
         const list = shown.filter((e) => e.section === n);

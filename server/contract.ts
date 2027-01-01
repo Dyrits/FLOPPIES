@@ -1,6 +1,6 @@
 // What the server answers, as the screen reads it. Types only: nothing here ends up in either build.
 
-export type Publisher = 'marvel' | 'dc';
+export type Publisher = 'marvel' | 'dc' | 'valiant';
 /** What you decided about a series. */
 export type Hold = 'reading' | 'paused' | 'wrapped' | 'dropped' | null;
 

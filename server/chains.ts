@@ -129,6 +129,12 @@ export const CHAINS: Record<Publisher, string[]> = {
     'cw25 cw39',
     'quiv green-arrow-11',
   ],
+  valiant: [
+    'xo1 xo2 xo3 unity1 xo4 armor-hunters xo5 xo6 xo7', 'harbinger1 harbinger-wars harbinger2 harbinger3', 'bloodshot1 harbinger-wars hardcorps bloodshot3',
+    'aa1 aa2 aa3 aa4', 'shadowman1 shadowman2 shadowman-end', 'unity1 unity2 armor-hunters unity3 unity4', 'ninjak1 ninjak2 ninjak3', 'rai1 rai2 4001',
+    'the-valiant bsreborn1 bsreborn2 bsreborn3 bsusa bs-salvation', 'qw1 qw2', 'drmirage1 drmirage2', 'faith1 faith2', 'divinity1 divinity2 divinity3',
+    'xo17a xo17b', 'savage savage21', 'unconquered invictus', 'valiants resurgence',
+  ],
 };
 
 /** The stories right before and right after one. One you removed is stepped over. */

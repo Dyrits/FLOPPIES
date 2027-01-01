@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { METRON } from '../server/metron.ts';
 import { expand, rearrange } from '../server/ranges.ts';
-import { TIMELINE } from '../server/timeline-data.ts';
+import { TIMELINE } from '../server/timelines.ts';
 import { CLOUDFLARE, startApp } from './fake.ts';
 
 let box: Awaited<ReturnType<typeof startApp>>;
@@ -85,7 +85,7 @@ test('two series of the same name are told apart by year, and nothing is asked t
 });
 
 test('the parts of a run know each other, in the order of the timeline', async () => {
-  for (const p of ['marvel', 'dc'] as const) {
+  for (const p of ['marvel', 'dc', 'valiant'] as const) {
     const at = new Map(TIMELINE[p].entries.map((e, i) => [e.id, i]));
     for (const chain of CHAINS[p]) {
       const places = chain.split(' ').map((id) => at.get(`${p}-${id}`) ?? -1);
@@ -566,4 +566,17 @@ test('no section or story is called optional, and none is to be skipped', () => 
     const said = [...sections.flatMap((s) => [s.title, s.lead]), ...entries.flatMap((e) => [e.title, e.about, e.how ?? ''])];
     for (const words of said) assert.doesNotMatch(words, /\boptional\b|\bskip(s|ped|pable|ping)?\b|not (needed|essential)/i, words);
   }
+});
+
+test('Valiant has a timeline of its own, which takes your stories too', async () => {
+  const { body: p } = await box.call('GET', '/api/timeline/valiant');
+  assert.deepEqual([p.name, p.entries[0].id, p.entries.length], ['Valiant', 'valiant-xo1', TIMELINE.valiant.entries.length]);
+  const story = (await box.call('GET', '/api/timeline/story/valiant-harbinger-wars')).body;
+  assert.deepEqual([story.publisher, story.before, story.after], ['valiant', ['valiant-harbinger1', 'valiant-bloodshot1'], ['valiant-harbinger2', 'valiant-hardcorps']]);
+  const own = await box.call('POST', '/api/timeline/valiant', { title: 'Mine', about: '', lane: 'm', after: 'valiant-xo1', parts: [{ series: FERRY, numbers: '1' }] });
+  assert.equal(own.status, 200);
+  assert.equal((await box.call('GET', '/api/timeline/valiant')).body.entries[1].id, own.body.id);
+  assert.equal((await box.call('DELETE', `/api/timeline/story/${own.body.id}`)).status, 200);
+  assert.equal((await box.call('GET', '/api/timeline/image')).status, 404);
+  assert.equal((await box.call('GET', '/api/timeline/toString')).status, 404);
 });

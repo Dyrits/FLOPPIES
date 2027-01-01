@@ -3,7 +3,7 @@ import type { Hold, MapData, StoryDetails, TimelinePage } from '../contract.ts';
 import { ranges } from '../ranges.ts';
 import type { SeriesRow } from '../state.ts';
 import { tally } from '../status.ts';
-import { TIMELINE } from '../timeline-data.ts';
+import { TIMELINE } from '../timelines.ts';
 import { lately, type Matcher, today, waits } from './match.ts';
 import { suggest } from './next.ts';
 import type { Notes } from './notes.ts';

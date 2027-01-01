@@ -15,6 +15,7 @@ import { createRefresh, patient } from './refresh.ts';
 import { createState } from './state.ts';
 import { checkStandings, HOLD, type Standing } from './status.ts';
 import { createTimeline } from './timeline.ts';
+import { isPublisher } from './timelines.ts';
 import { ownNumber } from './timeline/order.ts';
 
 export interface AppOptions { db: Db; metron?: MetronOptions; gcd?: GcdOptions;
@@ -144,7 +145,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
 
   // ---- the timeline
   const publisher = (value: unknown) => {
-    if (value !== 'marvel' && value !== 'dc') throw new HttpError(404, 'There is no timeline for that.');
+    if (!isPublisher(value)) throw new HttpError(404, 'There is no timeline for that.');
     return value;
   };
   const story = (req: Request) => text(req.params.id, 40);
