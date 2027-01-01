@@ -97,7 +97,22 @@ const ORDER: Status[] = ['reading', 'paused', 'want', 'read', 'dropped'];
 export function Shelf<T extends { id: string | number }>({ items, status, tile, sorts, children }: {
   items: T[]; status: (item: T) => Status; tile: (item: T) => ReactNode; sorts: [string, keyof typeof ICONS, (a: T, b: T) => number][]; children: ReactNode;
 }) {
-  const [sort, setSort] = useState(0);
+  // How the shelves were when you opened a series, kept with that page of the browser's history so that going back finds them so.
+  const [left] = useState<Left | undefined>(() => history.state?.shelves);
+  const [sort, setSort] = useState(left?.sort ?? 0);
+  const opened = useRef(new Set(left?.open));
+  useEffect(() => {
+    if (!left) return;
+    // The rows have yet to count how many covers they show. The row you were in goes back where it was, even if the series has since moved on.
+    const frame = requestAnimationFrame(() => {
+      const row = document.querySelector(`[data-row="${left.row}"]`)?.closest('section');
+      if (row) scrollBy(0, row.getBoundingClientRect().top - left.top);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [left]);
+  const keep = (row: Status, cell: Element, pressed: Element) => {
+    if (pressed.closest('a')) history.replaceState({ ...history.state, shelves: { row, top: cell.closest('section')!.getBoundingClientRect().top, open: [...opened.current], sort } satisfies Left }, '');
+  };
   const orders: [string, keyof typeof ICONS, ((a: T, b: T) => number)?][] = [['latest activity', 'calendar'], ...sorts];
   const [by, icon, compare] = orders[sort]!;
   const next = (sort + 1) % orders.length;
@@ -107,11 +122,13 @@ export function Shelf<T extends { id: string | number }>({ items, status, tile, 
     <>
       <div className="bar library"><div>{children}</div>
         <button className="button act" aria-label={hint} title={hint} onClick={() => setSort(next)}><Icon name={icon} /></button></div>
-      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} label={STATUS[s]}>
-        {row.map((i) => <div key={i.id} className="cell">{tile(i)}</div>)}</Row>; })}
+      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} label={STATUS[s]}
+        opened={opened.current.has(s)} onOpen={(open) => { if (open) opened.current.add(s); else opened.current.delete(s); }}>
+        {row.map((i) => <div key={i.id} className="cell" data-row={s} onClickCapture={(e) => keep(s, e.currentTarget, e.target as Element)}>{tile(i)}</div>)}</Row>; })}
     </>
   );
 }
+interface Left { row: Status; top: number; open: Status[]; sort: number }
 /** One row of a library: up to two lines of covers. Where there are more, the last place shows them all. */
 export function Row({ title, label, opened = false, onOpen, children }: {
   title: ReactNode; /** The title in words, for the buttons' names. */ label: string;
