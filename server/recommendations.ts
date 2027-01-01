@@ -6,11 +6,13 @@ import { type Pick, RECOMMENDATIONS } from './recommendations-data.ts';
 import type { State } from './state.ts';
 import { createNotes } from './timeline/notes.ts';
 
+let byId: Map<string, { pick: Pick; publisher: string }> | undefined;
+/** A recommended series by its id. */
+export const pickOf = (id: string) => (byId ??= new Map(RECOMMENDATIONS.flatMap((g) => g.series.map((pick) => [pick[0], { pick, publisher: g.publisher }] as const)))).get(id);
+
 /** The series recommended to you are part of the screen. What is stored is which of them you took off the list, and which series of the comics database each one turned out to be. */
 export function createRecommendations(state: State, comics: globalThis.Pick<ReturnType<typeof createComics>, 'named'>, shelf: () => ShelfSeries[]) {
   const { note, setNote, noted } = createNotes(state);
-  let list: Map<string, { pick: Pick; publisher: string }> | undefined;
-  const find = (id: string) => (list ??= new Map(RECOMMENDATIONS.flatMap((g) => g.series.map((pick) => [pick[0], { pick, publisher: g.publisher }] as const)))).get(id);
   /** The word the publisher's name is sure to hold. */
   const house = (publisher: string) => plain(publisher.split('-')[0]!);
   const from = (publisher: string | null, listed: string) => plain(publisher ?? '').includes(house(listed));
@@ -44,7 +46,7 @@ export function createRecommendations(state: State, comics: globalThis.Pick<Retu
     },
     /** The comics database's number for a recommended series. Null where it can't be told for sure: a wrong series is worse than a search. */
     async series(id: string): Promise<{ series: number | null; title: string }> {
-      const found = find(id);
+      const found = pickOf(id);
       if (!found) throw new HttpError(404, 'That series isn’t recommended.');
       const [, listed, year] = found.pick;
       const title = bare(listed);

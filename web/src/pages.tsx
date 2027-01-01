@@ -1,11 +1,12 @@
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useSearch } from 'wouter';
-import type { Bar, FoundSeries as Found, Known, Restored, Stats as Figures } from '../../server/contract.ts';
+import type { Bar, FoundSeries as Found, Known, Publisher, Restored, Stats as Figures } from '../../server/contract.ts';
 import { CHANGED, plural, type ShelfSeries, useApi, write } from './api.ts';
-import { finder } from './find.ts';
+import { finder, plain } from './find.ts';
 import { Recommended } from './recommendations.tsx';
 import { type Entry, type Page, startWith } from './timeline.tsx';
-import { Cover, issueCover, Pills, useShared, Wait, wrappable } from './ui.tsx';
+import { PUBLISHERS } from './timeline/publishers.tsx';
+import { Cover, Icon, issueCover, Pills, useShared, Wait, wrappable } from './ui.tsx';
 
 /** In the header of every page. */
 export function SearchBox() {
@@ -22,7 +23,7 @@ export function SearchBox() {
   return (
     <form className="search" role="search" onSubmit={submit}>
       <input ref={input} key={searching ? q : ''} type="search" enterKeyHint="search" defaultValue={searching ? q : ''} aria-label="Search comics" placeholder="Search comics" />
-      <button aria-label="Search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg></button>
+      <button aria-label="Search"><Icon name="magnifier" /></button>
     </form>
   );
 }
@@ -40,29 +41,27 @@ export function Search() {
 }
 
 const TITLE = { writers: 'Written by', artists: 'Drawn by', characters: 'With' };
-const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const creditedTo = (names: string, q: string) => names.split(/, | and /).some((n) => plain(n) === q || plain(n).endsWith(` ${q}`));
 /** Series by title, and what you read and could read by someone or with a character. */
 function Results({ q }: { q: string }) {
   const { data: known } = useApi<Known[]>(`/api/search/names?q=${encodeURIComponent(q)}`);
-  const { data: marvel } = useApi<Page>('/api/timeline/marvel');
-  const { data: dc } = useApi<Page>('/api/timeline/dc');
-  const { data: valiant } = useApi<Page>('/api/timeline/valiant');
+  // The list of publishers never changes, so these run in the same order every time.
+  const timelines = PUBLISHERS.map(([publisher]) => ({ publisher, page: useApi<Page>(`/api/timeline/${publisher}`).data }));
   const character = known?.find((k) => k.role === 'characters')?.name;
   const [by, about] = useMemo(() => {
-    const pages = [marvel, dc, valiant].filter((p) => p !== undefined);
-    const made = pages.flatMap((p) => p.entries.filter((e) => creditedTo(e.by.replace(/^By | and others$/g, ''), plain(q)) || e.issues.some((l) => creditedTo(/ by (.*?) #/.exec(l)?.[1] ?? '', plain(q)))).map((e) => ({ e, p })));
-    return [made, character && !made.length ? pages.flatMap((p) => { const fits = finder(p.entries, p)(character); return p.entries.filter((_, i) => fits[i] === 2).map((e) => ({ e, p })); }) : []];
-  }, [marvel, dc, valiant, q, character]);
+    const pages = timelines.flatMap(({ publisher, page }) => (page ? [{ publisher, page }] : []));
+    const made = pages.flatMap(({ publisher, page }) => page.entries.filter((e) => creditedTo(e.by.replace(/^By | and others$/g, ''), plain(q)) || e.issues.some((l) => creditedTo(/ by (.*?) #/.exec(l)?.[1] ?? '', plain(q)))).map((e) => ({ e, publisher })));
+    return [made, character && !made.length ? pages.flatMap(({ publisher, page }) => { const fits = finder(page.entries, page)(character); return page.entries.filter((_, i) => fits[i] === 2).map((e) => ({ e, publisher })); }) : []];
+  }, [...timelines.map((t) => t.page), q, character]);
   const read = (wanted: boolean) => known?.filter((k) => (k.role === 'characters') === wanted).map((k) => <section key={k.role + k.name}><h2>{TITLE[k.role]} {k.name}</h2><div className="rail">{k.series.map((s) =>
     <Link key={s.id} className="tile" href={`/series/${s.id}`}><Cover src={issueCover(s.issue)} label={s.name} /><b>{wrappable(s.name)}</b><span className="dim">{s.year}</span><span className="dim">{plural(s.n, 'issue')} read</span></Link>)}</div></section>);
   return <><MySeries q={q} />{read(false)}<Stories list={by} /><ComicResults q={q} known={Boolean(known?.length || by.length)} />{read(true)}<Stories list={about} /></>;
 }
-function Stories({ list }: { list: { e: Entry; p: Page }[] }) {
+function Stories({ list }: { list: { e: Entry; publisher: Publisher }[] }) {
   const [, go] = useLocation();
   const [all, setAll] = useState(false);
   if (!list.length) return null;
-  return <section><h2>In the timeline</h2><ul className="stories">{(all ? list : list.slice(0, 5)).map(({ e, p }) => <li key={e.id}><button onClick={() => { startWith(e.id); go(`/timeline/${e.id.startsWith('own-') ? p.name.toLowerCase() : e.id.split('-')[0]}`); }}><b>{e.title}</b><span className="dim">{e.issues.slice(0, 2).join(', ')}{e.issues.length > 2 && ` and ${e.issues.length - 2} more`}</span><span className="dim">{e.read}/{e.total} read</span></button></li>)}</ul>
+  return <section><h2>In the timeline</h2><ul className="stories">{(all ? list : list.slice(0, 5)).map(({ e, publisher }) => <li key={e.id}><button onClick={() => { startWith(e.id); go(`/timeline/${publisher}`); }}><b>{e.title}</b><span className="dim">{e.issues.slice(0, 2).join(', ')}{e.issues.length > 2 && ` and ${e.issues.length - 2} more`}</span><span className="dim">{e.read}/{e.total} read</span></button></li>)}</ul>
     {!all && list.length > 5 && <button className="button" onClick={() => setAll(true)}>Show all {list.length} stories</button>}</section>;
 }
 

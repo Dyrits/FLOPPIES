@@ -165,3 +165,20 @@ test('a series that keeps failing to move to Metron is left alone for a while', 
     assert.equal(all.filter((u) => u === '/metron/api/series/105/').length, 6, 'two fetches, each with its two retries');
   } finally { now.close(); }
 });
+
+test('a series still shows when Metron’s answer about its copy is cut off', here, async () => {
+  const data = mkdtempSync(join(tmpdir(), 'longbox-'));
+  const old = await startApp(0, false, data);
+  await old.call('GET', '/api/series/5');
+  await old.call('PATCH', '/api/series/5', { inLibrary: true });
+  old.close();
+  const now = await startApp(0, true, data);
+  try {
+    const cut = () => new Response(new ReadableStream({ pull: (c) => c.error(new TypeError('terminated')) }), { headers: { 'content-type': 'application/json' } });
+    const tries = await asked(`${now.fake.base}/metron/api/series/?gcd_id=`, async () => {
+      const page = await now.call('GET', '/api/series/5');
+      assert.deepEqual([page.status, page.body.id], [200, 5]);
+    }, cut);
+    assert.equal(tries.length, 1);
+  } finally { now.close(); }
+});

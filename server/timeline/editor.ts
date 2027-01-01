@@ -7,13 +7,13 @@ import { TIMELINE } from '../timelines.ts';
 import type { Matcher } from './match.ts';
 import type { Notes } from './notes.ts';
 import { type Order, ownNumber, written } from './order.ts';
-import type { Edit, Entry, OwnPart, OwnRow, Part, Publisher, Wanted } from './types.ts';
+import type { Edit, OwnPart, OwnRow, Part, Publisher, Wanted } from './types.ts';
 
 /** What was typed for a part, whatever way it was spaced. */
 const same = (text: string) => text.replace(/\s*[-–]\s*/g, '-').replace(/[,;\s]+/g, ' ').trim();
 
 /** Your own entries, and your changes to the stories that came with the app. */
-export function createEditor(state: State, comics: ReturnType<typeof createComics>, { shipped, entriesOf, entry, publisherOf }: Order, { issuesOf, look }: Matcher, { note, setNote }: Notes) {
+export function createEditor(state: State, comics: ReturnType<typeof createComics>, { shipped, entriesOf, entry, publisherOf }: Order, { indexed, look }: Matcher, { note, setNote }: Notes) {
   const { db } = state;
   /** "1-6, 8, 12+" as the numbers of a series. Nothing means all of them. A plus, or nothing, keeps up with new issues. */
   function numbersFrom(wanted: string, s: { name: string; issues: { number: string }[] }): [string, 0 | 1] {
@@ -121,7 +121,7 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
       touched = true;
       const s = used.get(from!);
       if (s) await comics.getSeries(s.id).catch(() => null);
-      const all = s ? issuesOf(look().byId.get(s.id) ?? s).inOrder.map(numberOf) : [];
+      const all = s ? indexed(look().byId.get(s.id) ?? s).inOrder.map(numberOf) : [];
       if (!numbers.trim() && !all.length) throw new HttpError(400, `Say which issues of ${old.name}.`);
       const typed = numbers.trim() ? expand(numbers) : { numbers: all, from: all.at(-1) };
       if ('wrong' in typed) throw new HttpError(400, typed.wrong);

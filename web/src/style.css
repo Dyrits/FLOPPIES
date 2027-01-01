@@ -24,8 +24,7 @@ button:disabled { cursor: default; }
 input[hidden] { display: none; }
 .button, .pill { font-weight: 550; background: var(--soft); }
 .button:hover, .pill:hover { border-color: var(--dim); }
-.button.dark, .pill[aria-pressed='true'], .pill[aria-current] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
-.button.small { min-height: 36px; padding: 5px 14px; font-size: 14px; }
+.button.dark, .pill[aria-pressed='true'] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
 .button:disabled { opacity: 0.45; }
 select { padding-right: 12px; }
 .link { border: 0; background: none; padding: 6px 0; text-decoration: underline; text-underline-offset: 3px; color: var(--dim); text-align: left; }
@@ -82,7 +81,6 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .tile > .row { margin-top: auto; padding-top: 6px; }
 a.tile:hover .cover, .tile > a:hover .cover, .pick:hover:not(:disabled) .cover, .issue .open:hover .cover { transform: translateY(-4px); }
 .pick { border: 0; background: none; padding: 0; text-align: left; }
-.pick[aria-pressed='true'].tile .cover { outline: 3px solid var(--ok); outline-offset: 3px; }
 .rail:has(.pick) { padding-top: 10px; }
 .mine { color: var(--ok); font-weight: 600; font-size: 14px; }
 .progress { display: block; height: 5px; border-radius: 9px; background: var(--line); overflow: hidden; margin-bottom: 5px; }
@@ -128,7 +126,6 @@ a.tile:hover .cover, .tile > a:hover .cover, .pick:hover:not(:disabled) .cover, 
 .pick-check { --c: light-dark(#1f5fd0, #8db4ff); }
 .pick-skip { --c: light-dark(#0b7285, #66d0e0); }
 .pick-drop { --c: light-dark(#7a3fc4, #c5a0ff); }
-.now { font-weight: 550; margin-bottom: 8px; }
 .hero .button { color-scheme: light; background: #fff; color: #0c0c0d; border-color: #fff; }
 .about { max-width: 70ch; margin-top: 24px; }
 
@@ -150,7 +147,6 @@ summary { cursor: pointer; font-weight: 550; }
 .search button { position: absolute; right: 0; top: 0; width: 46px; height: 44px; border: 0; background: none; padding: 12px; }
 .search svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 .top > .row { order: 1; }
-.tabs { margin-top: 20px; }
 .lede:empty { display: none; }
 .empty { max-width: 620px; margin: 9vh 0; }
 .empty .button { margin-top: 26px; }
@@ -211,12 +207,11 @@ summary { cursor: pointer; font-weight: 550; }
 
 /* ---- timeline */
 /* The logos are the buttons: no frame, and only the chosen one is in colour. */
-.publishers { gap: 16px; }
+.publishers { gap: 28px; margin-bottom: 4px; }
 .publishers button { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: none; padding: 0; }
 .publishers img { display: block; opacity: 0.45; filter: grayscale(1); transition: opacity 0.15s, filter 0.15s; }
 .publishers button:hover img { opacity: 0.85; filter: grayscale(0.2); }
 .publishers [aria-pressed='true'] img { opacity: 1; filter: none; }
-.publishers { gap: 28px; margin-bottom: 4px; }
 .publishers img { width: auto; height: 42px; }
 .publishers .marvel img { height: 36px; }
 /* On a phone they share the width. */
@@ -285,12 +280,11 @@ summary { cursor: pointer; font-weight: 550; }
 
 .chapter { margin-top: 0; border-bottom: 1px solid var(--line); }
 .find { margin-bottom: 8px; }
-.chapter > h2, .chapter > h3 { margin: 0; }
-.chapter > h3 { font-size: 18px; }
-.chapter > h2 button, .chapter > h3 button { width: 100%; border: 0; background: none; font: inherit; text-align: left; padding: 18px 30px 18px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 14px; position: relative; }
-.chapter > h2 button::after, .chapter > h3 button::after { content: ''; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; border: solid var(--dim); border-width: 0 2.5px 2.5px 0; transform: translateY(-70%) rotate(45deg); }
-.chapter > h2 button[aria-expanded='true']::after, .chapter > h3 button[aria-expanded='true']::after { transform: translateY(-20%) rotate(225deg); }
-.chapter > h2 .dim, .chapter > h3 .dim { font: 14px 'Geist Variable', system-ui, sans-serif; flex: none; }
+.chapter > h2 { margin: 0; }
+.chapter > h2 button { width: 100%; border: 0; background: none; font: inherit; text-align: left; padding: 18px 30px 18px 0; display: flex; justify-content: space-between; align-items: baseline; gap: 14px; position: relative; }
+.chapter > h2 button::after { content: ''; position: absolute; right: 6px; top: 50%; width: 9px; height: 9px; border: solid var(--dim); border-width: 0 2.5px 2.5px 0; transform: translateY(-70%) rotate(45deg); }
+.chapter > h2 button[aria-expanded='true']::after { transform: translateY(-20%) rotate(225deg); }
+.chapter > h2 .dim { font: 14px 'Geist Variable', system-ui, sans-serif; flex: none; }
 .chapter .lead { max-width: 70ch; font-size: 16px; margin-bottom: 16px; }
 .chapter ol { list-style: none; margin: 0; padding: 0; }
 .story { --step: 32px; position: relative; padding-left: calc(var(--step) * var(--columns) + 14px); scroll-margin-top: 74px; }

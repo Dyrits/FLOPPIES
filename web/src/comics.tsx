@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { call, type Details, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, useApi, write } from './api.ts';
 import { Recommended } from './recommendations.tsx';
-import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, useGuard, useReads, useShared, Wait, wrappable } from './ui.tsx';
+import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, upToRefs, useGuard, useReads, useShared, Wait, wrappable } from './ui.tsx';
 
 const titled = (s: { name: string; year: number | null }) => (s.year ? `${s.name} (${s.year})` : s.name);
 
@@ -65,7 +65,7 @@ export function SeriesPage() {
   const done = issues.filter((i) => i.reads).length;
   const skipped = issues.filter((i) => i.skipped && !i.reads).length;
   const patch = (body: object) => guard(() => write('PATCH', `/api/series/${id}`, body));
-  const upTo = (index: number) => mark(issues.slice(0, index + 1).filter((i, n) => !i.reads && (!i.skipped || n === index)).map((i) => i.id), `Read up to ${num(issues[index]!.number) || 'here'}`);
+  const upTo = (index: number) => mark(upToRefs(issues, index), `Read up to ${num(issues[index]!.number) || 'here'}`);
   const status = seriesStatus({ hold: series.hold, done, total: issues.length, skipped });
   const remove = () => guard(async () => {
     await write('PATCH', `/api/series/${id}`, { inLibrary: false });

@@ -3,16 +3,13 @@ import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import express from 'express';
 import { createApp, PACE } from './app.ts';
-import { type Db, SCHEMA, type Statement } from './db.ts';
+import { COLUMNS, type Db, prepareDb, type Statement } from './db.ts';
 
 function openDb(path: string): Db {
   mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
-  db.exec(`PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; ${SCHEMA}`);
-  // Columns that older versions didn't have.
-  for (const [table, column, type] of [['series', 'language', 'TEXT'], ['issues', 'title', "TEXT NOT NULL DEFAULT ''"], ['issues', 'skipped', 'INTEGER NOT NULL DEFAULT 0']] as const) {
-    if (!db.prepare('SELECT 1 FROM pragma_table_info(?) WHERE name = ?').get(table, column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
-  }
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON');
+  prepareDb((sql) => db.exec(sql), (table) => db.prepare(COLUMNS).all(table).map((c) => String(c.name)));
   return {
     prepare: (sql) => db.prepare(sql) as unknown as Statement,
     transaction(work) {

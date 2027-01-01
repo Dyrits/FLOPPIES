@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { named, write } from '../api.ts';
+import { format, named, write } from '../api.ts';
 
-export const day = (d: string) => new Date(`${d}T00:00`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+export const day = (d: string) => format(d, { day: 'numeric', month: 'long', year: 'numeric' });
 /** One-shots read better without their number. */
 export const called = (name: string, n: string, only = false) => (only && n === '1' ? name : named(name, n));
 /** Looks up one series after another until nothing is left to find, so that issues can be ticked. */

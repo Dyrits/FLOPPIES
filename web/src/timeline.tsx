@@ -3,7 +3,7 @@ import { Redirect, useLocation, useParams } from 'wouter';
 import type { NextIssue as Next, Publisher, ReadingCard as Card, StoryDetails as Story, TimelinePage as Page, TimelineStory as Entry } from '../../server/contract.ts';
 import { useApi, write } from './api.ts';
 import { finder } from './find.ts';
-import { Cover, Icon, IconButton, issueCover, useGuard, useReads, Wait, wrappable } from './ui.tsx';
+import { Cover, Icon, IconButton, issueCover, type Show, ShowFilter, useGuard, useReads, Wait, wrappable } from './ui.tsx';
 import { Editor } from './timeline/editor.tsx';
 import { PUBLISHERS, PublisherSwitch } from './timeline/publishers.tsx';
 import { called, useLookup } from './timeline/shared.ts';
@@ -26,7 +26,7 @@ export function Timeline() {
   // A search goes along from one publisher to the other. A universe belongs to one of them.
   const [find, setFind] = useState<Find>({ text: '', lane: null });
   const kept = recall('timeline-only');
-  const [only, setOnly] = useState<Only>(kept === 'left' || kept === 'read' ? kept : 'all');
+  const [only, setOnly] = useState<Show>(kept === 'left' || kept === 'read' ? kept : 'all');
   const [, go] = useLocation();
   const chosen = known(publisher);
   if (!chosen) return <Redirect to={`/timeline/${last}`} replace />;
@@ -41,8 +41,6 @@ export function Timeline() {
 
 const bring = (selector: string, block: 'start' | 'nearest' = 'start') => setTimeout(() => document.querySelector(selector)?.scrollIntoView({ block, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }), 60);
 
-/** Every story, those left to read, or those you have read. A story you skip is in neither. */
-type Only = 'all' | 'left' | 'read';
 /** What the list is narrowed down to: some words, or one universe, whose name is then the text. */
 interface Find { text: string; lane: string | null; of?: Publisher }
 /** The story being added or edited. */
@@ -58,7 +56,7 @@ function useElsewhere(publisher: Publisher, typed: string) {
   return { publisher, name: data?.name, count: useFound(data, typed)?.filter((n) => n === 2).length ?? 0 };
 }
 
-function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Only; setOnly: (o: Only) => void }) {
+function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publisher; find: Find; setFind: (f: Find) => void; only: Show; setOnly: (o: Show) => void }) {
   const [, go] = useLocation();
   const { data: page, error } = useApi<Page>(`/api/timeline/${publisher}`);
   useEffect(() => remember('timeline', publisher), [publisher]);
@@ -109,8 +107,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
         {!find.text && <Icon name="magnifier" />}
         {find.text && <button aria-label="Show everything again" title="Show everything again" onClick={(e) => { narrow(''); e.currentTarget.parentElement!.querySelector('input')!.focus({ preventScroll: true }); }}>×</button>}
         <div className="tally">
-          <div className="row status" role="group" aria-label="Stories to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
-            <button key={o} className={`button act pick-${icon}`} aria-pressed={o === only} aria-label={label} title={label} onClick={() => { setOnly(o); setShut(new Set()); setStory(null); }}><Icon name={icon} /></button>)}</div>
+          <ShowFilter label="Stories to show" value={only} onChange={(o) => { setOnly(o); setShut(new Set()); setStory(null); }} />
           <p role="status">{shown.length ? `${shown.length} ${shown.length === 1 ? 'story' : 'stories'}` : !found.length ? 'No story matches' : only === 'read' ? 'None read yet' : 'Nothing left to read here'}</p>
           <IconButton icon="plus" label="Add a story" onClick={() => setAdding({})} /></div>
         {((sure > 0 && maybe > 0) || there.length > 0) && <p className="dim">

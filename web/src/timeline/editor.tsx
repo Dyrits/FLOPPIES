@@ -12,7 +12,7 @@ export function SeriesPicker({ start = '', pick }: { start?: string; pick: (s: F
   return (
     <div className="picker">
       <div className="search"><input ref={input} type="search" defaultValue={start} aria-label="Search a series" placeholder="Search a series" enterKeyHint="search" onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); search(); } }} />
-        <button type="button" aria-label="Search series" onClick={search}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg></button></div>
+        <button type="button" aria-label="Search series" onClick={search}><Icon name="magnifier" /></button></div>
       {q && !found && <Wait error={error}>Searching…</Wait>}
       {found && !found.length && <Wait>No series under that name.</Wait>}
       {found && <ul>{found.map((s) => <li key={s.id}><button type="button" onClick={() => pick(s)}><b>{s.name}</b><span className="dim">{[s.year, plural(s.count, 'issue'), s.publisher].filter(Boolean).join(' · ')}</span></button></li>)}</ul>}

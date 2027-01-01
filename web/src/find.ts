@@ -2,6 +2,8 @@
 export interface Findable { lane: string; also: string[]; section: number; title: string; by: string; about: string; how: string; year: number | null; issues: string[] }
 interface Around { lanes: { key: string; name: string }[]; sections: { title: string }[] }
 
+/** Without accents or capitals, for comparing what you typed. */
+export const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 const norm = (t: string) => t.normalize('NFD').replace(/[̀-ͯ’‘'.]/g, '').toLowerCase().replace(/[^a-z0-9#]+/g, ' ').trim();
 /** Every word with a space before it, so that a search finds the start of words. "spiderman" finds "Spider-Man" too. */
 const words = (t: string) => ` ${norm(t)} ${norm(t.replace(/[-–]/g, ''))}`;
