@@ -12,6 +12,7 @@ import { createOverview } from './overview.ts';
 import { createPeople } from './people.ts';
 import { createRecommendations } from './recommendations.ts';
 import { createRefresh, patient } from './refresh.ts';
+import { createRetries } from './retries.ts';
 import { createState } from './state.ts';
 import { checkStandings, HOLD, type Standing } from './status.ts';
 import { createTimeline } from './timeline.ts';
@@ -55,16 +56,18 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   // Lists of issues are copied into the database, and nothing here is used after 30 days. Looking for them reads the whole table, so once a day will do.
   if (Number(state.note('swept') ?? 0) < Date.now() - DAY) {
     db.prepare("DELETE FROM cache WHERE at < ? OR (at < ? AND (url LIKE '/issues/?%' OR url LIKE 'metron:%/issue_list/%' OR url LIKE 'metron:/issue/?store%'))").run(Date.now() - 30 * DAY, Date.now() - DAY);
+    db.prepare('DELETE FROM retries WHERE until < ?').run(Date.now());
     db.prepare("INSERT OR REPLACE INTO timeline_notes (key, value) VALUES ('swept', ?)").run(String(Date.now()));
   }
   const source = metron.token || (metron.username && metron.password) ? createMetron(db, metron) : null;
   const comics = createComics(state, createGcd(db, gcd), source);
-  const people = createPeople(state, { details: comics.issueDetails, metron: Boolean(source), pace });
+  const retries = createRetries(db);
+  const people = createPeople(state, { details: comics.issueDetails, metron: Boolean(source), pace, retries });
   const timeline = createTimeline(state, comics);
   const log = createLog(state, timeline);
   const overview = createOverview(state, people);
-  const covers = createCovers(db, comics);
-  const refresh = createRefresh(state, { fetch: (key) => comics.getSeries(key, true), metron: Boolean(source), pace });
+  const covers = createCovers(db, comics, retries);
+  const refresh = createRefresh(state, { fetch: (key) => comics.getSeries(key, true), metron: Boolean(source), pace, retries });
   const backup = createBackup(state);
   const recommendations = createRecommendations(state, comics, log.shelf);
   const app = express();

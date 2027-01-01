@@ -1,3 +1,4 @@
+import { MINUTE } from './client.ts';
 import type { FoundSeries, Issue, Series, SeriesInfo } from './contract.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
@@ -103,10 +104,17 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     return { ...(seriesRow(id) as unknown as SeriesInfo), issues: issuesOf(id) };
   }
 
-  /** New cover links for a series whose links expired. At most once every five minutes, however many covers ask. */
-  async function renewCovers(seriesId: number) {
+  /** The last time the links of a series were asked for anew, and how that went. */
+  const renewals = new Map<number, { at: number; job: Promise<void> }>();
+  /** New cover links for a series whose links expired. At most once every five minutes, however many covers ask, and whether or not it works. */
+  function renewCovers(seriesId: number): Promise<void> {
+    const last = renewals.get(seriesId);
+    if (last && Date.now() - last.at < 5 * MINUTE) return last.job;
     const row = seriesRow(seriesId) as { syncedAt: number } | undefined;
-    if (row && Date.now() - row.syncedAt > 5 * 60_000) await sync(seriesId, true);
+    if (!row || Date.now() - row.syncedAt <= 5 * MINUTE) return Promise.resolve();
+    const job = sync(seriesId, true);
+    renewals.set(seriesId, { at: Date.now(), job });
+    return job;
   }
 
   async function search(name: string, language: string): Promise<{ best: FoundSeries[]; more: FoundSeries[] }> {
