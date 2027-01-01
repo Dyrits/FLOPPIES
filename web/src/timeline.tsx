@@ -16,12 +16,10 @@ const recall = (key: string) => { try { return localStorage.getItem(key); } catc
 
 const known = (id: string | null | undefined) => PUBLISHERS.find(([p]) => p === id)?.[0];
 
-/** Reads every publisher's timeline where `enabled(publisher)` is true, keeping hook order fixed. */
+/** Reads every publisher's timeline where `enabled(publisher)` is true. */
 export function useTimelines(enabled: (publisher: Publisher) => boolean = () => true): { publisher: Publisher; page: Page | undefined }[] {
-  const marvel = useApi<Page>(enabled('marvel') ? '/api/timeline/marvel' : null).data;
-  const dc = useApi<Page>(enabled('dc') ? '/api/timeline/dc' : null).data;
-  const valiant = useApi<Page>(enabled('valiant') ? '/api/timeline/valiant' : null).data;
-  return [{ publisher: 'marvel', page: marvel }, { publisher: 'dc', page: dc }, { publisher: 'valiant', page: valiant }];
+  // The list of publishers never changes, so these run in the same order every time.
+  return PUBLISHERS.map(([publisher]) => ({ publisher, page: useApi<Page>(enabled(publisher) ? `/api/timeline/${publisher}` : null).data }));
 }
 
 export function Timeline() {
@@ -70,7 +68,7 @@ function Universe({ publisher, find, setFind, only, setOnly }: { publisher: Publ
   const others = useTimelines((p) => p !== publisher && Boolean(typed.trim()));
   const otherFinders = useMemo(
     () => others.map(({ publisher: p, page: data }) => ({ publisher: p, name: data?.name, search: data ? finder(data.entries, data) : null })),
-    [others[0]!.page, others[1]!.page, others[2]!.page],
+    others.map((o) => o.page),
   );
   const there = useMemo(
     () => (typed.trim()
