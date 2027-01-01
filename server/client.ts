@@ -67,12 +67,21 @@ export function createClient(db: Db, { name, base, authorization, prefix, limite
     return job;
   }
 
+  async function ask(path: string) {
+    const body = await request(base + path);
+    db.prepare('INSERT OR REPLACE INTO cache (url, body, at) VALUES (?, ?, ?)').run(prefix + path, body, Date.now());
+    return body;
+  }
+  /** What is on its way, for whoever asks the same meanwhile. */
+  const coming = new Map<string, Promise<string>>();
   async function get<T>(path: string, maxAge: number): Promise<T> {
     const hit = db.prepare('SELECT body, at FROM cache WHERE url = ?').get(prefix + path) as { body: string; at: number } | undefined;
     if (hit && Date.now() - hit.at < maxAge) return JSON.parse(hit.body) as T;
-    const body = await request(base + path);
-    db.prepare('INSERT OR REPLACE INTO cache (url, body, at) VALUES (?, ?, ?)').run(prefix + path, body, Date.now());
-    return JSON.parse(body) as T;
+    // Asked for anew, it goes on its own: what is on its way may have left before the change you expect.
+    if (!maxAge) return JSON.parse(await ask(path)) as T;
+    let job = coming.get(path);
+    if (!job) coming.set(path, job = ask(path).finally(() => coming.delete(path)));
+    return JSON.parse(await job) as T;
   }
   /** With `partial`, a page after the first that fails ends the list there. */
   async function pages<T>(first: string, maxAge: number, limit = 30, partial = false): Promise<T[]> {

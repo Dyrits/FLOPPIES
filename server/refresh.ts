@@ -20,10 +20,15 @@ export function createRefresh(state: State, { fetch, metron, pace, retries }: { 
   const held = (id: number) => `series:${id}`;
   const dueAt = (s: SeriesRow) => Math.max(retries.at(held(s.id)), asked.has(s.id) ? 0 : s.syncedAt + (ended(s) ? 30 : 1) * DAY);
 
+  const gone = (error: unknown) => error instanceof HttpError && error.status === 404;
   async function again(id: number) {
     try {
       await fetch(id);
       retries.clear(held(id));
+    } catch (error) {
+      if (!(error instanceof HttpError)) console.error(error);
+      retries.hold(held(id), gone(error) ? 30 * DAY : HOUR);
+      throw error;
     } finally {
       asked.delete(id);
     }
@@ -45,11 +50,8 @@ export function createRefresh(state: State, { fetch, metron, pace, retries }: { 
     try {
       await again(first.id);
     } catch (error) {
-      if (!(error instanceof HttpError)) console.error(error);
-      const gone = error instanceof HttpError && error.status === 404;
-      retries.hold(held(first.id), gone ? 30 * DAY : HOUR);
       // Over a limit, or down: leave the others for a while too.
-      if (!gone) retries.hold('refresh', (wait = 100 * pace));
+      if (!gone(error)) retries.hold('refresh', (wait = 100 * pace));
     }
     notBefore = Date.now() + wait;
     return wait;
@@ -64,7 +66,7 @@ export function createRefresh(state: State, { fetch, metron, pace, retries }: { 
     },
     /** For the page of a series: what was asked for is fetched before it shows. If that fails, what is stored will do. */
     async catchUp(id: number) {
-      if (asked.has(id)) await again(id).catch((e: unknown) => { if (!(e instanceof HttpError)) throw e; });
+      if (asked.has(id) && retries.at(held(id)) <= Date.now()) await again(id).catch(() => {});
     },
   };
 }

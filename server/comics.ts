@@ -89,15 +89,25 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     db.prepare('UPDATE series SET in_library = 0, hold = NULL WHERE id = ?').run(gcdId!);
   }
 
+  /** Series whose move to Metron failed, how often in a row, and when last. */
+  const stuck = new Map<number, { times: number; at: number }>();
+  /** One failure is tried again at once. After a second, the series is left as it is for five minutes. */
+  const leftAlone = (id: number) => { const s = stuck.get(id); return Boolean(s && s.times > 1 && Date.now() - s.at < 5 * MINUTE); };
+  const failedToMove = (id: number) => void stuck.set(id, { times: (stuck.get(id)?.times ?? 0) + 1, at: Date.now() });
+
   async function getSeries(id: number, fresh = false): Promise<Series> {
     const known = seriesRow(id);
-    if (metron && known?.inLibrary && !fromMetron(id)) {
-      // Followed since before Metron. If Metron has it too, answer with that copy: the page follows its id.
-      const twin = await metron.twin?.(id).catch(() => null);
-      if (twin) {
-        // Should that fail, the copy you have still shows.
-        await sync(twin, fresh).catch((error: unknown) => { if (!(error instanceof HttpError)) throw error; });
-        if (!seriesRow(id)!.inLibrary) return getSeries(twin);
+    if (metron && known?.inLibrary && !fromMetron(id) && (fresh || !leftAlone(id))) {
+      try {
+        // Followed since before Metron. If Metron has it too, answer with that copy: the page follows its id.
+        const twin = await metron.twin?.(id);
+        if (twin) await sync(twin, fresh);
+        stuck.delete(id);
+        if (twin && !seriesRow(id)!.inLibrary) return getSeries(twin);
+      } catch (error) {
+        // Whatever fails here, the copy you have still shows.
+        if (!(error instanceof HttpError)) throw error;
+        failedToMove(id);
       }
     }
     if (fresh || !known) await sync(id, fresh);

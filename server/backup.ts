@@ -16,6 +16,8 @@ const whole = (value: unknown) => {
 };
 const word = (value: unknown) => (typeof value === 'string' ? value : null);
 const count = (value: unknown) => (Number.isSafeInteger(value) ? (value as number) : null);
+/** The series of an own story: each a name, a year, a series number and its issue numbers. One bad part would stop the timeline from opening. */
+const readable = (parts: unknown) => Array.isArray(parts) && parts.length > 0 && parts.every((p) => Array.isArray(p) && typeof p[0] === 'string' && (p[1] === null || typeof p[1] === 'number') && Number.isSafeInteger(p[2]) && typeof p[3] === 'string');
 /** The notes that are yours. The others say what this copy of the app has done. */
 const NOTES = /^(series|passed|reading|edit|was|gone|moved|unrecommended):/;
 
@@ -101,7 +103,7 @@ export function createBackup(state: State) {
       const renamed = new Map<string, string>();
       const rows = added.map((row) => {
         const [id, publisher, after, lane, title, main, about, parts] = [whole(row.id), word(row.publisher), word(row.after) ?? '', word(row.lane), word(row.title), row.main ? 1 : 0, word(row.about) ?? '', word(row.parts)];
-        if (!isPublisher(publisher) || !lane || !title || !parts || !Array.isArray(json(parts))) throw wrong();
+        if (!isPublisher(publisher) || !lane || !title || !parts || !readable(json(parts))) throw wrong();
         const same = db.prepare('SELECT id FROM timeline_added WHERE publisher = ? AND lane = ? AND title = ? AND about = ? AND parts = ?').get(publisher, lane, title, about, parts);
         let now = Number(same?.id ?? 0);
         if (!now) {

@@ -121,12 +121,20 @@ export function Stats() {
   const { data, error } = useApi<Figures>('/api/stats');
   // Names come in on their own.
   const waiting = data ? data.all - data.known : 0;
+  const known = data?.known;
   useEffect(() => {
     if (!waiting) return;
-    // Not in a tab nobody is looking at.
-    const timer = setInterval(() => { if (!document.hidden) dispatchEvent(new Event(CHANGED)); }, 15_000);
-    return () => clearInterval(timer);
-  }, [waiting]);
+    // Less and less often while nothing arrives, and not in a tab nobody is looking at.
+    let delay = 15_000;
+    let timer = setTimeout(function again() {
+      if (!document.hidden) {
+        dispatchEvent(new Event(CHANGED));
+        delay = Math.min(delay * 2, 5 * 60_000);
+      }
+      timer = setTimeout(again, delay);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [waiting, known]);
   if (!data) return <Wait error={error} />;
   const bars = (title: string, list: Bar[], href?: (b: Bar) => string) => <section key={title}><h2>{title}</h2>{list.length ? <ul className="bars">{list.map((b) => <li key={b.id ?? b.label}>{href ? <Link href={href(b)}>{b.label}</Link> : <span>{b.label}</span>}<span><i style={{ width: `${(b.n / list[0]!.n) * 85}%` }} />{b.n}</span></li>)}</ul> : <p className="dim">Nothing yet.</p>}</section>;
   const search = (b: Bar) => `/search?q=${encodeURIComponent(b.label)}`;

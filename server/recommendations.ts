@@ -15,6 +15,8 @@ export function createRecommendations(state: State, comics: globalThis.Pick<Retu
   const house = (publisher: string) => plain(publisher.split('-')[0]!);
   const from = (publisher: string | null, listed: string) => plain(publisher ?? '').includes(house(listed));
   const bare = (title: string) => title.replace(/ \(\d{4}\)$/, '');
+  /** The copy to open: the one a series moved to, once that is stored. */
+  const now = (series: number) => { const moved = note<number>(`moved:${series}`); return moved && state.series().has(moved) ? moved : series; };
 
   /** Which recommended series you have finished, and which you dropped, going by your library. Finished as a wrapped series is: nothing left waiting. */
   function standing() {
@@ -25,7 +27,7 @@ export function createRecommendations(state: State, comics: globalThis.Pick<Retu
     const read: string[] = [], dropped: string[] = [];
     for (const g of mine.length ? RECOMMENDATIONS : []) for (const [id, title, year] of g.series) {
       // The one you opened from here, or else one of the same name, year and publisher.
-      const s = byId.get(opened.get(id) ?? 0) ?? byName.get(plain(bare(title)))?.find((x) => x.year !== null && Math.abs(x.year - year) <= 1 && from(x.publisher, g.publisher));
+      const s = byId.get(now(opened.get(id) ?? 0)) ?? byName.get(plain(bare(title)))?.find((x) => x.year !== null && Math.abs(x.year - year) <= 1 && from(x.publisher, g.publisher));
       if (!s) continue;
       if (s.hold === 'dropped') dropped.push(id);
       else if (s.hold === 'wrapped' || (!s.hold && s.done > 0 && s.done + s.skipped >= s.total)) read.push(id);
@@ -47,7 +49,7 @@ export function createRecommendations(state: State, comics: globalThis.Pick<Retu
       const [, listed, year] = found.pick;
       const title = bare(listed);
       const known = note<number>(`recommended:${id}`);
-      if (known) return { series: known, title };
+      if (known) return { series: now(known), title };
       const fits = async (begun?: number) => (await comics.named(title, year, year, year, begun)).filter((s) => plain(s.name) === plain(title) && Math.abs(s.year - year) <= 1);
       try {
         let matches = await fits(year);

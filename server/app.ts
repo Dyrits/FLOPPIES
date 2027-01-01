@@ -63,7 +63,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   const comics = createComics(state, createGcd(db, gcd), source);
   const retries = createRetries(db);
   const people = createPeople(state, { details: comics.issueDetails, metron: Boolean(source), pace, retries });
-  const timeline = createTimeline(state, comics);
+  const timeline = createTimeline(state, comics, retries);
   const log = createLog(state, timeline);
   const overview = createOverview(state, people);
   const covers = createCovers(db, comics, retries);
@@ -157,7 +157,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
     return value as number;
   };
   const wanted = (b: Record<string, unknown> = {}) => ({
-    title: text(b.title, 160).trim(), about: text(b.about, 2000).trim(), how: text(b.how ?? '', 2000).trim(), lane: text(b.lane, 1), main: true, after: text(b.after, 40),
+    title: text(b.title, 160).trim(), about: text(b.about, 2000).trim(), how: text(b.how ?? '', 2000).trim(), lane: text(b.lane, 8), main: true, after: text(b.after, 40),
     parts: (Array.isArray(b.parts) ? b.parts : []).map((p) => ({ from: p?.from === undefined || p.from === null ? null : part(p.from), series: p?.series ? id(p.series) : 0, numbers: text(p?.numbers, 2000) })),
   });
   app.get('/api/timeline/story/:id', (req, res) => void res.json(timeline.story(story(req))));
