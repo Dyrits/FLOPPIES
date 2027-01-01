@@ -435,11 +435,11 @@ summary { cursor: pointer; font-weight: 550; }
 .picks { margin-top: 22px; }
 /* A publisher's heading: its logo, its name, and the count as on the shelves. */
 .picks h2 { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 20px; }
-.picks h2 .mark { flex: none; max-width: 120px; height: 44px; object-position: left bottom; mask-position: left bottom; -webkit-mask-position: left bottom; }
-/* A logo has its own line, above the name and the count. The button that folds the row stays level with the name. */
-.picks h2, .picks .shelf > .bar h2 { display: grid; grid-template-columns: auto 1fr; align-content: end; align-items: baseline; justify-items: start; gap: 6px 8px; }
-.picks h2 .mark { grid-column: 1 / -1; }
-.picks .shelf > .bar .act { align-self: flex-end; margin-bottom: -5px; }
+.picks h2 .mark { flex: none; max-width: 160px; height: 44px; object-position: left bottom; mask-position: left bottom; -webkit-mask-position: left bottom; }
+/* The logo heads the row, with the count beside it, both standing on one line. So does the button that folds the row. */
+.picks h2, .picks .shelf > .bar h2 { align-items: last baseline; }
+.picks .shelf > .bar .act { align-self: flex-end; margin-bottom: 4px; }
+.picks.more .shelf > .bar .act { margin-bottom: -5px; }
 .picks.more { border-top: 1px solid var(--line); margin-top: 44px; padding-top: 10px; }
 .picks .shelf { margin-top: 0; }
 /* Names sit at the foot of their line here, so the bar leaves the room below that the shelves get from centring theirs. */
@@ -463,6 +463,6 @@ summary { cursor: pointer; font-weight: 550; }
 @media (max-width: 500px) {
   .picks .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
   .picks .cover.blank { font-size: 14px; padding: 7px; }
-  .picks h2 .mark { max-width: 88px; height: 40px; }
+  .picks h2 .mark { max-width: 140px; height: 40px; }
   .picks .rail > * { width: 106px; }
 }

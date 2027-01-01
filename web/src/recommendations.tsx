@@ -5,9 +5,12 @@ import { plural, useApi, write } from './api.ts';
 import { plain } from './find.ts';
 import actionLab from './logos/publishers/action-lab-comics.png';
 import aftershock from './logos/publishers/aftershock-comics.png';
+import ahoy from './logos/publishers/ahoy-comics.png';
 import archie from './logos/publishers/archie-comics.png';
+import awa from './logos/publishers/awa.png';
 import blackMask from './logos/publishers/black-mask-studios.png';
 import boom from './logos/publishers/boom-studios.png';
+import comixology from './logos/publishers/comixology-originals.png';
 import darkCircle from './logos/publishers/dark-circle-comics.png';
 import darkHorse from './logos/publishers/dark-horse-comics.png';
 import dynamite from './logos/publishers/dynamite.png';
@@ -17,6 +20,7 @@ import madCave from './logos/publishers/mad-cave-studios.png';
 import marvelIcon from './logos/publishers/marvel-icon.png';
 import monkeybrain from './logos/publishers/monkeybrain-comics.png';
 import oni from './logos/publishers/oni-press.png';
+import scout from './logos/publishers/scout-comics.png';
 import titan from './logos/publishers/titan-books.png';
 import vault from './logos/publishers/vault-comics.png';
 import vertigo from './logos/publishers/vertigo.png';
@@ -45,7 +49,11 @@ const PUBLISHERS: Record<string, Publisher> = {
   'marvel-icon': { name: 'Marvel Icon', logo: marvelIcon, shape: 79 / 100 },
   'dark-circle-comics': { name: 'Dark Circle', logo: darkCircle, shape: 95 / 120, ink: true },
   'monkeybrain-comics': { name: 'Monkeybrain', logo: monkeybrain, shape: 1 },
-  'ahoy-comics': { name: 'AHOY' }, 'comixology-originals': { name: 'ComiXology Originals' }, 'scout-comics': { name: 'Scout' }, awa: { name: 'AWA' },
+  // Comic Book Roundup, where the logos above come from, has none for these.
+  'ahoy-comics': { name: 'AHOY', logo: ahoy, shape: 1 },
+  'comixology-originals': { name: 'ComiXology Originals', logo: comixology, shape: 1 },
+  'scout-comics': { name: 'Scout', logo: scout, shape: 240 / 126 },
+  awa: { name: 'AWA', logo: awa, shape: 240 / 99 },
 };
 const OTHER = 'other';
 const named = (slug: string) => PUBLISHERS[slug]?.name ?? slug.split('-').filter((w) => !['comics', 'studio', 'press', 'publishing'].includes(w)).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ');
@@ -136,7 +144,8 @@ export function Recommendations() {
       </Link>
     );
   };
-  const heading = (slug: string) => <><Mark slug={slug} /><span>{name(slug)}</span></>;
+  // A logo says the name, which stays for screen readers. Where there is no logo, the name is written.
+  const heading = (slug: string) => <><Mark slug={slug} /><span className={PUBLISHERS[slug]?.logo ? 'heard' : undefined}>{name(slug)}</span></>;
   // The small publishers together are not one more publisher, so their row is set apart.
   const apart = (slug: string) => (slug === OTHER ? 'picks more' : 'picks');
 
