@@ -57,7 +57,15 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .rail { display: flex; gap: 18px; overflow-x: auto; margin: 0 -24px; padding: 4px 24px 16px; }
 .rail > * { flex: none; width: 150px; }
 .cell { display: grid; }
-.shelf { margin-top: 34px; }
+/* --under is the height of the header where it stays on the screen. */
+:root { --under: 65px; }
+.shelf { margin-top: 34px; scroll-margin-top: var(--under); }
+/* An open row keeps its heading, and the button that folds it, in sight. */
+.shelf.open > .bar { position: sticky; top: var(--under); z-index: 4; flex-wrap: nowrap; background: var(--bg); margin-inline: -24px; padding: 4px 24px; }
+/* The last place of a row that holds more: shaped like a cover. */
+.rest { display: grid; place-items: center; align-self: start; aspect-ratio: 0.658; width: 100%; border: 0; border-radius: 10px; background: var(--soft); transition: transform 0.18s; }
+.rest svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rest:hover { transform: translateY(-4px); }
 .new { margin-top: -28px; border-bottom: 1px solid var(--line); margin-bottom: 36px; padding-bottom: 14px; }
 .new h2 { margin: 0; }
 .new h2 .dim { font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
@@ -175,6 +183,8 @@ summary { cursor: pointer; font-weight: 550; }
   nav a span { max-width: 0; overflow: hidden; white-space: nowrap; transition: max-width 0.25s, margin 0.25s; }
   nav a[aria-current] span { max-width: 11em; margin-left: 8px; }
   .top { position: static; }
+  :root { --under: 0px; }
+  .shelf.open > .bar { margin-inline: -16px; padding-inline: 16px; }
   .rail { margin: 0 -16px; padding-inline: 16px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 22px 14px; }
   .grid.issues { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 18px 12px; }
@@ -192,6 +202,7 @@ summary { cursor: pointer; font-weight: 550; }
 }
 /* Four tabs need a line of their own before the header is as narrow as a phone. */
 @media (min-width: 721px) and (max-width: 1060px) {
+  :root { --under: 106px; }
   .top { flex-wrap: wrap; }
   .top > .row { margin-left: auto; }
   nav { order: 4; width: 100%; margin: -4px 0 -11px; }
@@ -396,8 +407,6 @@ summary { cursor: pointer; font-weight: 550; }
 .picks h2 .mark { max-width: 150px; }
 .picks .shelf { margin-top: 0; }
 .picks .shelf > .bar { margin: 0 0 2px; }
-.picks .rail { gap: 14px; }
-.picks .rail > * { width: 130px; }
 .picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; margin-top: 12px; }
 .picks .shelf > .grid { margin-top: 4px; }
 .pick .art { position: relative; display: block; margin-bottom: 8px; }
@@ -410,7 +419,6 @@ summary { cursor: pointer; font-weight: 550; }
 .why .act { flex: none; }
 .why [aria-pressed='true'] svg { fill: #f2b705; stroke: #f2b705; }
 @media (max-width: 500px) {
-  .picks .rail > * { width: 106px; }
   .picks .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
   .picks .cover.blank { font-size: 14px; padding: 7px; }
 }

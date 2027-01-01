@@ -53,12 +53,10 @@ const classic = (id: string) => id.startsWith('goodreads/');
 const cover = (id: string, path: string | null) => (path ? `/covers/recommendation?id=${encodeURIComponent(id)}` : null);
 /** A publisher with fewer series than this doesn't get a row of its own. */
 const OWN = 3;
-/** How many a row holds until "See all". */
-const FIRST = 12;
 
 interface Found { pick: Pick; publisher: string }
 /** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
-interface Spot { pick: string; top: number; left: number; open: string[]; text: string; show: Show }
+interface Spot { pick: string; top: number; open: string[]; text: string; show: Show }
 /** A publisher's logo, or its name where there is none. The publishers grouped together are three dots, as in "and so on". */
 function Mark({ slug }: { slug: string }) {
   if (slug === OTHER) return <svg className="mark dots" viewBox="0 0 48 12" aria-hidden="true"><circle cx="6" cy="6" r="5" /><circle cx="24" cy="6" r="5" /><circle cx="42" cy="6" r="5" /></svg>;
@@ -99,13 +97,13 @@ export function Recommendations() {
   // Back from a series: the cover you pressed is where you left it.
   useLayoutEffect(() => {
     const to = back.current;
-    if (!to || !ready || !page.current) return;
+    if (!to || !ready) return;
     back.current = undefined;
-    const card = page.current.querySelector(`[data-pick="${CSS.escape(to.pick)}"]`);
-    if (!card) return;
-    const rail = card.closest('.rail');
-    if (rail) rail.scrollLeft = to.left;
-    scrollBy(0, card.getBoundingClientRect().top - to.top);
+    // The rows have yet to count how many covers they show.
+    requestAnimationFrame(() => {
+      const card = page.current?.querySelector(`[data-pick="${CSS.escape(to.pick)}"]`);
+      if (card) scrollBy(0, card.getBoundingClientRect().top - to.top);
+    });
   }, [ready]);
   if (lost) return <Wait error="The list didn’t arrive. Reload the page to try again." />;
   if (!list || !removed) return <Wait error={error} />;
@@ -124,7 +122,7 @@ export function Recommendations() {
   const name = (slug: string) => (slug === OTHER ? 'Other publishers' : named(slug));
   const count = (n: number) => n.toLocaleString('en-GB');
 
-  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, left: card.closest('.rail')?.scrollLeft ?? 0, open: [...opened.current], text, show } satisfies Spot }, '');
+  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, open: [...opened.current], text, show } satisfies Spot }, '');
   const card = (f: Found) => {
     const [id, title, year, , score, , , path] = f.pick;
     return (
@@ -156,8 +154,8 @@ export function Recommendations() {
         const row = held.get(slug)!;
         return (
           <div key={slug} className="picks">
-            <Row title={heading(slug)} label={name(slug)} count={row.length} opened={opened.current.has(slug)} onOpen={(open) => { if (open) opened.current.add(slug); else opened.current.delete(slug); }}>
-              {(open) => (open ? row : row.slice(0, FIRST)).map(card)}
+            <Row title={heading(slug)} label={name(slug)} opened={opened.current.has(slug)} onOpen={(open) => { if (open) opened.current.add(slug); else opened.current.delete(slug); }}>
+              {row.map(card)}
             </Row>
           </div>
         );
