@@ -208,6 +208,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   // ---- covers
   const send = (res: Response, { type, body }: Picture) => void res.set({ 'Content-Type': type, 'Cache-Control': 'private, max-age=2592000, immutable' }).send(Buffer.from(body));
   app.get('/covers/issue/:id', async (req, res) => send(res, await covers.ofIssue(id(req.params.id))));
+  app.get('/covers/recommendation', async (req, res) => send(res, await covers.ofRecommendation(text(req.query.id, 200))));
   app.use(['/api', '/covers'], (_req, _res) => {
     throw new HttpError(404, 'Not found');
   });

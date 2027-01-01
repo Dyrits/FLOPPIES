@@ -5,11 +5,13 @@ import { STATUS, type Status, write } from './api.ts';
 // ---- covers
 /** A title that can wrap after a slash, as in Superman/Batman. */
 export const wrappable = (title: string) => title.split('/').flatMap((part, i) => (i ? ['/', <wbr key={i} />, part] : [part]));
-export function Cover({ src, label, className = '' }: { src: string | null; label: string; className?: string }) {
-  const [failed, setFailed] = useState(false);
-  useEffect(() => setFailed(false), [src]);
-  return src && !failed
-    ? <img className={`cover ${className}`} src={src} alt="" loading="lazy" onError={() => setFailed(true)} />
+export function Cover({ src, fallback, label, className = '' }: { src: string | null; /** Tried when `src` gives nothing. */ fallback?: string | null; label: string; className?: string }) {
+  const [failed, setFailed] = useState(0);
+  useEffect(() => setFailed(0), [src]);
+  const from = [src, fallback].filter(Boolean)[failed];
+  // Another site is not told where Floppies is.
+  return from
+    ? <img key={from} className={`cover ${className}`} src={from} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(failed + 1)} />
     : <span className={`cover blank ${className}`}>{wrappable(label)}</span>;
 }
 export const issueCover = (id: number | null | undefined) => (id ? `/covers/issue/${id}` : null);
@@ -107,8 +109,9 @@ export function Shelf<T extends { id: string | number }>({ items, status, tile, 
   );
 }
 /** One row of a library. It scrolls sideways until "See all" lays everything out, and only offers that when something is out of sight. */
-function Row({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Row({ title, lead, count, all, children }: { title: string; lead?: ReactNode; count: number; /** Laid out in full, with nothing to press. */ all?: boolean; children: ReactNode | ((open: boolean) => ReactNode) }) {
+  const [chosen, setOpen] = useState(false);
+  const open = all || chosen;
   const [cut, setCut] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -119,9 +122,9 @@ function Row({ title, count, children }: { title: string; count: number; childre
   }, [open, count]);
   return (
     <section className="shelf">
-      <div className="bar"><h2>{title} <span className="dim">{count}</span></h2>
-        {(open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${title}`} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'See all'}</button>}</div>
-      <div ref={box} className={open ? 'grid' : 'rail'}>{children}</div>
+      <div className="bar">{lead}<h2>{title} <span className="dim">{count}</span></h2>
+        {!all && (open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${title}`} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'See all'}</button>}</div>
+      <div ref={box} className={open ? 'grid' : 'rail'}>{typeof children === 'function' ? children(open) : children}</div>
     </section>
   );
 }
@@ -143,6 +146,9 @@ const ICONS = {
   calendar: <path d="M4.5 6h15v13.5h-15zM4.5 10.5h15M8.5 3.5V8M15.5 3.5V8" />,
   az: <path d="M2.5 17L6.5 7l4 10M4 13.5h5M14 7h7l-7 10h7" />,
   percent: <><path d="M18 6L6 18" /><circle cx="7.5" cy="7.5" r="2.5" /><circle cx="16.5" cy="16.5" r="2.5" /></>,
+  branch: <><circle cx="7" cy="7.500" r="2.500" /><circle cx="7" cy="16.500" r="2.500" /><path d="M7 2.500V5M7 10v4M7 19v2.500M13 7.500h7M13 16.500h5" /></>,
+  star: <path d="M12 3.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z" />,
+  chart: <path d="M4 20h16M7 20v-7M12 20V5M17 20v-10" />,
   bin: <path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7M10.2 10.5v5.5M13.8 10.5v5.5" />,
 };
 export const Icon = ({ name }: { name: keyof typeof ICONS }) => <svg className={name} viewBox="0 0 24 24" aria-hidden="true">{ICONS[name]}</svg>;

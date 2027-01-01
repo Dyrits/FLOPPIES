@@ -55,7 +55,7 @@ The Marvel and DC orders come from `server/timeline-data.ts`, made by `scripts/t
 
 ## Recommendations
 
-Top rated series from publishers other than Marvel, DC and Valiant, since 2000, grouped by shared universe and then by publisher. A title looks the series up, a score from critics opens its reviews on Comic Book Roundup, and the bin takes it off your list. *Series you removed*, at the end, puts one back. The list is `web/src/recommendations-data.ts`, as it stood on 31 December 2026. Only what you removed is in the database, and in your export.
+Top rated series from publishers other than Marvel, DC and Valiant, since 2000, as rows of covers, one for each publisher. Publishers with only a few share the last row. A cover opens what is known about the series: its score from critics leads to its reviews on Comic Book Roundup, the magnifier looks it up, and the bin takes it off your list. *Series you removed*, at the end, puts one back. The list is `server/recommendations-data.ts`, as it stood on 31 December 2026. Its covers are Comic Book Roundup's: each is downloaded the first time it shows and kept in the database. Only what you removed is in your export.
 
 ## Where comics come from
 
@@ -79,6 +79,7 @@ Series you added before you had Metron move to Metron's copy the next time they 
 | `server/people.ts` | Characters, writers and artists of what you read, for the stats |
 | `server/refresh.ts` | Fetches the series you follow again, for their new issues |
 | `server/recommendations.ts` | Which recommended series you removed |
+| `server/recommendations-data.ts` | The recommended series, their scores and covers |
 | `server/backup.ts` | The export, and restoring it |
 | `server/covers.ts` | Downloads each cover once, then serves it from the database |
 | `server/log.ts` | Your reading log, and what each change to it does to a series |
