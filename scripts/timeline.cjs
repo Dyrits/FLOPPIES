@@ -196,7 +196,7 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
   for(const [after,e] of list){const at=E.findIndex(o=>o.id===p+'-'+after);if(at<0)throw new Error('Not in the artifact: '+after);E.splice(at+1,0,own(e,E[at].section))}
   if(first){const {list,...chapter}=first;for(const e of E)e.section++;chapters.unshift(chapter);E.unshift(...list.map(e=>own(e,0)))}
   // The artifact's first DC chapter is three here, each from a story on.
-  if(p==='dc'){const cuts=[['ryo','Before Identity Crisis','2000–04. New starts across the line, from Gotham and Metropolis to the Flash and the Teen Titans.'],['cw3','Identity Crisis','2004–05. A murder shakes the heroes, and Green Lantern begins again.'],['nyo','The road to Infinite Crisis','2004–05. The last stories before the event, some of them running alongside it.']];
+  if(p==='dc'){const cuts=[['ryo','Before Identity Crisis','1999–2004. New starts across the line, from Gotham and Metropolis to the Flash and the Teen Titans.'],['cw3','Identity Crisis','2004–05. A murder shakes the heroes, and Green Lantern begins again.'],['nyo','The road to Infinite Crisis','2004–05. The last stories before the event, some of them running alongside it.']];
    const at=cuts.map(([id])=>E.findIndex(e=>e.id==='dc-'+id)),end=E.findIndex(e=>e.section===2);if(at.some((n,i)=>n<0||n>=end||(i&&n<=at[i-1])))throw new Error('The first DC chapter changed');
    E.forEach((e,i)=>{if(i>=end)e.section+=2;else if(i>=at[0])e.section=i>=at[2]?3:i>=at[1]?2:1});
    chapters.splice(1,1,...cuts.map(([,title,lead])=>({title,lead,lanes:['n']})))}}
