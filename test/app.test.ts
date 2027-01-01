@@ -47,6 +47,12 @@ test('credits come from the comic stories, without placeholders', async () => {
   assert.deepEqual(body.credits, [{ name: 'Ines Calder', roles: ['Writer'] }, { name: 'Tom Arrieta', roles: ['Pencils', 'Inks'] }, { name: 'Lena Brandt', roles: ['Cover'] }]);
 });
 
+test('a series without a description is told by the synopsis of its first issue', async () => {
+  assert.equal((await box.call('GET', '/api/series/2')).body.description, '');
+  assert.deepEqual((await box.call('GET', '/api/series/2/synopsis')).body, { number: '1', text: 'The lamp goes out, and nobody in the harbour will say why.' });
+  assert.equal((await box.call('GET', '/api/series/9999/synopsis')).body, null);
+});
+
 test('the week keeps US issues, leaves books out and puts your series first', async () => {
   const { body } = await box.call('GET', '/api/new?week=2026-W51');
   assert.deepEqual(body.map((i: any) => i.id), [1250, 2006]);

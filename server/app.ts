@@ -1,7 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createBackup } from './backup.ts';
 import { createComics } from './comics.ts';
-import type { SearchCovers } from './contract.ts';
+import { MINUTE } from './client.ts';
+import type { SearchCovers, Synopsis } from './contract.ts';
 import { createCovers, type Picture } from './covers.ts';
 import { type Db, type Read, sweep } from './db.ts';
 import { HttpError, positiveId as id, shortText as text } from './errors.ts';
@@ -85,6 +86,23 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
     const key = id(req.params.id);
     await refresh.catchUp(key);
     res.json(await comics.getSeries(key));
+  });
+  /** Many series come without a description. Asked for after the page, so it never waits for it. */
+  app.get('/api/series/:id/synopsis', async (req, res) => {
+    const key = id(req.params.id);
+    const first = state.list(key)[0];
+    const held = `synopsis:${key}`;
+    let body: Synopsis = null;
+    if (first && retries.at(held) <= Date.now()) {
+      try {
+        const { synopsis } = await comics.issueDetails(first.id);
+        if (synopsis) body = { number: first.number, text: synopsis };
+      } catch (error) {
+        if (!(error instanceof HttpError)) console.error(error);
+        retries.hold(held, 60 * MINUTE);
+      }
+    }
+    res.json(body);
   });
   app.post('/api/series/:id/refresh', async (req, res) => void res.json(await comics.getSeries(id(req.params.id), true)));
   app.patch('/api/series/:id', (req, res) => {

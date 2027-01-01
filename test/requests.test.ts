@@ -43,6 +43,17 @@ test('a picture that is refused is not asked for again right away', here, async 
   } finally { box.close(); }
 });
 
+test('a synopsis that can’t be fetched is left for a while', here, async () => {
+  const box = await startApp(0, true);
+  try {
+    await box.call('GET', `/api/series/${METRON + 101}`);
+    const all = await asked(box.fake.base, async () => {
+      for (let i = 0; i < 2; i++) assert.equal((await box.call('GET', `/api/series/${METRON + 101}/synopsis`)).body, null);
+    }, () => new Response('', { status: 404 }));
+    assert.equal(all.length, 1);
+  } finally { box.close(); }
+});
+
 test('a series that can’t be fetched again is asked for once, however many covers want it', here, async () => {
   const box = await startApp(0, true);
   try {
