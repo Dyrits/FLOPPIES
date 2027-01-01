@@ -12,7 +12,7 @@ import { createWishes } from './timeline/wishes.ts';
 
 export type { Publisher, TimelineData, TimelineEntry } from './timeline/types.ts';
 
-/** The reading order of two universes. It holds issues, never editions, and what you have read of it follows from your log. */
+/** The reading order of each publisher's stories. It holds issues, never editions, and what you have read of it follows from your log. */
 export function createTimeline(state: State, comics: ReturnType<typeof createComics>, retries: Retries) {
   const { db } = state;
   const notes = createNotes(state);

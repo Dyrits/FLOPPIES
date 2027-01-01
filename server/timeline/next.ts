@@ -6,19 +6,19 @@ import type { Entry, Link, Placed } from './types.ts';
 
 /** A story of the timeline as far as your log goes. `wish` is your word on it, while that still holds. */
 export interface Story { e: Entry; list: Placed[]; last: number; read: number; passed: boolean; finished: boolean; wish: boolean | null }
-interface Log { reads: ReadonlyMap<number, number>; skipped: ReadonlySet<number>; links: Map<string, Link>; issuesOf: (s: SeriesRow) => { inOrder: Listed[] } }
+interface Log { reads: ReadonlyMap<number, number>; skipped: ReadonlySet<number>; links: Map<string, Link>; indexed: (s: SeriesRow) => { inOrder: Listed[] } }
 
 /**
  * What to read: a card for each thing you are reading, one for the first unread issue of the whole order when no other card
  * shows it, and, with a single card, what comes after it.
  */
-export function suggest<S extends Story>(all: S[], { reads, skipped, links, issuesOf }: Log): { reading: ReadingCard[]; direct: ReadingCard | null; then: NextIssue[] } {
+export function suggest<S extends Story>(all: S[], { reads, skipped, links, indexed }: Log): { reading: ReadingCard[]; direct: ReadingCard | null; then: NextIssue[] } {
   const status = new Map<SeriesRow, 'reading' | 'aside' | ''>();
   /** As on the shelf: reading, set aside (paused, dropped, wrapped or removed), or neither. */
   const statusOf = (s: SeriesRow) => {
     let known = status.get(s);
     if (known === undefined) {
-      const list = issuesOf(s).inOrder;
+      const list = indexed(s).inOrder;
       const done = list.filter((i) => reads.has(i.id)).length;
       known = (s.hold && s.hold !== 'reading') || (!s.mine && done) ? 'aside' : s.mine && (s.hold || (done && list.some((i) => !reads.has(i.id) && !skipped.has(i.id)))) ? 'reading' : '';
       status.set(s, known);

@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 import type { SeriesProgress, StoryDetails as Story, TimelineStory as Entry } from '../../../server/contract.ts';
 import { plural, seriesStatus, STATUS, useApi, write } from '../api.ts';
 import { IssueTile, IssueViewer, type Shown } from '../comics.tsx';
-import { Cover, Icon, IconButton, issueCover, Modal, useGuard, useReads, useShared, Wait, wrappable } from '../ui.tsx';
+import { Cover, Icon, IconButton, issueCover, Modal, upToRefs, useGuard, useReads, useShared, Wait, wrappable } from '../ui.tsx';
 import { SeriesPicker } from './editor.tsx';
 import { day, called, useLookup } from './shared.ts';
 
@@ -58,7 +58,7 @@ export function StoryView({ id, entries, show, here, close, edit }: { id: string
     say(`${s.title} removed from the timeline`, () => guard(() => (s.own ? write('POST', '/api/timeline/restore', gone) : write('PATCH', `/api/timeline/story/${id}`, { removed: false }))));
   });
   const near = (side: 'before' | 'after') => s[side].flatMap((x) => entries.find((e) => e.id === x) ?? []);
-  const upTo = (index: number) => mark(known.slice(0, index + 1).filter((i, n) => !i.reads && (!i.skipped || n === index)).map((i) => i.id), 'Read up to here');
+  const upTo = (index: number) => mark(upToRefs(known, index), 'Read up to here');
   return (
     <div className="inside">
       {s.about && <p>{s.about}</p>}

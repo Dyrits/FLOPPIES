@@ -1,9 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { createBackup } from './backup.ts';
-import { DAY } from './client.ts';
 import { createComics } from './comics.ts';
 import { createCovers, type Picture } from './covers.ts';
-import type { Db, Read } from './db.ts';
+import { type Db, type Read, sweep } from './db.ts';
 import { HttpError } from './errors.ts';
 import { createGcd, type GcdOptions } from './gcd.ts';
 import { createLog, type Undo } from './log.ts';
@@ -53,12 +52,7 @@ export const PACE = 6000;
 export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake = () => {} }: AppOptions) {
   const state = createState(given);
   const { db } = state;
-  // Lists of issues are copied into the database, and nothing here is used after 30 days. Looking for them reads the whole table, so once a day will do.
-  if (Number(state.note('swept') ?? 0) < Date.now() - DAY) {
-    db.prepare("DELETE FROM cache WHERE at < ? OR (at < ? AND (url LIKE '/issues/?%' OR url LIKE 'metron:%/issue_list/%' OR url LIKE 'metron:/issue/?store%'))").run(Date.now() - 30 * DAY, Date.now() - DAY);
-    db.prepare('DELETE FROM retries WHERE until < ?').run(Date.now());
-    db.prepare("INSERT OR REPLACE INTO timeline_notes (key, value) VALUES ('swept', ?)").run(String(Date.now()));
-  }
+  sweep(db, state.note('swept'));
   const source = metron.token || (metron.username && metron.password) ? createMetron(db, metron) : null;
   const comics = createComics(state, createGcd(db, gcd), source);
   const retries = createRetries(db);

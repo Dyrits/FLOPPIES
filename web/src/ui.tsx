@@ -57,6 +57,10 @@ export function useGuard() {
   return (work: () => Promise<unknown>) => work().catch((e: Error) => say(e.message));
 }
 
+/** What "read up to here" marks: everything still to read up to one issue, and that one even if you had skipped it. */
+export const upToRefs = (issues: { id: number; reads: number; skipped: number }[], index: number) =>
+  issues.slice(0, index + 1).filter((i, n) => !i.reads && (!i.skipped || n === index)).map((i) => i.id);
+
 /** Marking and unmarking. Undo puts back exactly what was there before, status and skips included. */
 export function useReads() {
   const { say } = useShared();
@@ -172,6 +176,12 @@ export function StatusButtons({ status, label, set, check, remove }: { status: S
       {button('bin', 'Remove from library', remove)}
     </div>
   );
+}
+/** Everything, what is left to read, or what you have read. What you dropped or skipped is in neither of the last two. */
+export type Show = 'all' | 'left' | 'read';
+export function ShowFilter({ value, label, onChange }: { value: Show; label: string; onChange: (to: Show) => void }) {
+  return <div className="row status" role="group" aria-label={label}>{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, name, icon]) =>
+    <button key={o} className={`button act pick-${icon}`} aria-pressed={o === value} aria-label={name} title={name} onClick={() => onChange(o)}><Icon name={icon} /></button>)}</div>;
 }
 export function Pills<T extends string>({ options, value, onChange, label }: { options: [T, string][]; value: T; onChange: (v: T) => void; label: string }) {
   return <div className="pills" role="group" aria-label={label}>{options.map(([v, text]) => <button key={v} className="pill" aria-pressed={v === value} onClick={() => onChange(v)}>{text}</button>)}</div>;

@@ -18,7 +18,7 @@ export const waiting = (list: Placed[]) => fromFurthestRead(list, (i) => i.read)
 /** From names and numbers to the issues in your log. */
 export function createMatcher(state: State, { shipped }: Order, { noted }: Notes) {
   const lists = new Map<number, { byNumber: Map<string, Listed>; inOrder: Listed[] }>();
-  function issuesOf(s: SeriesRow) {
+  function indexed(s: SeriesRow) {
     const inOrder = state.list(s.id);
     const hit = lists.get(s.id);
     if (hit?.inOrder === inOrder) return hit;
@@ -44,7 +44,7 @@ export function createMatcher(state: State, { shipped }: Order, { noted }: Notes
     if (!own || !s.year || !years || years.size < 2) return false;
     const apart = Math.min(...[...years.keys()].map((y) => Math.abs(y - s.year!)));
     // A run that went on under old numbers can be filed under any year, so the numbers have to fit as well.
-    return Math.abs(own - s.year) > apart && [...years].some(([y, numbers]) => Math.abs(y - s.year!) === apart && [...numbers].some((n) => issuesOf(s).byNumber.has(n)));
+    return Math.abs(own - s.year) > apart && [...years].some(([y, numbers]) => Math.abs(y - s.year!) === apart && [...numbers].some((n) => indexed(s).byNumber.has(n)));
   }
 
   /** Everything one request needs to know about the log. */
@@ -68,14 +68,14 @@ export function createMatcher(state: State, { shipped }: Order, { noted }: Notes
     const find = (e: Entry, p: Part, number: string, added = false): { issue: Listed; series: SeriesRow } | null => {
       const wanted = clean(number);
       const pick = chosen(e, p);
-      const inside = pick && issuesOf(pick);
+      const inside = pick && indexed(pick);
       // A one-shot you chose is meant whatever its number: "Annual 2001" may be a series with one #1.
       const direct = inside && (inside.byNumber.get(wanted) ?? (inside.inOrder.length === 1 && e.list.filter((i) => e.parts[i.part] === p).length === 1 ? inside.inOrder[0] : undefined));
       if (direct) return { issue: direct, series: pick };
       let best: { issue: Listed; series: SeriesRow; score: number[] } | null = null;
       const others = strangers(p);
       for (const s of byName.get(plain(p.name)) ?? []) {
-        const issue = issuesOf(s).byNumber.get(wanted);
+        const issue = indexed(s).byNumber.get(wanted);
         if (!issue || (!added && others.has(s))) continue;
         const year = Number((issue.date ?? issue.store)?.slice(0, 4)) || s.year || 0;
         const [from, to] = e.years as [number, number];
@@ -94,7 +94,7 @@ export function createMatcher(state: State, { shipped }: Order, { noted }: Notes
       const yearly = annual(p.name, number);
       for (const s of yearly ? series : []) {
         const fit = yearly!.fits(s);
-        const issue = fit && (issuesOf(s).byNumber.get(String(yearly!.year)) ?? (fit.dated ? issuesOf(s).byNumber.get('1') ?? (issuesOf(s).inOrder.length === 1 ? issuesOf(s).inOrder[0] : undefined) : undefined));
+        const issue = fit && (indexed(s).byNumber.get(String(yearly!.year)) ?? (fit.dated ? indexed(s).byNumber.get('1') ?? (indexed(s).inOrder.length === 1 ? indexed(s).inOrder[0] : undefined) : undefined));
         if (issue) return { issue, series: s };
       }
       return null;
@@ -121,7 +121,7 @@ export function createMatcher(state: State, { shipped }: Order, { noted }: Notes
         const end = list[last];
         // Where the story takes the same series up again later, new issues belong there.
         if (!end?.series || !end.issue || list.slice(last + 1).some((i) => i.series === end.series)) continue;
-        const all = issuesOf(end.series).inOrder;
+        const all = indexed(end.series).inOrder;
         const place = new Map(all.map((i, n) => [i.id, n]));
         if (!place.has(end.issue)) continue;
         const more = all.slice(place.get(end.issue)! + 1).filter((i) => !listed.has(i.id));
@@ -141,6 +141,6 @@ export function createMatcher(state: State, { shipped }: Order, { noted }: Notes
     };
     return { items, find, links, byId, reads, skipped };
   }
-  return { issuesOf, look };
+  return { indexed, look };
 }
 export type Matcher = ReturnType<typeof createMatcher>;

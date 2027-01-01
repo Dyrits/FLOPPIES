@@ -13,11 +13,11 @@ const CUT: Record<string, string[]> = {
 };
 
 /** Changes to a stored log that each happen once, in this order. */
-export function migrate(state: State, { shipped, everyStory }: Order, { look }: Matcher, { note, setNote, noted }: Notes, { begin, started }: Wishes) {
+export function migrate(state: State, { shipped, everyStory }: Order, { look }: Matcher, { note, setNote, noted }: Notes, { begin }: Wishes) {
   const { db } = state;
   // Once: stories were started here without their series, and a series could be paused before it was begun.
   if (!note('synced')) db.transaction(() => {
-    for (const s of state.series().values()) if (s.hold === 'paused' && !started(s)) db.prepare('UPDATE series SET hold = NULL WHERE id = ?').run(s.id);
+    for (const s of state.series().values()) if (s.hold === 'paused' && !state.started(s.id)) db.prepare('UPDATE series SET hold = NULL WHERE id = ?').run(s.id);
     for (const e of everyStory()) if (note<Wish>(`reading:${e.id}`)?.on) begin(look().items(e).list);
     setNote('synced', 1);
   });

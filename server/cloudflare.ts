@@ -3,7 +3,7 @@ import { createServer, type RequestListener } from 'node:http';
 import { handleAsNodeRequest } from 'cloudflare:node';
 import type { DurableObjectNamespace, DurableObjectState, Fetcher, Request, Response as CloudflareResponse, SqlStorage } from '@cloudflare/workers-types';
 import { createApp, PACE } from './app.ts';
-import { type Db, type Row, SCHEMA, type Value } from './db.ts';
+import { COLUMNS, type Db, prepareDb, type Row, type Value } from './db.ts';
 
 interface Env {
   LONGBOX: DurableObjectNamespace; ASSETS: Fetcher;
@@ -17,7 +17,7 @@ function openDb({ sql, transactionSync }: { sql: SqlStorage; transactionSync: (w
   const run = (query: string, values: Value[]) =>
     sql.exec<Record<string, string | number | null | ArrayBuffer>>(query, ...values.map((v) => (v instanceof Uint8Array ? v.slice().buffer : v))).toArray()
       .map((row): Row => Object.fromEntries(Object.entries(row).map(([k, v]) => [k, v instanceof ArrayBuffer ? new Uint8Array(v) : v])));
-  sql.exec(SCHEMA);
+  prepareDb((query) => void sql.exec(query), (table) => sql.exec(COLUMNS, table).toArray().map((c) => String(c.name)));
   return {
     transaction: transactionSync,
     prepare: (query) => ({

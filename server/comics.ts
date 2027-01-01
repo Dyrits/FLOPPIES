@@ -7,10 +7,12 @@ import { clean, numberOf } from './ranges.ts';
 import type { Found, Source, SourceSeries } from './source.ts';
 import type { State } from './state.ts';
 import { namedByStories } from './timeline/moved.ts';
+import { createNotes } from './timeline/notes.ts';
 
 /** Comics come from Metron when Floppies has a login for it, otherwise from the Grand Comics Database. Series keep the source they came from. */
 export function createComics(state: State, gcd: Source, metron: Source | null) {
   const { db } = state;
+  const { setNote } = createNotes(state);
   const main = metron ?? gcd;
   const running = new Map<number, { job: Promise<void>; fresh: boolean }>();
   const sourceOf = (id: number) => {
@@ -78,7 +80,7 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     const named = namedByStories(state, gcdId!);
     if (from.some((i) => (i.reads || i.skipped || named.has(numberOf(i))) && !target(i))) return;
     const at = `moved:${gcdId}`;
-    if (state.note(at) !== String(id)) db.prepare('INSERT OR REPLACE INTO timeline_notes (key, value) VALUES (?, ?)').run(at, String(id));
+    if (state.note(at) !== String(id)) setNote(at, id);
     if (!old.inLibrary && !marked.length) return;
     for (const i of marked) {
       db.prepare("UPDATE reads SET ref = ? WHERE kind = 'issue' AND ref = ?").run(String(target(i)), String(i.id));
@@ -106,7 +108,7 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
         if (twin && !seriesRow(id)!.inLibrary) return getSeries(twin);
       } catch (error) {
         // Whatever fails here, the copy you have still shows.
-        if (!(error instanceof HttpError)) throw error;
+        if (!(error instanceof HttpError)) console.error(error);
         failedToMove(id);
       }
     }

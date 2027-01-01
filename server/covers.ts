@@ -2,7 +2,8 @@ import { DAY, MINUTE } from './client.ts';
 import type { createComics } from './comics.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
-import { COVERS, RECOMMENDATIONS } from './recommendations-data.ts';
+import { pickOf } from './recommendations.ts';
+import { COVERS } from './recommendations-data.ts';
 import { createRetries } from './retries.ts';
 
 export interface Picture { type: string; body: Uint8Array }
@@ -68,10 +69,8 @@ export function createCovers(db: Db, comics: Pick<ReturnType<typeof createComics
   }
 
   /** Only the covers the recommendations name can be asked for, so nothing else is ever fetched. */
-  let recommended: Map<string, string | null> | undefined;
   async function ofRecommendation(id: string): Promise<Picture> {
-    recommended ??= new Map(RECOMMENDATIONS.flatMap((g) => g.series.map((p) => [p[0], p[7]] as const)));
-    const path = recommended.get(id);
+    const path = pickOf(id)?.pick[7];
     if (!path) throw new HttpError(404, 'No cover');
     // The browser then gets it from the source itself, so the server can wait long before it tries again.
     return picture(`recommendation-${id}`, COVERS + encodeURI(path), DAY);

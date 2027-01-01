@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from
 import { Link, Redirect, useLocation, useSearch } from 'wouter';
 import type { Pick } from '../../server/recommendations-data.ts';
 import { plural, useApi, write } from './api.ts';
+import { plain } from './find.ts';
 import actionLab from './logos/publishers/action-lab-comics.png';
 import aftershock from './logos/publishers/aftershock-comics.png';
 import archie from './logos/publishers/archie-comics.png';
@@ -20,11 +21,9 @@ import titan from './logos/publishers/titan-books.png';
 import vault from './logos/publishers/vault-comics.png';
 import vertigo from './logos/publishers/vertigo.png';
 import zenescope from './logos/publishers/zenescope.png';
-import { Cover, Icon, useGuard, useShared, Wait, wrappable } from './ui.tsx';
+import { Cover, Icon, type Show, ShowFilter, useGuard, useShared, Wait, wrappable } from './ui.tsx';
 
 type Data = typeof import('../../server/recommendations-data.ts');
-
-const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 interface Publisher { name: string; logo?: string; /** Width over height of the logo. */ shape?: number; /** One color, drawn in the color of the text. */ ink?: boolean; /** Has black lettering, which needs a rim on the dark theme. */ rim?: boolean }
 const PUBLISHERS: Record<string, Publisher> = {
@@ -58,9 +57,6 @@ const OWN = 3;
 interface Found { pick: Pick; publisher: string }
 /** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
 interface Spot { pick: string; top: number; text: string; show: Show }
-/** Every series, those left to read, or those you have finished. One you dropped is in neither, as on the timeline. */
-type Show = 'all' | 'left' | 'read';
-
 /** A publisher's logo, or its name where there is none. */
 function Mark({ slug }: { slug: string }) {
   const p = PUBLISHERS[slug];
@@ -152,10 +148,9 @@ export function Recommendations() {
       <h1 className="heard">Recommendations</h1>
       <p className="lede">Top rated series from outside Marvel, DC and Valiant, since 2000.</p>
       <div className="find"><input type="text" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setText(''); }} aria-label="Find a recommendation" placeholder="Find a title, publisher or year" autoComplete="off" enterKeyHint="search" />
-        {text ? <button aria-label="Clear" onClick={() => setText('')}>×</button> : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>}</div>
+        {text ? <button aria-label="Clear" onClick={() => setText('')}>×</button> : <Icon name="magnifier" />}</div>
       <div className="sorting">
-        <div className="row status" role="group" aria-label="Series to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
-          <button key={o} className={`button act pick-${icon}`} aria-pressed={o === show} aria-label={label} title={label} onClick={() => setShow(o)}><Icon name={icon} /></button>)}</div>
+        <ShowFilter label="Series to show" value={show} onChange={setShow} />
         <p className="dim" role="status">{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
       </div>
       {open ? (

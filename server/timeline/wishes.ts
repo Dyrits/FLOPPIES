@@ -1,6 +1,6 @@
 import { HttpError } from '../errors.ts';
 import type { SeriesRow, State } from '../state.ts';
-import { pausedOr, putStandings } from '../status.ts';
+import { pausedOr, putStandings, standingOf } from '../status.ts';
 import { type Matcher, waiting } from './match.ts';
 import type { Notes } from './notes.ts';
 import type { Order } from './order.ts';
@@ -18,9 +18,8 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
   /** What puts everything back as it was. */
   const before = (id: string, list: Placed[]): Before => ({
     id, wish: note<Wish>(`reading:${id}`), passed: Boolean(note(`passed:${id}`)),
-    series: [...new Set(list.flatMap((i) => i.series ?? []))].map((s) => ({ id: s.id, hold: s.hold, inLibrary: s.mine, updatedAt: s.updatedAt })),
+    series: [...new Set(list.flatMap((i) => i.series ?? []))].map(standingOf),
   });
-  const started = (s: SeriesRow) => state.started(s.id);
   /** The series of the next issue joins the library as being read. The others follow when their turn comes. */
   function begin(list: Placed[]) {
     const left = waiting(list);
@@ -28,7 +27,7 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
     if (next?.series && !(next.series.mine && next.series.hold === 'reading')) setSeries(next.series, 'reading');
   }
   /** Nothing read yet means it goes back to the ones to read. */
-  const pause = (s: SeriesRow) => setSeries(s, pausedOr(started(s)));
+  const pause = (s: SeriesRow) => setSeries(s, pausedOr(state.started(s.id)));
   function startOrPause(id: string, on: boolean) {
     const { list } = look().items(entry(id));
     const undo = before(id, list);
@@ -36,9 +35,9 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
     db.transaction(() => {
       if (on) {
         setNote(`passed:${id}`, null);
-        for (const s of series) if (s.hold === 'paused' || (!s.mine && started(s))) setSeries(s, 'reading');
+        for (const s of series) if (s.hold === 'paused' || (!s.mine && state.started(s.id))) setSeries(s, 'reading');
         begin(list);
-      } else for (const s of series) if (s.mine && (s.hold === 'reading' || (!s.hold && started(s)))) pause(s);
+      } else for (const s of series) if (s.mine && (s.hold === 'reading' || (!s.hold && state.started(s.id)))) pause(s);
       setNote(`reading:${id}`, { on, after: lastRead() } satisfies Wish);
     });
     return { undo };
@@ -68,7 +67,7 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
   function followSeries(key: number, on: boolean) {
     const { items, byId } = look();
     const s = byId.get(key);
-    if (!s || (!on && started(s))) return;
+    if (!s || (!on && state.started(s.id))) return;
     for (const e of everyStory()) {
       const wish = note<Wish>(`reading:${e.id}`);
       if (on && wish?.on !== false) continue;
@@ -87,9 +86,9 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
       const { list } = items(e);
       if (!list.some((i) => i.issue === issue)) continue;
       const s = note(`passed:${e.id}`) ? null : waiting(list)[0]?.series;
-      if (!s || s.mine || s.hold || started(s)) return [];
+      if (!s || s.mine || s.hold || state.started(s.id)) return [];
       setSeries(s, 'reading');
-      return [{ id: s.id, hold: s.hold, inLibrary: s.mine, updatedAt: s.updatedAt }];
+      return [standingOf(s)];
     }
     return [];
   }
@@ -101,6 +100,6 @@ export function createWishes(state: State, { entry, everyStory }: Order, { look 
       putStandings(db, b.series);
     });
   }
-  return { begin, started, lastRead, startOrPause, status, collect, followSeries, advance, putBack };
+  return { begin, lastRead, startOrPause, status, collect, followSeries, advance, putBack };
 }
 export type Wishes = ReturnType<typeof createWishes>;

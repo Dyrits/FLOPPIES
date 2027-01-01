@@ -10,6 +10,7 @@ export interface Standing { id: number; hold: string | null; inLibrary: number; 
 export function checkStandings(list: Standing[]) {
   if (list.some((s) => !HOLD.includes(s.hold))) throw new HttpError(400, 'That status is not valid.');
 }
+export const standingOf = (s: { id: number; hold: string | null; mine: number; updatedAt: number }): Standing => ({ id: s.id, hold: s.hold, inLibrary: s.mine, updatedAt: s.updatedAt });
 export function putStandings(db: Db, list: Standing[]) {
   for (const s of list) db.prepare('UPDATE series SET hold = ?, in_library = ?, updated_at = COALESCE(?, updated_at) WHERE id = ?').run(s.hold, s.inLibrary, s.updatedAt ?? null, s.id);
 }
