@@ -160,8 +160,7 @@ export function Recommendations() {
       </div>
       {open ? (
         <section className="picks">
-          <h2><button className="house chosen" aria-expanded="true" aria-label={`${name(open)}: show every publisher`} onClick={fold}>{open === OTHER ? <span className="wordmark">Other publishers</span> : heading(open)}
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button></h2>
+          <h2><button className="house chosen" aria-expanded="true" aria-label={`${name(open)}: show every publisher`} onClick={fold}>{open === OTHER ? <span className="wordmark">Other publishers</span> : heading(open)}</button></h2>
           <div className="grid">{shown.map(card)}</div>
         </section>
       ) : words.length ? sections.map((slug) => {
