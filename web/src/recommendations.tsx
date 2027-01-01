@@ -57,11 +57,10 @@ const OWN = 3;
 interface Found { pick: Pick; publisher: string }
 /** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
 interface Spot { pick: string; top: number; /** How far its row was scrolled sideways. */ along: number; open: string[]; text: string; show: Show }
-/** A publisher's logo, or its name where there is none. The publishers grouped together are three dots, as in "and so on". */
+/** A publisher's logo, where there is one. */
 function Mark({ slug }: { slug: string }) {
-  if (slug === OTHER) return <svg className="mark dots" viewBox="0 0 48 12" aria-hidden="true"><circle cx="6" cy="6" r="5" /><circle cx="24" cy="6" r="5" /><circle cx="42" cy="6" r="5" /></svg>;
   const p = PUBLISHERS[slug];
-  if (!p?.logo) return <span className="wordmark">{named(slug)}</span>;
+  if (!p?.logo) return null;
   const shape = { aspectRatio: p.shape } as CSSProperties;
   return p.ink
     ? <span className="mark ink" style={{ ...shape, maskImage: `url("${p.logo}")`, WebkitMaskImage: `url("${p.logo}")` }} aria-hidden="true" />
@@ -122,7 +121,7 @@ export function Recommendations() {
   const held = Map.groupBy(kept, section);
   const shown = words.length ? kept.filter((f) => words.every((w) => plain(`${f.pick[1]} ${named(f.publisher)} ${f.pick[2]}`).includes(w))) : kept;
   const gone = every.filter((f) => removed.has(f.pick[0]));
-  const name = (slug: string) => (slug === OTHER ? 'Other publishers' : named(slug));
+  const name = (slug: string) => (slug === OTHER ? 'Discover more' : named(slug));
   const count = (n: number) => n.toLocaleString('en-GB');
 
   const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, along: card.closest('.rail')?.scrollLeft ?? 0, open: [...opened.current], text, show } satisfies Spot }, '');
@@ -137,8 +136,9 @@ export function Recommendations() {
       </Link>
     );
   };
-  // Where there is no logo, the name says it once.
-  const heading = (slug: string) => <>{(slug === OTHER || PUBLISHERS[slug]?.logo) && <Mark slug={slug} />}<span>{name(slug)}</span></>;
+  const heading = (slug: string) => <><Mark slug={slug} /><span>{name(slug)}</span></>;
+  // The small publishers together are not one more publisher, so their row is set apart.
+  const apart = (slug: string) => (slug === OTHER ? 'picks more' : 'picks');
 
   return (
     <div ref={page}>
@@ -153,11 +153,11 @@ export function Recommendations() {
       {/* What a search finds is all laid out. */}
       {words.length ? sections.map((slug) => {
         const found = shown.filter((f) => section(f) === slug);
-        return found.length > 0 && <section key={slug} className="picks"><h2>{heading(slug)} <span className="dim">{found.length}</span></h2><div className="grid">{found.map(card)}</div></section>;
+        return found.length > 0 && <section key={slug} className={apart(slug)}><h2>{heading(slug)} <span className="dim">{found.length}</span></h2><div className="grid">{found.map(card)}</div></section>;
       }) : sections.filter((slug) => held.has(slug)).map((slug) => {
         const row = held.get(slug)!;
         return (
-          <div key={slug} className="picks">
+          <div key={slug} className={apart(slug)}>
             <Row title={heading(slug)} label={name(slug)} opened={opened.current.has(slug)} onOpen={(open) => { if (open) opened.current.add(slug); else opened.current.delete(slug); }}>
               {row.map(card)}
             </Row>
