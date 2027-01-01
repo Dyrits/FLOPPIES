@@ -56,6 +56,25 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .grid.issues { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 22px 16px; }
 .rail { display: flex; gap: 18px; overflow-x: auto; margin: 0 -24px; padding: 4px 24px 16px; }
 .rail > * { flex: none; width: 150px; }
+/* With a mouse or a trackpad, a row that goes on has a line to drag, seen while you are on the row. Its room is always kept, so nothing moves
+   when it shows. Drawn this way it works on a Mac too, whose own scrollbars stay away. Fingers swipe, so touch screens have none. Off the row
+   it is masked rather than recoloured, since a browser need not redraw a scrollbar when the row is hovered. */
+@media (hover: hover) and (pointer: fine) {
+  .rail { overflow-x: scroll; padding-bottom: 6px; }
+  @supports selector(::-webkit-scrollbar) {
+    .rail:not(:hover, :active, :has(:focus-visible)) { -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), #0000 0); mask-image: linear-gradient(#000 calc(100% - 10px), #0000 0); }
+  }
+  .rail::-webkit-scrollbar { height: 10px; }
+  .rail::-webkit-scrollbar-track { margin-inline: 24px; }
+  .rail::-webkit-scrollbar-thumb { min-width: 48px; border: 2px solid transparent; border-radius: 99px; background: color-mix(in srgb, var(--dim) 60%, transparent) padding-box; }
+  .then .rail::-webkit-scrollbar-track { margin-inline: 0 32px; }
+  @media (max-width: 720px) { .rail::-webkit-scrollbar-track { margin-inline: 16px; } }
+  /* Firefox has its own, and does redraw it on hover. */
+  @supports not selector(::-webkit-scrollbar) {
+    .rail { padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: #0000 #0000; }
+    .rail:hover, .rail:has(:focus-visible) { scrollbar-color: var(--dim) #0000; }
+  }
+}
 .cell { display: grid; }
 /* --under is the height of the header where it stays on the screen. */
 :root { --under: 65px; }
@@ -405,8 +424,6 @@ summary { cursor: pointer; font-weight: 550; }
 .mark.ink { background: var(--ink); mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
 :root[data-theme='dark'] .mark.rim { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .mark.rim { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); } }
-.wordmark { font: 600 15px/1.15 Fredoka, sans-serif; text-align: center; }
-.mark.dots { width: 48px; fill: var(--ink); }
 .picks { margin-top: 22px; }
 /* A publisher's heading: its logo, its name, and the count as on the shelves. */
 .picks h2 { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 20px; }
@@ -414,7 +431,7 @@ summary { cursor: pointer; font-weight: 550; }
 /* A logo stands on the same line as the name beside it, however wide or tall it is, and so does the button that folds the row. */
 .picks h2, .picks .shelf > .bar h2 { align-items: last baseline; }
 .picks .shelf > .bar .act { align-self: flex-end; margin-bottom: -11px; }
-.picks h2 .mark.dots { width: 40px; height: 10px; }
+.picks.more { border-top: 1px solid var(--line); margin-top: 44px; padding-top: 10px; }
 .picks .shelf { margin-top: 0; }
 /* Names sit at the foot of their line here, so the bar leaves the room below that the shelves get from centring theirs. */
 .picks .shelf > .bar { margin-block: -4px 0; padding-bottom: 12px; }
