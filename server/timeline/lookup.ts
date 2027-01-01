@@ -2,14 +2,15 @@ import { DAY, MINUTE } from '../client.ts';
 import type { createComics } from '../comics.ts';
 import { HttpError } from '../errors.ts';
 import type { Retries } from '../retries.ts';
+import type { State } from '../state.ts';
 import { lately, type Matcher } from './match.ts';
-import type { Notes } from './notes.ts';
 import { type Order, seriesKey } from './order.ts';
 import type { Link, Wish } from './types.ts';
 import type { Wishes } from './wishes.ts';
 
 /** Looking up the series behind a story, and your corrections of what was found. */
-export function createLookup(comics: ReturnType<typeof createComics>, { entry }: Order, { look }: Matcher, { note, setNote }: Notes, { begin }: Wishes, retries: Retries) {
+export function createLookup(state: State, comics: ReturnType<typeof createComics>, { entry }: Order, { look }: Matcher, { begin }: Wishes, retries: Retries) {
+  const { note, setNote } = state;
   /** What the last failed lookup said, to say it again without asking anyone. */
   const said = new Map<string, HttpError>();
   /** Finds the series behind one part and copies its issues, so they can be ticked. Tries a few series of that name until every number is there. */

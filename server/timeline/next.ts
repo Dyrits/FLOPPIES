@@ -1,5 +1,6 @@
 import type { NextIssue, ReadingCard } from '../contract.ts';
 import type { Listed, SeriesRow } from '../state.ts';
+import { seriesStatus, tally } from '../status.ts';
 import { lately, waiting, waits } from './match.ts';
 import { linkKey } from './order.ts';
 import type { Entry, Link, Placed } from './types.ts';
@@ -18,9 +19,9 @@ export function suggest<S extends Story>(all: S[], { reads, skipped, links, inde
   const statusOf = (s: SeriesRow) => {
     let known = status.get(s);
     if (known === undefined) {
-      const list = indexed(s).inOrder;
-      const done = list.filter((i) => reads.has(i.id)).length;
-      known = (s.hold && s.hold !== 'reading') || (!s.mine && done) ? 'aside' : s.mine && (s.hold || (done && list.some((i) => !reads.has(i.id) && !skipped.has(i.id)))) ? 'reading' : '';
+      const counts = tally(indexed(s).inOrder, reads, skipped);
+      const st = seriesStatus({ hold: s.hold, ...counts });
+      known = st === 'paused' || st === 'dropped' || s.hold === 'wrapped' || (!s.mine && counts.done > 0) ? 'aside' : s.mine && st === 'reading' ? 'reading' : '';
       status.set(s, known);
     }
     return known;

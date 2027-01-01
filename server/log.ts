@@ -3,7 +3,7 @@ import type { Read } from './db.ts';
 import { HttpError } from './errors.ts';
 import { fromFurthestRead } from './ranges.ts';
 import type { State } from './state.ts';
-import { pausedOr, putStandings, type Standing, tally } from './status.ts';
+import { HOLD, pausedOr, putStandings, type Standing, tally } from './status.ts';
 import type { createTimeline } from './timeline.ts';
 
 /** What puts things back exactly as they were before a change: readings, and the status they had an effect on. */
@@ -92,12 +92,15 @@ export function createLog(state: State, timeline: Pick<ReturnType<typeof createT
 
   /** Your word on a series: whether it is in the library, and its status. Only what is given changes. */
   function decide(series: number, b: { inLibrary?: unknown; hold?: string | null }) {
-    const set = (column: string, value: string | number | null) => db.prepare(`UPDATE series SET ${column} = ?, updated_at = ? WHERE id = ?`).run(value, Date.now(), series);
-    if ('inLibrary' in b) set('in_library', b.inLibrary ? 1 : 0);
-    if ('hold' in b) set('hold', b.hold === 'paused' ? pausedOr(state.started(series)) : b.hold!);
-    // The stories of the timeline that have the series go along.
-    if (b.hold === 'reading') timeline.followSeries(series, true);
-    else if ('hold' in b ? b.hold === 'paused' || b.hold === null : b.inLibrary === false) timeline.followSeries(series, false);
+    if ('hold' in b && !HOLD.includes(b.hold as string | null)) throw new HttpError(400, 'That status is not valid.');
+    db.transaction(() => {
+      const set = (column: string, value: string | number | null) => db.prepare(`UPDATE series SET ${column} = ?, updated_at = ? WHERE id = ?`).run(value, Date.now(), series);
+      if ('inLibrary' in b) set('in_library', b.inLibrary ? 1 : 0);
+      if ('hold' in b) set('hold', b.hold === 'paused' ? pausedOr(state.started(series)) : b.hold!);
+      // The stories of the timeline that have the series go along.
+      if (b.hold === 'reading') timeline.followSeries(series, true);
+      else if ('hold' in b ? b.hold === 'paused' || b.hold === null : b.inLibrary === false) timeline.followSeries(series, false);
+    });
   }
 
   return { shelf, add, remove, undo, skip, decide };

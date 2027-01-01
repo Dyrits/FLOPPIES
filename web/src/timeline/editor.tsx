@@ -1,12 +1,12 @@
 import { type FormEvent, useRef, useState } from 'react';
-import type { FoundSeries as Found, Publisher, StoryDetails as Story, TimelinePage as Page } from '../../../server/contract.ts';
+import type { ComicSearch, FoundSeries as Found, Publisher, StoryDetails as Story, TimelinePage as Page } from '../../../server/contract.ts';
 import { plural, useApi, write, type Series } from '../api.ts';
 import { Icon, Modal, useShared, Wait } from '../ui.tsx';
 
 export function SeriesPicker({ start = '', pick }: { start?: string; pick: (s: Found) => void }) {
   const [q, setQ] = useState(start);
   const input = useRef<HTMLInputElement>(null);
-  const { data, error } = useApi<{ best: Found[]; more: Found[] }>(q ? `/api/search/comics?q=${encodeURIComponent(q.replace(/[’‘]/g, "'"))}&lang=en` : null);
+  const { data, error } = useApi<ComicSearch>(q ? `/api/search/comics?q=${encodeURIComponent(q.replace(/[’‘]/g, "'"))}&lang=en` : null);
   const search = () => setQ(input.current!.value.trim());
   const found = data && [...data.best, ...data.more].slice(0, 30);
   return (

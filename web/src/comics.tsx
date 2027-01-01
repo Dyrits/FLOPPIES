@@ -1,37 +1,66 @@
 import { useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
-import { call, type Details, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, useApi, write } from './api.ts';
+import type { NewIssue } from '../../server/contract.ts';
+import { call, type Details, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, type Status, useApi, write } from './api.ts';
 import { Recommended } from './recommendations.tsx';
-import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, upToRefs, useGuard, useReads, useShared, Wait, wrappable } from './ui.tsx';
+import { Cover, Icon, IconButton, issueCover, Modal, Row, StatusButtons, upToRefs, useGuard, useReads, useRowStack, useShared, Wait, wrappable } from './ui.tsx';
 
 const titled = (s: { name: string; year: number | null }) => (s.year ? `${s.name} (${s.year})` : s.name);
+const SHELF_ORDER: Status[] = ['reading', 'paused', 'want', 'read', 'dropped'];
+const SHELF_SORTS: [string, 'calendar' | 'az' | 'percent', ((a: ShelfSeries, b: ShelfSeries) => number)?][] = [
+  ['latest activity', 'calendar'],
+  ['title', 'az', (a, b) => a.name.localeCompare(b.name)],
+  ['closest to done', 'percent', (a, b) => (a.total - a.done - a.skipped || 1e9) - (b.total - b.done - b.skipped || 1e9)],
+];
 
 export function Library() {
   const { data, error } = useApi<ShelfSeries[]>('/api/series');
   const { mark, skip } = useReads();
+  const stack = useRowStack<{ sort: number }>('shelves', { ready: Boolean(data?.length) });
+  const [sort, setSort] = useState(stack.initial?.sort ?? 0);
   if (!data) return <Wait error={error} />;
   if (!data.length) return (
     <section className="empty"><h1>Comics, issue by issue</h1>
       <p className="lede">Find a series and tick the issues you have read. Which edition you read them in never matters.</p>
       <Link className="button dark" href="/search">Find a comic</Link></section>
   );
+  const [by, icon, compare] = SHELF_SORTS[sort]!;
+  const nextSort = (sort + 1) % SHELF_SORTS.length;
+  const hint = `Sorted by ${by}. Sort by ${SHELF_SORTS[nextSort]![0]}`;
+  const list = compare ? [...data].sort(compare) : data;
   return (
     <>
       <NewIssues />
-      <Shelf items={data} status={seriesStatus} sorts={[['title', 'az', (a, b) => a.name.localeCompare(b.name)], ['closest to done', 'percent', (a, b) => (a.total - a.done - a.skipped || 1e9) - (b.total - b.done - b.skipped || 1e9)]]} tile={(s) => {
-        // In the Reading row, the cover is the issue to read next.
-        const next = seriesStatus(s) === 'reading' && s.nextId ? s.nextId : null;
-        return <div className="tile"><Link href={`/series/${s.id}`}><Cover src={issueCover(next ?? s.coverId)} label={s.name} />
-          <span className="progress"><i style={{ width: `${(s.done / (s.total || 1)) * 100}%` }} /></span><b>{wrappable(titled(s))}</b></Link>
-          <span className="dim">{s.done} of {s.total}</span>
-          {next && <span className="dim">Next: {num(s.nextNumber!) || 'one issue'}</span>}
-          {next && <span className="row status"><IconButton icon="check" label={`Mark ${named(s.name, s.nextNumber!)} read`} onClick={() => mark([next], `${named(s.name, s.nextNumber!)} marked read`)} />
-            <IconButton icon="skip" label={`Skip ${named(s.name, s.nextNumber!)}`} onClick={() => skip(next, true, `${named(s.name, s.nextNumber!)} skipped`)} /></span>}</div>;
-      }}>
-        <h1 className="heard">Library</h1>
-        <h2>Shelves</h2>
-        <p className="lede">{plural(data.reduce((n, s) => n + s.done, 0), 'issue')} read across {data.length} series.</p>
-      </Shelf>
+      <div className="bar library">
+        <div>
+          <h1 className="heard">Library</h1>
+          <h2>Shelves</h2>
+          <p className="lede">{plural(data.reduce((n, s) => n + s.done, 0), 'issue')} read across {data.length} series.</p>
+        </div>
+        <button className="button act" aria-label={hint} title={hint} onClick={() => setSort(nextSort)}><Icon name={icon} /></button>
+      </div>
+      {SHELF_ORDER.map((status) => {
+        const row = list.filter((i) => seriesStatus(i) === status);
+        if (!row.length) return null;
+        return (
+          <Row key={status} spot={status} title={STATUS[status]} label={STATUS[status]} {...stack.rowProps(status)}>
+            {row.map((s) => {
+              // In the Reading row, the cover is the issue to read next.
+              const next = seriesStatus(s) === 'reading' && s.nextId ? s.nextId : null;
+              return (
+                <div key={s.id} className="cell" onClickCapture={(e) => { if ((e.target as Element).closest('a')) stack.capture(status, e.currentTarget.closest('section')!, { sort }); }}>
+                  <div className="tile"><Link href={`/series/${s.id}`}><Cover src={issueCover(next ?? s.coverId)} label={s.name} />
+                    <span className="progress"><i style={{ width: `${(s.done / (s.total || 1)) * 100}%` }} /></span><b>{wrappable(titled(s))}</b></Link>
+                    <span className="dim">{s.done} of {s.total}</span>
+                    {next && <span className="dim">Next: {num(s.nextNumber!) || 'one issue'}</span>}
+                    {next && <span className="row status"><IconButton icon="check" label={`Mark ${named(s.name, s.nextNumber!)} read`} onClick={() => mark([next], `${named(s.name, s.nextNumber!)} marked read`)} />
+                      <IconButton icon="skip" label={`Skip ${named(s.name, s.nextNumber!)}`} onClick={() => skip(next, true, `${named(s.name, s.nextNumber!)} skipped`)} /></span>}</div>
+                </div>
+              );
+            })}
+          </Row>
+        );
+      })}
     </>
   );
 }
@@ -165,7 +194,7 @@ const week = (offset: number) => {
 function NewIssues() {
   const [offset, setOffset] = useState(0);
   const { from, to, name } = week(offset);
-  const { data, error } = useApi<{ id: number; seriesId: number; name: string; number: string; hasCover: boolean; mine: boolean }[]>(`/api/new?week=${name}`);
+  const { data, error } = useApi<NewIssue[]>(`/api/new?week=${name}`);
   const show = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   return (
     <section className={`new${data || error ? '' : ' loading'}`}>

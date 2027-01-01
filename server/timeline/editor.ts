@@ -5,7 +5,6 @@ import { bits, clean, expand, numberOf, rearrange } from '../ranges.ts';
 import type { State } from '../state.ts';
 import { TIMELINE } from '../timelines.ts';
 import type { Matcher } from './match.ts';
-import type { Notes } from './notes.ts';
 import { type Order, ownNumber, written } from './order.ts';
 import type { Edit, OwnPart, OwnRow, Part, Publisher, Wanted } from './types.ts';
 
@@ -13,8 +12,8 @@ import type { Edit, OwnPart, OwnRow, Part, Publisher, Wanted } from './types.ts'
 const same = (text: string) => text.replace(/\s*[-–]\s*/g, '-').replace(/[,;\s]+/g, ' ').trim();
 
 /** Your own entries, and your changes to the stories that came with the app. */
-export function createEditor(state: State, comics: ReturnType<typeof createComics>, { shipped, entriesOf, entry, publisherOf }: Order, { indexed, look }: Matcher, { note, setNote }: Notes) {
-  const { db } = state;
+export function createEditor(state: State, comics: ReturnType<typeof createComics>, { shipped, entriesOf, entry, publisherOf }: Order, { indexed, look }: Matcher) {
+  const { db, note, setNote } = state;
   /** "1-6, 8, 12+" as the numbers of a series. Nothing means all of them. A plus, or nothing, keeps up with new issues. */
   function numbersFrom(wanted: string, s: { name: string; issues: { number: string }[] }): [string, 0 | 1] {
     const all = s.issues.map(numberOf);
@@ -86,7 +85,7 @@ export function createEditor(state: State, comics: ReturnType<typeof createComic
     for (const { from, series, numbers } of w.parts) {
       const old = from === null || from === undefined ? undefined : before[from];
       // A part you left as it was stays exactly that: reading its range again could take in issues that came out since.
-      const kept = old && (series === old[2] || series === note<number>(`moved:${old[2]}`)) && same(written(e!, from!, now.filter((i) => i.part === from))) === same(numbers);
+      const kept = old && (series === old[2] || series === state.moved(old[2])) && same(written(e!, from!, now.filter((i) => i.part === from))) === same(numbers);
       parts.push(kept ? old : await partFrom(series, numbers, before));
     }
     const values = [publisher, after, w.lane, w.title, w.main ? 1 : 0, w.about, JSON.stringify(parts)] as const;

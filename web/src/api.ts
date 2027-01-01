@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import type { Hold } from '../../server/contract.ts';
-
-export type { Details, Hold, Issue, Series, SeriesInfo, ShelfSeries } from '../../server/contract.ts';
-export type Status = 'want' | 'reading' | 'read' | 'paused' | 'dropped';
+import type { Status } from '../../server/contract.ts';
+export { seriesStatus } from '../../server/status.ts';
+export type { Details, Hold, Issue, Series, SeriesInfo, ShelfSeries, Status } from '../../server/contract.ts';
 
 
 export async function call<T = unknown>(method: string, path: string, body?: unknown): Promise<T> {
@@ -52,7 +51,4 @@ export const format = (s: string, options: Intl.DateTimeFormatOptions) => localD
 export const num = (n: string) => (n === '[nn]' ? '' : `#${n}`);
 export const named = (name: string, n: string) => `${name} ${num(n)}`.trim();
 export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
-/** Your decision, or without one, what the issues say. A series with nothing left to read is wrapped, and one with nothing read can't be paused. */
-export const seriesStatus = (s: { hold: Hold; done: number; total: number; skipped: number }): Status =>
-  s.hold === 'wrapped' ? 'read' : s.hold === 'paused' && !s.done ? 'want' : (s.hold ?? (!s.done ? 'want' : s.done + s.skipped >= s.total ? 'read' : 'reading'));
 export const STATUS: Record<Status, string> = { reading: 'Reading', want: 'To read', read: 'Wrapped', paused: 'Paused', dropped: 'Dropped' };

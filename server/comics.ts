@@ -1,18 +1,15 @@
 import { MINUTE } from './client.ts';
-import type { FoundSeries, Issue, Series, SeriesInfo } from './contract.ts';
+import type { ComicSearch, FoundSeries, Issue, NewIssue, Series, SeriesInfo } from './contract.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
 import { annual, plain } from './ranking.ts';
 import { clean, numberOf } from './ranges.ts';
 import type { Found, Source, SourceSeries } from './source.ts';
 import type { State } from './state.ts';
-import { namedByStories } from './timeline/moved.ts';
-import { createNotes } from './timeline/notes.ts';
 
 /** Comics come from Metron when Floppies has a login for it, otherwise from the Grand Comics Database. Series keep the source they came from. */
-export function createComics(state: State, gcd: Source, metron: Source | null) {
+export function createComics(state: State, gcd: Source, metron: Source | null, namedByStories: (series: number) => Set<string> = () => new Set()) {
   const { db } = state;
-  const { setNote } = createNotes(state);
   const main = metron ?? gcd;
   const running = new Map<number, { job: Promise<void>; fresh: boolean }>();
   const sourceOf = (id: number) => {
@@ -40,7 +37,7 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
             cover_date = excluded.cover_date, store_date = excluded.store_date, image = excluded.image
           WHERE (series_id, number, title, sort, cover_date, store_date, image) IS NOT (excluded.series_id, excluded.number, excluded.title, excluded.sort, excluded.cover_date, excluded.store_date, excluded.image)`);
         const from = db.prepare('SELECT DISTINCT series_id AS id FROM issues WHERE id IN (SELECT value FROM json_each(?))').all(JSON.stringify(issues.map((i) => i.id)));
-        for (const s of from) if (s.id !== id) state.forget(Number(s.id));
+        for (const s of from) if (s.id !== id) db.prepare('DELETE FROM lists WHERE series = ?').run(Number(s.id));
         issues.forEach((i, position) => put.run(i.id, id, i.number, i.title, position, i.coverDate, i.storeDate, i.image));
         adopt(series);
       });
@@ -77,10 +74,10 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     const [mine, theirs] = [sole(from), sole(to)];
     const target = (i: Issue) => (from.length === 1 && to.length === 1 ? to[0]!.id : (match.get(bare(i.number)) ?? (mine(clean(i.number)) && theirs(clean(i.number))?.id)));
     const marked = from.filter((i) => i.reads || i.skipped);
-    const named = namedByStories(state, gcdId!);
+    const named = namedByStories(gcdId!);
     if (from.some((i) => (i.reads || i.skipped || named.has(numberOf(i))) && !target(i))) return;
     const at = `moved:${gcdId}`;
-    if (state.note(at) !== String(id)) setNote(at, id);
+    if (state.note<number>(at) !== id) state.setNote(at, id);
     if (!old.inLibrary && !marked.length) return;
     for (const i of marked) {
       db.prepare("UPDATE reads SET ref = ? WHERE kind = 'issue' AND ref = ?").run(String(target(i)), String(i.id));
@@ -129,10 +126,29 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     return job;
   }
 
-  async function search(name: string, language: string): Promise<{ best: FoundSeries[]; more: FoundSeries[] }> {
+  async function search(name: string, language: string): Promise<ComicSearch> {
     const { best, more } = await main.search(name, language);
     const show = ({ gcdId, ...s }: Found) => ({ ...s, inLibrary: [s.id, gcdId].some((id) => Boolean(id && state.series().get(id)?.mine)) });
     return { best: best.map(show), more: more.map(show) };
+  }
+
+  /** What came out in one ISO week, your library's series first. */
+  async function newThisWeek(week: string, { onCover, onMissing }: { onCover: (issue: number, url: string) => void; onMissing: (series: number) => void }): Promise<NewIssue[]> {
+    if (!/^\d{4}-W\d\d$/.test(week)) throw new HttpError(400, 'Give a week to look at.');
+    const mine = new Set([...state.series().values()].filter((s) => s.mine).map((s) => s.id));
+    const issues = await main.released(week, (series) => mine.has(series));
+    const stored = new Map<number, Set<number>>();
+    const has = (series: number, issue: number) => {
+      let ids = stored.get(series);
+      if (!ids) stored.set(series, ids = new Set(state.list(series).map((x) => x.id)));
+      return ids.has(issue);
+    };
+    for (const i of issues) {
+      if (i.image) onCover(i.id, i.image);
+      if (mine.has(i.seriesId) && !has(i.seriesId, i.id)) onMissing(i.seriesId);
+    }
+    return issues.map(({ image, ...i }) => ({ ...i, hasCover: Boolean(image), mine: mine.has(i.seriesId) }))
+      .sort((a, b) => Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name));
   }
 
   /** Series that could be the one called `name`, likeliest first: right name, right year, then out in the years `from` to `to`. With `begun`, only those that began that year, which is quicker. */
@@ -163,6 +179,6 @@ export function createComics(state: State, gcd: Source, metron: Source | null) {
     return [];
   }
 
-  return { getSeries, renewCovers, search, named, annuals, /** Where to look for what Metron doesn't have. */ second: metron ? gcd : null, issueDetails: (id: number) => sourceOf(id).details(id), released: main.released,
+  return { getSeries, renewCovers, search, newThisWeek, named, annuals, /** Where to look for what Metron doesn't have. */ second: metron ? gcd : null, issueDetails: (id: number) => sourceOf(id).details(id),
     firstCovers: async (name: string) => (await main.firstCovers?.(name)) ?? [], coversLately: main.coversLately };
 }

@@ -2,13 +2,12 @@ import { HttpError } from '../errors.ts';
 import type { SeriesRow, State } from '../state.ts';
 import { pausedOr, putStandings, standingOf } from '../status.ts';
 import { type Matcher, waiting } from './match.ts';
-import type { Notes } from './notes.ts';
 import type { Order } from './order.ts';
 import type { Before, Placed, Wish } from './types.ts';
 
 /** Starting and pausing by hand: one status for each series, the same as in the library. */
-export function createWishes(state: State, { entry, everyStory }: Order, { look }: Matcher, { note, setNote, noted }: Notes) {
-  const { db } = state;
+export function createWishes(state: State, { entry, everyStory }: Order, { look }: Matcher) {
+  const { db, note, setNote, noted } = state;
   const setSeries = (s: SeriesRow, hold: string | null) => void db.prepare('UPDATE series SET hold = ?, in_library = 1, updated_at = ? WHERE id = ?').run(hold, Date.now(), s.id);
   /**
    * No reading is numbered above this, and no story was put aside after a higher one. The database gives the number of an

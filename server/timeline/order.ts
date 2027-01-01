@@ -1,10 +1,9 @@
 import { HttpError } from '../errors.ts';
 import { plain } from '../ranking.ts';
-import { ranges } from '../ranges.ts';
+import { clean, ranges } from '../ranges.ts';
 import type { State } from '../state.ts';
 import { isPublisher, TIMELINE } from '../timelines.ts';
-import type { Notes } from './notes.ts';
-import type { Edit, Entry, OwnPart, OwnRow, Part, Publisher } from './types.ts';
+import type { Edit, Entry, Link, OwnPart, OwnRow, Part, Publisher } from './types.ts';
 
 /** Which series a part stands for. A year makes the name exact, so a correction then holds everywhere. */
 export const seriesKey = (e: Pick<Entry, 'id' | 'sold'>, p: Pick<Part, 'name' | 'year'>) => `series:${p.year && !e.sold ? '' : `${e.id}|`}${plain(p.name)}|${p.year ?? ''}`;
@@ -19,8 +18,8 @@ export const written = (e: Entry, part: number, mine: { number: string }[]) => {
 };
 
 /** Which stories there are, and in what order: those that came with the app, your changes to them, and your own entries. */
-export function createOrder(state: State, { noted }: Notes) {
-  const { db } = state;
+export function createOrder(state: State) {
+  const { db, noted } = state;
   const shipped = Object.fromEntries(Object.entries(TIMELINE).map(([key, t]) => [key, t.entries.map(({ open, parts, runs, ...e }): Entry => {
     const list = runs.flatMap(([part, numbers]) => String(numbers).split(' ').map((number) => ({ part: Number(part), number })));
     return {
@@ -78,6 +77,33 @@ export function createOrder(state: State, { noted }: Notes) {
   function* everyStory() {
     for (const publisher of Object.keys(shipped) as Publisher[]) yield* entriesOf(publisher);
   }
-  return { shipped, entriesOf, everyStory, publisherOf, entry };
+  /** The numbers your stories list for a series you gave them: in your own entries, in stories you changed, and in stories where you corrected which series was meant. */
+  function namedByStories(series: number): Set<string> {
+    const numbers: string[] = [];
+    const corrected = new Set<string>();
+    for (const [key, link] of noted<Link>('series')) if (link.series === series) corrected.add(key);
+    for (const kind of ['edit', 'was'] as const) {
+      for (const { issues } of noted<Edit>(kind).values()) {
+        for (const step of issues?.list ?? []) if (issues!.parts[step.part]?.series === series) numbers.push(step.number);
+      }
+    }
+    // A correction holds for the parts of that name that have no series of their own.
+    if (corrected.size) {
+      const edits = noted<Edit>('edit');
+      for (const base of Object.values(shipped).flat()) {
+        const edit = edits.get(base.id);
+        const e = edit ? edited(base, edit) : base;
+        for (const step of e.list) {
+          const p = e.parts[step.part];
+          if (p && !p.series && corrected.has(linkKey(e, p))) numbers.push(step.number);
+        }
+      }
+    }
+    for (const row of db.prepare('SELECT parts FROM timeline_added').all()) {
+      for (const part of JSON.parse(String(row.parts)) as OwnPart[]) if (part[2] === series) numbers.push(...part[3].split(' '));
+    }
+    return new Set(numbers.map(clean));
+  }
+  return { shipped, entriesOf, everyStory, publisherOf, entry, namedByStories };
 }
 export type Order = ReturnType<typeof createOrder>;

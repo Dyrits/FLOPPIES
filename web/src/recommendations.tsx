@@ -1,5 +1,6 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { Link, Redirect, useSearch } from 'wouter';
+import type { RecommendationsStanding, ResolvedRecommendation } from '../../server/contract.ts';
 import type { Pick } from '../../server/recommendations-data.ts';
 import { plural, useApi, write } from './api.ts';
 import { plain } from './find.ts';
@@ -25,7 +26,7 @@ import titan from './logos/publishers/titan-books.png';
 import vault from './logos/publishers/vault-comics.png';
 import vertigo from './logos/publishers/vertigo.png';
 import zenescope from './logos/publishers/zenescope.png';
-import { Cover, Icon, Row, type Show, ShowFilter, useGuard, useShared, Wait, wrappable } from './ui.tsx';
+import { Cover, Icon, Row, type Show, ShowFilter, useGuard, useRowStack, useShared, Wait, wrappable } from './ui.tsx';
 
 type Data = typeof import('../../server/recommendations-data.ts');
 
@@ -63,8 +64,6 @@ const cover = (id: string, path: string | null) => (path ? `/covers/recommendati
 const OWN = 3;
 
 interface Found { pick: Pick; publisher: string }
-/** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
-interface Spot { pick: string; top: number; /** How far its row was scrolled sideways. */ along: number; open: string[]; text: string; show: Show }
 /** A publisher's logo, where there is one. */
 function Mark({ slug }: { slug: string }) {
   const p = PUBLISHERS[slug];
@@ -83,7 +82,7 @@ function useList() {
   return { list, lost };
 }
 function useRemoved() {
-  const { data, error } = useApi<{ removed: string[]; read: string[]; dropped: string[] }>('/api/recommendations');
+  const { data, error } = useApi<RecommendationsStanding>('/api/recommendations');
   const guard = useGuard();
   const { say } = useShared();
   const put = (id: string, away: boolean) => guard(() => write('PATCH', '/api/recommendations', { id, removed: away }));
@@ -94,27 +93,10 @@ function useRemoved() {
 export function Recommendations() {
   const { list, lost } = useList();
   const { removed, read, dropped, error, put } = useRemoved();
-  const [spot] = useState<Spot | undefined>(() => history.state?.spot);
-  const [text, setText] = useState(spot?.text ?? '');
-  const [show, setShow] = useState<Show>(spot?.show ?? 'all');
   const page = useRef<HTMLDivElement>(null);
-  const back = useRef(spot);
-  const opened = useRef(new Set(spot?.open));
-  const ready = Boolean(list && removed);
-  // Back from a series: the cover you pressed is where you left it.
-  useLayoutEffect(() => {
-    const to = back.current;
-    if (!to || !ready) return;
-    back.current = undefined;
-    // The page goes to its top on arriving, so this waits for that.
-    requestAnimationFrame(() => {
-      const card = page.current?.querySelector(`[data-pick="${CSS.escape(to.pick)}"]`);
-      if (!card) return;
-      const rail = card.closest('.rail');
-      if (rail) rail.scrollLeft = to.along;
-      scrollBy(0, card.getBoundingClientRect().top - to.top);
-    });
-  }, [ready]);
+  const stack = useRowStack<{ text: string; show: Show }>('spot', { ready: Boolean(list && removed), root: page });
+  const [text, setText] = useState(stack.initial?.text ?? '');
+  const [show, setShow] = useState<Show>(stack.initial?.show ?? 'all');
   if (lost) return <Wait error="The list didn’t arrive. Reload the page to try again." />;
   if (!list || !removed) return <Wait error={error} />;
 
@@ -132,11 +114,10 @@ export function Recommendations() {
   const name = (slug: string) => (slug === OTHER ? 'Discover more' : named(slug));
   const count = (n: number) => n.toLocaleString('en-GB');
 
-  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, along: card.closest('.rail')?.scrollLeft ?? 0, open: [...opened.current], text, show } satisfies Spot }, '');
   const card = (f: Found) => {
     const [id, title, year, , score, , , path] = f.pick;
     return (
-      <Link key={id} className="tile pick" data-pick={id} href={`/recommendations/open?id=${encodeURIComponent(id)}`} onClick={(e) => keep(id, e.currentTarget as Element)}>
+      <Link key={id} className="tile pick" data-spot={id} href={`/recommendations/open?id=${encodeURIComponent(id)}`} onClick={(e) => stack.capture(id, e.currentTarget as Element, { text, show })}>
         <span className="art"><Cover src={cover(id, path)} fallback={path ? list.COVERS + path : null} label={title} />
           <span className="score">{classic(id) ? `★ ${score.toFixed(1)}` : score.toFixed(1)}</span></span>
         <b>{wrappable(title)}</b>
@@ -167,7 +148,7 @@ export function Recommendations() {
         const row = held.get(slug)!;
         return (
           <div key={slug} className={apart(slug)}>
-            <Row title={heading(slug)} label={name(slug)} opened={opened.current.has(slug)} onOpen={(open) => { if (open) opened.current.add(slug); else opened.current.delete(slug); }}>
+            <Row title={heading(slug)} label={name(slug)} {...stack.rowProps(slug)}>
               {row.map(card)}
             </Row>
           </div>
@@ -182,7 +163,7 @@ export function Recommendations() {
 /** On the way from a cover to its series: the comics database is asked which one it is. Where it can't tell, the search shows what it has. */
 export function OpenRecommendation() {
   const id = new URLSearchParams(useSearch()).get('id') ?? '';
-  const { data, error } = useApi<{ series: number | null; title: string }>(`/api/recommendations/series?id=${encodeURIComponent(id)}`);
+  const { data, error } = useApi<ResolvedRecommendation>(`/api/recommendations/series?id=${encodeURIComponent(id)}`);
   if (!data) return <Wait error={error}>Looking for the series…</Wait>;
   const from = `rec=${encodeURIComponent(id)}`;
   return <Redirect to={data.series ? `/series/${data.series}?${from}` : `/search?q=${encodeURIComponent(data.title)}&${from}`} replace />;

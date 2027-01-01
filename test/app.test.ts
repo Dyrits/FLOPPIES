@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import type { ShelfSeries } from '../server/contract.ts';
+import type { Db } from '../server/db.ts';
 import { COVERS, RECOMMENDATIONS } from '../server/recommendations-data.ts';
 import { createCovers } from '../server/covers.ts';
 import { createRecommendations } from '../server/recommendations.ts';
+import { createRetries } from '../server/retries.ts';
+import { createState } from '../server/state.ts';
 import { cleanDate } from '../server/gcd.ts';
 import { isCollection, rank } from '../server/ranking.ts';
-import { CLOUDFLARE, PASSWORD, startApp } from './fake.ts';
+import { CLOUDFLARE, memoryDb, PASSWORD, startApp } from './fake.ts';
+
+const memoryState = () => createState(memoryDb());
 
 let box: Awaited<ReturnType<typeof startApp>>;
 before(async () => { box = await startApp(); });
@@ -266,9 +270,16 @@ test('a search of the Grand Comics Database reads past its first hundred series'
 });
 
 test('a cover that can’t be kept is still shown', async () => {
-  const picture = 'data:image/png;base64,iVBORw0KGgo=';
-  const db = { transaction: () => {}, prepare: (sql: string) => ({ get: () => (sql.includes('FROM issues') ? { image: picture, series: 1 } : undefined), all: () => [], run: () => { throw new Error('string or blob too big'); } }) };
-  const covers = createCovers(db, { coversLately: () => new Map(), renewCovers: async () => {} });
+  const state = memoryState();
+  const db: Db = {
+    transaction: state.db.transaction,
+    prepare: (sql) => (sql.includes('INTO covers')
+      ? { get: () => undefined, all: () => [], run: () => { throw new Error('string or blob too big'); } }
+      : state.db.prepare(sql)),
+  };
+  state.db.prepare("INSERT INTO series (id, name, synced_at, updated_at) VALUES (1, 'Harbour Lights', 1, 1)").run();
+  state.db.prepare("INSERT INTO issues (id, series_id, number, sort, image) VALUES (1, 1, '1', 0, 'https://img.example/1.png')").run();
+  const covers = createCovers(db, { coversLately: () => new Map(), renewCovers: async () => {} }, createRetries(state), async () => new Response('png', { headers: { 'content-type': 'image/png' } }));
   assert.equal((await covers.ofIssue(1)).type, 'image/png');
 });
 
@@ -289,18 +300,14 @@ test('a recommendation you remove stays removed until you put it back', async ()
 test('a recommended series’ cover is downloaded once from where the list says, and nothing else can be asked for', async () => {
   const pick = RECOMMENDATIONS.flatMap((g) => g.series).find((p) => p[7])!;
   const asked: string[] = [];
-  const kept = new Map<string, unknown>();
-  const db = { transaction: () => {}, prepare: (sql: string) => ({ get: (name: string) => kept.get(name), all: () => [], run: (name: string, type: string, body: Uint8Array) => { assert.match(sql, /INTO covers/); kept.set(name, { type, body }); return { changes: 1 }; } }) };
-  const covers = createCovers(db as unknown as Parameters<typeof createCovers>[0], { coversLately: () => new Map(), renewCovers: async () => {} });
-  const real = globalThis.fetch;
-  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response('x', { headers: { 'content-type': 'image/jpeg' } }); };
-  try {
-    assert.equal((await covers.ofRecommendation(pick[0])).type, 'image/jpeg');
-    await covers.ofRecommendation(pick[0]);
-    await assert.rejects(covers.ofRecommendation('https://example.com/picture.png'), { status: 404 });
-  } finally {
-    globalThis.fetch = real;
-  }
+  const state = memoryState();
+  const covers = createCovers(state.db, { coversLately: () => new Map(), renewCovers: async () => {} }, createRetries(state), async (url) => {
+    asked.push(String(url));
+    return new Response('x', { headers: { 'content-type': 'image/jpeg' } });
+  });
+  assert.equal((await covers.ofRecommendation(pick[0])).type, 'image/jpeg');
+  await covers.ofRecommendation(pick[0]);
+  await assert.rejects(covers.ofRecommendation('https://example.com/picture.png'), { status: 404 });
   assert.deepEqual(asked, [COVERS + encodeURI(pick[7]!)]);
 });
 
@@ -316,30 +323,39 @@ test('a recommended series leads to that series only where the database has it f
   const found = (id: number, name: string, year: number, publisher: string, count = 6) => ({ id, gcdId: null, name, year, yearEnd: null, publisher, language: 'en', count });
   let asked = 0;
   let list = [found(1, 'Saga of the Swamp', 2012, 'Image'), found(2, 'Saga', 2012, 'Panini'), found(3, 'Saga', 2012, 'Image'), found(4, 'Saga', 1990, 'Image')];
-  const notes = new Map<string, string>();
-  const state = { note: (key: string) => notes.get(key) ?? null, notes: () => notes, db: { prepare: (sql: string) => ({ run: (key: string, value: string) => { if (sql.startsWith('INSERT')) notes.set(key, value); else notes.delete(key); } }) } };
-  const recommendations = createRecommendations(state as unknown as Parameters<typeof createRecommendations>[0], { named: async () => { asked++; return list; } }, () => []);
+  const state = memoryState();
+  const recommendations = createRecommendations(state, { named: async () => { asked++; return list; } });
   assert.deepEqual(await recommendations.series('image-comics/saga'), { series: 3, title: 'Saga' });
   const before = asked;
   assert.deepEqual(await recommendations.series('image-comics/saga'), { series: 3, title: 'Saga' });
   assert.equal(asked, before);
   list = [found(1, 'Saga of the Swamp', 2012, 'Image')];
-  notes.clear();
+  state.setNote('recommended:image-comics/saga', null);
   assert.deepEqual(await recommendations.series('image-comics/saga'), { series: null, title: 'Saga' });
   await assert.rejects(recommendations.series('nobody/nothing'), { status: 404 });
   assert.equal((await box.call('GET', '/api/recommendations/series?id=nobody/nothing')).status, 404);
 });
 
 test('a recommendation counts as read when that series is finished in your library, and a dropped one as neither', () => {
-  const owned = (id: number, name: string, year: number, publisher: string, done: number, skipped: number, hold: 'wrapped' | 'dropped' | null = null) =>
-    ({ id, name, year, publisher, done, skipped, total: 10, hold }) as unknown as ShelfSeries;
-  const state = { note: () => null, notes: () => new Map<string, string>(), db: {} };
-  const standing = (...shelf: ShelfSeries[]) => createRecommendations(state as unknown as Parameters<typeof createRecommendations>[0], { named: async () => [] }, () => shelf).standing();
-  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 9, 1)), { read: ['image-comics/saga'], dropped: [] });
-  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 4, 0, 'wrapped')), { read: ['image-comics/saga'], dropped: [] });
-  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 4, 0)), { read: [], dropped: [] });
-  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 4, 0, 'dropped')), { read: [], dropped: ['image-comics/saga'] });
-  assert.deepEqual(standing(owned(1, 'Saga', 1995, 'Image', 10, 0), owned(2, 'Saga', 2012, 'Panini', 10, 0)), { read: [], dropped: [] });
+  const standing = (...series: { id: number; name: string; year: number; publisher: string; done: number; skipped: number; hold?: 'wrapped' | 'dropped' | null }[]) => {
+    const state = memoryState();
+    for (const s of series) {
+      state.db.prepare('INSERT INTO series (id, name, year, publisher, in_library, hold, synced_at, updated_at) VALUES (?, ?, ?, ?, 1, ?, 1, 1)')
+        .run(s.id, s.name, s.year, s.publisher, s.hold ?? null);
+      for (let n = 1; n <= 10; n++) {
+        const issue = s.id * 100 + n;
+        const skipped = n > s.done && n <= s.done + s.skipped ? 1 : 0;
+        state.db.prepare('INSERT INTO issues (id, series_id, number, sort, skipped) VALUES (?, ?, ?, ?, ?)').run(issue, s.id, String(n), n, skipped);
+        if (n <= s.done) state.db.prepare("INSERT INTO reads (kind, ref) VALUES ('issue', ?)").run(String(issue));
+      }
+    }
+    return createRecommendations(state, { named: async () => [] }).standing();
+  };
+  assert.deepEqual(standing({ id: 1, name: 'Saga', year: 2012, publisher: 'Image', done: 9, skipped: 1 }), { read: ['image-comics/saga'], dropped: [] });
+  assert.deepEqual(standing({ id: 1, name: 'Saga', year: 2012, publisher: 'Image', done: 4, skipped: 0, hold: 'wrapped' }), { read: ['image-comics/saga'], dropped: [] });
+  assert.deepEqual(standing({ id: 1, name: 'Saga', year: 2012, publisher: 'Image', done: 4, skipped: 0 }), { read: [], dropped: [] });
+  assert.deepEqual(standing({ id: 1, name: 'Saga', year: 2012, publisher: 'Image', done: 4, skipped: 0, hold: 'dropped' }), { read: [], dropped: ['image-comics/saga'] });
+  assert.deepEqual(standing({ id: 1, name: 'Saga', year: 1995, publisher: 'Image', done: 10, skipped: 0 }, { id: 2, name: 'Saga', year: 2012, publisher: 'Panini', done: 10, skipped: 0 }), { read: [], dropped: [] });
 });
 
 test('a story can be in any universe of its publisher, and stays there when changed', async () => {
@@ -362,9 +378,11 @@ test('a story can be in any universe of its publisher, and stays there when chan
 });
 
 test('a recommendation leads to the copy its series moved to', async () => {
-  const notes = new Map([['recommended:image-comics/saga', '2'], ['moved:2', '1000000102']]);
-  const state = { note: (key: string) => notes.get(key) ?? null, notes: () => notes, series: () => new Map([[2, {}], [1000000102, {}]]), db: {} };
-  const recommendations = createRecommendations(state as unknown as Parameters<typeof createRecommendations>[0], { named: async () => [] }, () => []);
+  const state = memoryState();
+  state.db.prepare("INSERT INTO series (id, name, synced_at, updated_at) VALUES (2, 'Saga', 1, 1), (1000000102, 'Saga', 1, 1)").run();
+  state.setNote('recommended:image-comics/saga', 2);
+  state.setNote('moved:2', 1000000102);
+  const recommendations = createRecommendations(state, { named: async () => [] });
   assert.deepEqual(await recommendations.series('image-comics/saga'), { series: 1000000102, title: 'Saga' });
 });
 

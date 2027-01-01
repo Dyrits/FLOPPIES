@@ -1,6 +1,5 @@
 import type { State } from '../state.ts';
 import { type Matcher, waiting } from './match.ts';
-import type { Notes } from './notes.ts';
 import type { Order } from './order.ts';
 import type { Edit, Entry, Link, Wish } from './types.ts';
 import type { Wishes } from './wishes.ts';
@@ -13,8 +12,8 @@ const CUT: Record<string, string[]> = {
 };
 
 /** Changes to a stored log that each happen once, in this order. */
-export function migrate(state: State, { shipped, everyStory }: Order, { look }: Matcher, { note, setNote, noted }: Notes, { begin }: Wishes) {
-  const { db } = state;
+export function migrate(state: State, { shipped, everyStory }: Order, { look }: Matcher, { begin }: Wishes) {
+  const { db, note, setNote, noted } = state;
   // Once: stories were started here without their series, and a series could be paused before it was begun.
   if (!note('synced')) db.transaction(() => {
     for (const s of state.series().values()) if (s.hold === 'paused' && !state.started(s.id)) db.prepare('UPDATE series SET hold = NULL WHERE id = ?').run(s.id);

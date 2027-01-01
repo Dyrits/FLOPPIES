@@ -66,7 +66,7 @@ export function prepareDb(exec: (sql: string) => void, columns: (table: string) 
 export const COLUMNS = 'SELECT name FROM pragma_table_info(?)';
 
 /** Throws out what is no longer used. Lists of issues are copied into the database, and nothing in the cache is used after 30 days. Looking reads the whole table, so once a day will do. */
-export function sweep(db: Db, last: string | null) {
+export function sweep(db: Db, last: number | string | null) {
   if (Number(last ?? 0) >= Date.now() - DAY) return;
   db.prepare("DELETE FROM cache WHERE at < ? OR (at < ? AND (url LIKE '/issues/?%' OR url LIKE 'metron:%/issue_list/%' OR url LIKE 'metron:/issue/?store%'))").run(Date.now() - 30 * DAY, Date.now() - DAY);
   db.prepare('DELETE FROM retries WHERE until < ?').run(Date.now());
