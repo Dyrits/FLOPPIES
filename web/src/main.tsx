@@ -6,7 +6,7 @@ import { createRoot } from 'react-dom/client';
 import { Link, Redirect, Route, Switch, useLocation } from 'wouter';
 import { Library, SeriesPage } from './comics.tsx';
 import { Search, SearchBox, Stats } from './pages.tsx';
-import { Recommendations } from './recommendations.tsx';
+import { OpenRecommendation, Recommendations } from './recommendations.tsx';
 import { Timeline } from './timeline.tsx';
 import { Icon, Provider } from './ui.tsx';
 
@@ -33,6 +33,7 @@ function App() {
         <Route path="/library" component={Library} /><Route path="/series/:id" component={SeriesPage} />
         <Route path="/timeline/:publisher?" component={Timeline} />
         <Route path="/recommendations" component={Recommendations} />
+        <Route path="/recommendations/open" component={OpenRecommendation} />
         <Route path="/search" component={Search} />
         <Route path="/stats" component={Stats} /><Route><Redirect to="/library" replace /></Route>
       </Switch></main>

@@ -3,6 +3,7 @@ import { Link, useLocation, useSearch } from 'wouter';
 import type { Bar, FoundSeries as Found, Known, Restored, Stats as Figures } from '../../server/contract.ts';
 import { CHANGED, plural, type ShelfSeries, useApi, write } from './api.ts';
 import { finder } from './find.ts';
+import { Recommended } from './recommendations.tsx';
 import { type Entry, type Page, startWith } from './timeline.tsx';
 import { Cover, issueCover, Pills, useShared, Wait, wrappable } from './ui.tsx';
 
@@ -32,6 +33,7 @@ export function Search() {
     <>
       <h1>{q ? `“${q}”` : 'Find a comic'}</h1>
       {!q && <p className="lede">Search for a series at the top of the page.</p>}
+      <Recommended />
       {q && <Results key={q} q={q} />}
     </>
   );
@@ -129,7 +131,7 @@ export function Stats() {
   const search = (b: Bar) => `/search?q=${encodeURIComponent(b.label)}`;
   return (
     <>
-      <h1>Statistics</h1>
+      <h1 className="heard">Statistics</h1>
       <div className="figures"><p><b>{data.issues}</b>{data.issues === 1 ? 'issue' : 'issues'}</p></div>
       <div className="columns">{bars('Most-read series', data.series, (b) => `/series/${b.id}`)}{bars('Most-read publishers', data.publishers)}
         {bars('Most-seen characters', data.characters, search)}{bars('Most-read writers', data.writers, search)}{bars('Most-read artists', data.artists, search)}</div>

@@ -32,7 +32,7 @@ export function Timeline() {
   if (!chosen) return <Redirect to={`/timeline/${last}`} replace />;
   return (
     <>
-      <div className="bar first"><h1>Timeline</h1></div>
+      <h1 className="heard">Timeline</h1>
       <PublisherSwitch publisher={chosen} onChange={(p) => go(`/timeline/${p}`)} />
       <Universe key={chosen} publisher={chosen} find={find.lane && find.of !== chosen ? { text: '', lane: null } : find} setFind={(f) => setFind({ ...f, of: chosen })} only={only} setOnly={(o) => { setOnly(o); remember('timeline-only', o); }} />
     </>

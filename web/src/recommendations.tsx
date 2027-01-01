@@ -1,115 +1,213 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'wouter';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, Redirect, useLocation, useSearch } from 'wouter';
 import type { Pick } from '../../server/recommendations-data.ts';
 import { plural, useApi, write } from './api.ts';
-import { Cover, Icon, IconButton, Modal, Row, useGuard, useShared, Wait, wrappable } from './ui.tsx';
+import actionLab from './logos/publishers/action-lab-comics.png';
+import aftershock from './logos/publishers/aftershock-comics.png';
+import archie from './logos/publishers/archie-comics.png';
+import blackMask from './logos/publishers/black-mask-studios.png';
+import boom from './logos/publishers/boom-studios.png';
+import darkCircle from './logos/publishers/dark-circle-comics.png';
+import darkHorse from './logos/publishers/dark-horse-comics.png';
+import dynamite from './logos/publishers/dynamite.png';
+import idw from './logos/publishers/idw-publishing.png';
+import image from './logos/publishers/image-comics.png';
+import madCave from './logos/publishers/mad-cave-studios.png';
+import marvelIcon from './logos/publishers/marvel-icon.png';
+import monkeybrain from './logos/publishers/monkeybrain-comics.png';
+import oni from './logos/publishers/oni-press.png';
+import titan from './logos/publishers/titan-books.png';
+import vault from './logos/publishers/vault-comics.png';
+import vertigo from './logos/publishers/vertigo.png';
+import zenescope from './logos/publishers/zenescope.png';
+import { Cover, Icon, useGuard, useShared, Wait, wrappable } from './ui.tsx';
 
 type Data = typeof import('../../server/recommendations-data.ts');
 
 const plain = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Name, initials and color of the publishers that get a row. */
-const BADGES: Record<string, [string, string, string]> = {
-  'image-comics': ['Image', 'I', '#20242c'], 'dark-horse-comics': ['Dark Horse', 'DH', '#8a1c1c'], 'idw-publishing': ['IDW', 'IDW', '#0f6b5c'], 'boom-studios': ['BOOM! Studios', 'B!', '#1b5fae'],
-  dynamite: ['Dynamite', 'DY', '#a8560b'], vertigo: ['Vertigo', 'V', '#4b2a75'], 'aftershock-comics': ['AfterShock', 'AS', '#a31545'], 'titan-books': ['Titan', 'T', '#2b4a8b'],
-  'vault-comics': ['Vault', 'VT', '#3d5a1e'], 'oni-press': ['Oni Press', 'ONI', '#7a3e00'], 'black-mask-studios': ['Black Mask', 'BM', '#333333'], 'archie-comics': ['Archie', 'A', '#b02a1a'],
-  zenescope: ['Zenescope', 'Z', '#5b1f52'], 'action-lab-comics': ['Action Lab', 'AL', '#17607a'], 'mad-cave-studios': ['Mad Cave', 'MC', '#6b2d2d'], 'comixology-originals': ['ComiXology Originals', 'CX', '#8a5a00'],
-  'ahoy-comics': ['AHOY', 'AH', '#005f73'], 'scout-comics': ['Scout', 'SC', '#44546a'], 'marvel-icon': ['Marvel Icon', 'IC', '#9b1c1c'],
+interface Publisher { name: string; logo?: string; /** Width over height of the logo. */ shape?: number; /** One color, drawn in the color of the text. */ ink?: boolean; /** Has black lettering, which needs a rim on the dark theme. */ rim?: boolean }
+const PUBLISHERS: Record<string, Publisher> = {
+  'image-comics': { name: 'Image', logo: image, shape: 53 / 120, ink: true },
+  'dark-horse-comics': { name: 'Dark Horse', logo: darkHorse, shape: 82 / 120, ink: true },
+  'idw-publishing': { name: 'IDW', logo: idw, shape: 128 / 59, ink: true },
+  'boom-studios': { name: 'BOOM! Studios', logo: boom, shape: 150 / 67, ink: true },
+  dynamite: { name: 'Dynamite', logo: dynamite, shape: 223 / 45 },
+  vertigo: { name: 'Vertigo', logo: vertigo, shape: 135 / 60, ink: true },
+  'aftershock-comics': { name: 'AfterShock', logo: aftershock, shape: 92 / 120, rim: true },
+  'titan-books': { name: 'Titan', logo: titan, shape: 100 / 120, ink: true },
+  'vault-comics': { name: 'Vault', logo: vault, shape: 72 / 120, ink: true },
+  'oni-press': { name: 'Oni Press', logo: oni, shape: 148 / 80, ink: true },
+  'black-mask-studios': { name: 'Black Mask', logo: blackMask, shape: 125 / 81, ink: true },
+  'archie-comics': { name: 'Archie', logo: archie, shape: 95 / 96 },
+  zenescope: { name: 'Zenescope', logo: zenescope, shape: 150 / 58, ink: true },
+  'action-lab-comics': { name: 'Action Lab', logo: actionLab, shape: 116 / 117 },
+  'mad-cave-studios': { name: 'Mad Cave', logo: madCave, shape: 65 / 120, ink: true },
+  'marvel-icon': { name: 'Marvel Icon', logo: marvelIcon, shape: 79 / 100 },
+  'dark-circle-comics': { name: 'Dark Circle', logo: darkCircle, shape: 95 / 120, ink: true },
+  'monkeybrain-comics': { name: 'Monkeybrain', logo: monkeybrain, shape: 1 },
+  'ahoy-comics': { name: 'AHOY' }, 'comixology-originals': { name: 'ComiXology Originals' }, 'scout-comics': { name: 'Scout' }, awa: { name: 'AWA' },
 };
 const OTHER = 'other';
-const named = (slug: string) => BADGES[slug]?.[0] ?? slug.split('-').filter((w) => !['comics', 'studio', 'press', 'publishing'].includes(w)).map((w) => (w.length < 4 && slug === w ? w.toUpperCase() : w[0]!.toUpperCase() + w.slice(1))).join(' ');
+const named = (slug: string) => PUBLISHERS[slug]?.name ?? slug.split('-').filter((w) => !['comics', 'studio', 'press', 'publishing'].includes(w)).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ');
 const classic = (id: string) => id.startsWith('goodreads/');
 const cover = (id: string, path: string | null) => (path ? `/covers/recommendation?id=${encodeURIComponent(id)}` : null);
-/** A publisher with fewer series than this doesn't get a row to itself. */
-const ROW = 5;
-/** How many a row holds until "See all". */
-const FIRST = 20;
+/** A publisher with fewer series than this doesn't get a logo of its own. */
+const OWN = 3;
 
 interface Found { pick: Pick; publisher: string }
+/** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
+interface Spot { pick: string; top: number; text: string; show: Show }
+/** Every series, those left to read, or those you have finished. One you dropped is in neither, as on the timeline. */
+type Show = 'all' | 'left' | 'read';
 
-/** Series worth reading from outside Marvel, DC and Valiant, a row for each publisher. A cover opens what is known about the series. */
-export function Recommendations() {
-  const { data, error } = useApi<{ removed: string[] }>('/api/recommendations');
-  // A long list, so it only arrives with this page.
-  const [all, setAll] = useState<Data>();
+/** A publisher's logo, or its name where there is none. */
+function Mark({ slug }: { slug: string }) {
+  const p = PUBLISHERS[slug];
+  if (!p?.logo) return <span className="wordmark">{slug === OTHER ? 'Others' : named(slug)}</span>;
+  const shape = { aspectRatio: p.shape } as CSSProperties;
+  return p.ink
+    ? <span className="mark ink" style={{ ...shape, maskImage: `url("${p.logo}")`, WebkitMaskImage: `url("${p.logo}")` }} aria-hidden="true" />
+    : <img className={`mark${p.rim ? ' rim' : ''}`} style={shape} src={p.logo} alt="" />;
+}
+
+/** The list takes a moment to arrive and is long, so it only comes with the pages that need it. */
+function useList() {
+  const [list, setList] = useState<Data>();
   const [lost, setLost] = useState(false);
-  useEffect(() => { import('../../server/recommendations-data.ts').then(setAll, () => setLost(true)); }, []);
-  const [text, setText] = useState('');
-  const [picked, setPicked] = useState<Found>();
-  const { say } = useShared();
+  useEffect(() => { import('../../server/recommendations-data.ts').then(setList, () => setLost(true)); }, []);
+  return { list, lost };
+}
+function useRemoved() {
+  const { data, error } = useApi<{ removed: string[]; read: string[]; dropped: string[] }>('/api/recommendations');
   const guard = useGuard();
-  if (lost) return <Wait error="The list didn’t arrive. Reload the page to try again." />;
-  if (!all || !data) return <Wait error={error} />;
-
-  const removed = new Set(data.removed);
-  const words = plain(text).split(/\s+/).filter(Boolean);
-  const every = all.RECOMMENDATIONS.flatMap((g) => g.series.map((pick) => ({ pick, publisher: g.publisher })));
-  const small = new Set(all.RECOMMENDATIONS.filter((g) => g.series.length < ROW).map((g) => g.publisher));
-  const shown = every.filter(({ pick: [id, title, year], publisher }) => !removed.has(id) && words.every((w) => plain(`${title} ${named(publisher)} ${year}`).includes(w)));
-  // The data comes biggest publisher first, which is the order of the rows.
-  const rows = [...Map.groupBy(shown, (f) => (small.has(f.publisher) ? OTHER : f.publisher))].sort((a, b) => Number(a[0] === OTHER) - Number(b[0] === OTHER));
-  const gone = every.filter((f) => removed.has(f.pick[0]));
+  const { say } = useShared();
   const put = (id: string, away: boolean) => guard(() => write('PATCH', '/api/recommendations', { id, removed: away }));
+  return { removed: data && new Set(data.removed), read: new Set(data?.read), dropped: new Set(data?.dropped), error, put, remove: (id: string, title: string) => put(id, true).then(() => say(`Removed ${title}`, () => put(id, false))) };
+}
 
-  const badge = (slug: string) => {
-    const [, letters, color] = BADGES[slug] ?? ['', '+', ''];
-    return <span className="badge" style={color ? { background: color } : undefined} aria-hidden="true">{letters}</span>;
-  };
+/** Series worth reading from outside Marvel, DC and Valiant. The publishers' logos come first, and one of them shows its covers. */
+export function Recommendations() {
+  const { list, lost } = useList();
+  const { removed, read, dropped, error, put } = useRemoved();
+  // The publisher is in the address, so the back button closes it again.
+  const chosen = new URLSearchParams(useSearch()).get('publisher');
+  const [, go] = useLocation();
+  const [spot] = useState<Spot | undefined>(() => history.state?.spot);
+  const [text, setText] = useState(spot?.text ?? '');
+  const [show, setShow] = useState<Show>(spot?.show ?? 'all');
+  const page = useRef<HTMLDivElement>(null);
+  const back = useRef(spot);
+  const ready = Boolean(list && removed);
+  // Back from a series: the cover you pressed is where you left it.
+  useLayoutEffect(() => {
+    const to = back.current;
+    if (!to || !ready || !page.current) return;
+    back.current = undefined;
+    const card = page.current.querySelector(`[data-pick="${CSS.escape(to.pick)}"]`);
+    if (card) scrollBy(0, card.getBoundingClientRect().top - to.top);
+  }, [ready]);
+  if (lost) return <Wait error="The list didn’t arrive. Reload the page to try again." />;
+  if (!list || !removed) return <Wait error={error} />;
+
+  const words = plain(text).split(/\s+/).filter(Boolean);
+  const every = list.RECOMMENDATIONS.flatMap((g) => g.series.map((pick) => ({ pick, publisher: g.publisher })));
+  const small = new Set(list.RECOMMENDATIONS.filter((g) => g.series.length < OWN).map((g) => g.publisher));
+  const section = (f: Found) => (small.has(f.publisher) ? OTHER : f.publisher);
+  // The data comes biggest publisher first, which is the order of the logos. The grouped ones come last.
+  const sections = [...list.RECOMMENDATIONS.filter((g) => !small.has(g.publisher)).map((g) => g.publisher), OTHER];
+  const listed = (id: string) => !removed.has(id) && (show === 'all' || (show === 'read' ? read.has(id) : !read.has(id) && !dropped.has(id)));
+  const kept = every.filter((f) => listed(f.pick[0]));
+  const held = Map.groupBy(kept, section);
+  // A search looks through every publisher, whichever is open.
+  const open = !words.length && chosen && sections.includes(chosen) ? chosen : null;
+  const shown = words.length ? kept.filter((f) => words.every((w) => plain(`${f.pick[1]} ${named(f.publisher)} ${f.pick[2]}`).includes(w))) : open ? held.get(open) ?? [] : kept;
+  const gone = every.filter((f) => removed.has(f.pick[0]));
   const name = (slug: string) => (slug === OTHER ? 'Other publishers' : named(slug));
-  const card = (f: Found, other: boolean) => {
+  const count = (n: number) => n.toLocaleString('en-GB');
+
+  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, text, show } satisfies Spot }, '');
+  const card = (f: Found) => {
     const [id, title, year, , score, , , path] = f.pick;
     return (
-      <button key={id} className="tile pick" onClick={() => setPicked(f)}>
-        <span className="art"><Cover src={cover(id, path)} fallback={path ? all.COVERS + path : null} label={title} />
+      <Link key={id} className="tile pick" data-pick={id} href={`/recommendations/open?id=${encodeURIComponent(id)}`} onClick={(e) => keep(id, e.currentTarget as Element)}>
+        <span className="art"><Cover src={cover(id, path)} fallback={path ? list.COVERS + path : null} label={title} />
           <span className="score">{classic(id) ? `★ ${score.toFixed(1)}` : score.toFixed(1)}</span></span>
         <b>{wrappable(title)}</b>
-        <span className="dim">{other ? `${named(f.publisher)} · ${year}` : year}</span>
-      </button>
+        <span className="dim">{small.has(f.publisher) ? `${named(f.publisher)} · ${year}` : year}</span>
+      </Link>
     );
   };
+  const heading = (slug: string) => <><Mark slug={slug} />{PUBLISHERS[slug]?.logo && <span className="heard">{name(slug)}</span>}</>;
+  const tile = (slug: string) => (
+    <button key={slug} className="house" aria-label={`${name(slug)}, ${count(held.get(slug)!.length)} series`} onClick={() => go(`/recommendations?publisher=${slug}`, { state: { folded: true } })}>
+      {slug === OTHER ? <span className="wordmark">Other publishers</span> : <Mark slug={slug} />}<span className="dim">{count(held.get(slug)!.length)}</span>
+    </button>
+  );
+  // Back to the logos: a step back where that is where you came from.
+  const fold = () => (history.state?.folded ? history.back() : go('/recommendations', { replace: true }));
 
   return (
-    <>
-      <h1>Recommendations</h1>
+    <div ref={page}>
+      <h1 className="heard">Recommendations</h1>
       <p className="lede">Top rated series from outside Marvel, DC and Valiant, since 2000.</p>
       <div className="find"><input type="text" value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setText(''); }} aria-label="Find a recommendation" placeholder="Find a title, publisher or year" autoComplete="off" enterKeyHint="search" />
-        {text ? <button aria-label="Clear" onClick={() => setText('')}>×</button> : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>}
-        <p className="dim" role="status">{shown.length ? `${shown.length.toLocaleString('en-GB')} series` : 'Nothing found.'}</p></div>
-      {rows.length > 1 && <div className="badges">{rows.map(([slug]) => <button key={slug} aria-label={name(slug)} title={name(slug)}
-        onClick={() => document.getElementById(`publisher-${slug}`)?.scrollIntoView({ behavior: 'smooth' })}>{badge(slug)}</button>)}</div>}
-      {rows.map(([slug, list]) => (
-        <div key={slug} id={`publisher-${slug}`} className="picks">
-          {/* What a search finds is all laid out. */}
-          <Row title={name(slug)} lead={badge(slug)} count={list.length} all={words.length > 0}>
-            {(open) => (open ? list : list.slice(0, FIRST)).map((f) => card(f, slug === OTHER))}
-          </Row>
-        </div>
-      ))}
-      {picked && <Details found={picked} covers={all.COVERS} onClose={() => setPicked(undefined)}
-        onRemove={() => { const [id, title] = picked.pick; setPicked(undefined); put(id, true).then(() => say(`Removed ${title}`, () => put(id, false))); }} />}
+        {text ? <button aria-label="Clear" onClick={() => setText('')}>×</button> : <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" /><path d="M15.5 15.5L21 21" /></svg>}</div>
+      <div className="sorting">
+        <div className="row status" role="group" aria-label="Series to show">{([['all', 'All', 'everything'], ['left', 'To read', 'book'], ['read', 'Read', 'check']] as const).map(([o, label, icon]) =>
+          <button key={o} className={`button act pick-${icon}`} aria-pressed={o === show} aria-label={label} title={label} onClick={() => setShow(o)}><Icon name={icon} /></button>)}</div>
+        <p className="dim" role="status">{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
+      </div>
+      {open ? (
+        <section className="picks">
+          <h2><button className="house chosen" aria-expanded="true" aria-label={`${name(open)}: show every publisher`} onClick={fold}>{open === OTHER ? <span className="wordmark">Other publishers</span> : heading(open)}
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg></button></h2>
+          <div className="grid">{shown.map(card)}</div>
+        </section>
+      ) : words.length ? sections.map((slug) => {
+        const found = shown.filter((f) => section(f) === slug);
+        return found.length > 0 && <section key={slug} className="picks"><h2>{slug === OTHER ? name(slug) : heading(slug)}</h2><div className="grid">{found.map(card)}</div></section>;
+      }) : (
+        <>
+          <div className="houses">{sections.filter((slug) => slug !== OTHER && held.has(slug)).map(tile)}</div>
+          {held.has(OTHER) && <div className="houses others">{tile(OTHER)}
+            <p className="dim">{plural(new Set(held.get(OTHER)!.map((f) => f.publisher)).size, 'publisher')} with only one or two series each</p></div>}
+        </>
+      )}
       {gone.length > 0 && <details className="foot dim removed"><summary>Series you removed ({gone.length})</summary><ul>{gone.map(({ pick: [id, title, year] }) => <li key={id}><span>{title} ({year})</span>
         <button className="button" aria-label={`Put ${title} back`} onClick={() => put(id, false)}>Put back</button></li>)}</ul></details>}
-    </>
+    </div>
   );
 }
 
-function Details({ found: { pick: [id, title, year, issues, score, reviews, readers, path], publisher }, covers, onClose, onRemove }: { found: Found; covers: string; onClose: () => void; onRemove: () => void }) {
+/** On the way from a cover to its series: the comics database is asked which one it is. Where it can't tell, the search shows what it has. */
+export function OpenRecommendation() {
+  const id = new URLSearchParams(useSearch()).get('id') ?? '';
+  const { data, error } = useApi<{ series: number | null; title: string }>(`/api/recommendations/series?id=${encodeURIComponent(id)}`);
+  if (!data) return <Wait error={error}>Looking for the series…</Wait>;
+  const from = `rec=${encodeURIComponent(id)}`;
+  return <Redirect to={data.series ? `/series/${data.series}?${from}` : `/search?q=${encodeURIComponent(data.title)}&${from}`} replace />;
+}
+
+/** On the page a recommendation led to: why it is recommended, and the star that keeps it on the list. */
+export function Recommended() {
+  const id = new URLSearchParams(useSearch()).get('rec');
+  return id ? <Why id={id} /> : null;
+}
+function Why({ id }: { id: string }) {
+  const { list } = useList();
+  const { removed, put, remove } = useRemoved();
+  const pick = list?.RECOMMENDATIONS.flatMap((g) => g.series).find((p) => p[0] === id);
+  if (!pick || !removed) return null;
+  const [, title, , , score, reviews, readers] = pick;
   return (
-    <Modal label={title} onClose={onClose}>
-      <div className="about">
-        <Cover src={cover(id, path)} fallback={path ? covers + path : null} label={title} />
-        <div>
-          <h2>{wrappable(title)}</h2>
-          <p className="dim">{named(publisher)} · {year}{issues !== null && ` · ${plural(issues, 'issue')}`}</p>
-          {classic(id)
-            ? <p>★ {score.toFixed(2)} of 5 from {reviews.toLocaleString('en-GB')} on Goodreads</p>
-            : <p><a href={`https://comicbookroundup.com/comic-books/reviews/${id}`} target="_blank" rel="noreferrer">{score.toFixed(1)} from {reviews} critics</a>{readers !== null && ` · ${readers.toFixed(1)} from readers`}</p>}
-          <div className="row">
-            <Link className="button act" href={`/search?q=${encodeURIComponent(title)}`} aria-label={`Search for ${title}`} title={`Search for ${title}`}><Icon name="magnifier" /></Link>
-            <IconButton icon="bin" label={`Remove ${title}`} onClick={onRemove} />
-          </div>
-        </div>
-      </div>
-    </Modal>
+    <div className="why">
+      {classic(id)
+        ? <p>★ {score.toFixed(2)} of 5 from {reviews.toLocaleString('en-GB')} on Goodreads</p>
+        : <p><a href={`https://comicbookroundup.com/comic-books/reviews/${id}`} target="_blank" rel="noreferrer">{score.toFixed(1)} from {reviews} critics</a>{readers !== null && ` · ${readers.toFixed(1)} from readers`}</p>}
+      {/* A star, not a bin: the bin on this page takes the series out of your library. */}
+      <button className="button act" aria-pressed={!removed.has(id)} aria-label={`${title} is recommended`} title={removed.has(id) ? 'Put back in Recommendations' : 'Remove from Recommendations'}
+        onClick={(e) => { if (e.detail < 2) { if (removed.has(id)) put(id, false); else remove(id, title); } }}><Icon name="star" /></button>
+    </div>
   );
 }

@@ -66,7 +66,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   const covers = createCovers(db, comics);
   const refresh = createRefresh(state, { fetch: (key) => comics.getSeries(key, true), metron: Boolean(source), pace });
   const backup = createBackup(state);
-  const recommendations = createRecommendations(state);
+  const recommendations = createRecommendations(state, comics, log.shelf);
   const app = express();
   // A whole log is far bigger than anything else that is sent.
   app.use('/api/restore', express.json({ limit: '32mb' }));
@@ -194,7 +194,8 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   app.post('/api/timeline/:publisher', async (req, res) => void res.json({ id: await timeline.save(publisher(req.params.publisher), wanted(req.body)) }));
 
   // ---- recommendations
-  app.get('/api/recommendations', (_req, res) => void res.json({ removed: recommendations.removed() }));
+  app.get('/api/recommendations/series', async (req, res) => void res.json(await recommendations.series(text(req.query.id, 200))));
+  app.get('/api/recommendations', (_req, res) => void res.json({ removed: recommendations.removed(), ...recommendations.standing() }));
   app.patch('/api/recommendations', (req, res) => {
     recommendations.remove(req.body?.id, req.body?.removed);
     res.json({ ok: true });
