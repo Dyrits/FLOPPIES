@@ -1,6 +1,7 @@
 import { DAY, MINUTE } from './client.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
+import type { Retries } from './retries.ts';
 import type { SeriesRow, State } from './state.ts';
 
 const HOUR = 60 * MINUTE;
@@ -9,21 +10,20 @@ const HOUR = 60 * MINUTE;
  * Fetches the series you follow again, one at a time, so that new issues arrive on their own: once a day while a series
  * runs, once a month when it ended. One you dropped or wrapped yourself is left as it is.
  */
-export function createRefresh(state: State, { fetch, metron, pace }: { fetch: (id: number) => Promise<unknown>; metron: boolean; /** As for people.ts. */ pace: number }) {
+export function createRefresh(state: State, { fetch, metron, pace, retries }: { fetch: (id: number) => Promise<unknown>; metron: boolean; /** As for people.ts. */ pace: number; retries: Retries }) {
   /** Series with an issue out that isn't stored. They don't wait their turn. */
   const asked = new Set<number>();
-  /** When a series that failed may be tried again. */
-  const failed = new Map<number, number>();
   let notBefore = 0;
 
   const followed = (s: SeriesRow | undefined): s is SeriesRow => Boolean(s?.mine && s.hold !== 'dropped' && s.hold !== 'wrapped' && (metron || !fromMetron(s.id)));
   const ended = (s: SeriesRow) => Boolean(s.yearEnd && s.yearEnd < new Date().getFullYear() - 1);
-  const dueAt = (s: SeriesRow) => Math.max(failed.get(s.id) ?? 0, asked.has(s.id) ? 0 : s.syncedAt + (ended(s) ? 30 : 1) * DAY);
+  const held = (id: number) => `series:${id}`;
+  const dueAt = (s: SeriesRow) => Math.max(retries.at(held(s.id)), asked.has(s.id) ? 0 : s.syncedAt + (ended(s) ? 30 : 1) * DAY);
 
   async function again(id: number) {
     try {
       await fetch(id);
-      failed.delete(id);
+      retries.clear(held(id));
     } finally {
       asked.delete(id);
     }
@@ -32,7 +32,9 @@ export function createRefresh(state: State, { fetch, metron, pace }: { fetch: (i
   /** Fetches the series that has waited longest. Answers how long until there is another, or null when you follow none. */
   async function step(): Promise<number | null> {
     const now = Date.now();
-    if (now < notBefore) return notBefore - now;
+    // After a failure the others wait too, also when the app was started again meanwhile.
+    const blocked = Math.max(notBefore, retries.at('refresh'));
+    if (now < blocked) return blocked - now;
     const all = [...state.series().values()].filter(followed).map((s) => ({ id: s.id, at: dueAt(s) })).sort((a, b) => a.at - b.at);
     const [first] = all;
     if (!first) return null;
@@ -45,9 +47,9 @@ export function createRefresh(state: State, { fetch, metron, pace }: { fetch: (i
     } catch (error) {
       if (!(error instanceof HttpError)) console.error(error);
       const gone = error instanceof HttpError && error.status === 404;
-      failed.set(first.id, now + (gone ? 30 * DAY : HOUR));
+      retries.hold(held(first.id), gone ? 30 * DAY : HOUR);
       // Over a limit, or down: leave the others for a while too.
-      if (!gone) wait = 100 * pace;
+      if (!gone) retries.hold('refresh', (wait = 100 * pace));
     }
     notBefore = Date.now() + wait;
     return wait;

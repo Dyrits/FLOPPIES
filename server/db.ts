@@ -44,4 +44,6 @@ export const SCHEMA = `
   CREATE TABLE IF NOT EXISTS lists (series INTEGER PRIMARY KEY, synced_at INTEGER NOT NULL, body TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS cache (url TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS covers (name TEXT PRIMARY KEY, type TEXT NOT NULL, body BLOB NOT NULL);
+  -- What failed, and when it may be tried again. See retries.ts.
+  CREATE TABLE IF NOT EXISTS retries (name TEXT PRIMARY KEY, until INTEGER NOT NULL);
 `;

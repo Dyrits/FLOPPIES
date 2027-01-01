@@ -123,7 +123,8 @@ export function Stats() {
   const waiting = data ? data.all - data.known : 0;
   useEffect(() => {
     if (!waiting) return;
-    const timer = setInterval(() => dispatchEvent(new Event(CHANGED)), 15_000);
+    // Not in a tab nobody is looking at.
+    const timer = setInterval(() => { if (!document.hidden) dispatchEvent(new Event(CHANGED)); }, 15_000);
     return () => clearInterval(timer);
   }, [waiting]);
   if (!data) return <Wait error={error} />;

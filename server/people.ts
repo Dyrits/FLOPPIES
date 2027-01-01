@@ -2,6 +2,7 @@ import { DAY, MINUTE } from './client.ts';
 import type { Known } from './contract.ts';
 import { HttpError } from './errors.ts';
 import { fromMetron } from './metron.ts';
+import type { Retries } from './retries.ts';
 import type { Details } from './source.ts';
 import type { State } from './state.ts';
 
@@ -20,14 +21,14 @@ export function rank(counts: (readonly [string, number])[], limit: number) {
  * Who is in what you read, and who made it. No list has that, only each issue's own page, so those of the issues you read
  * are fetched one by one in the background, and kept for good.
  */
-export function createPeople(state: State, { details, metron, pace }: { details: (id: number) => Promise<Details>; metron: boolean; /** Milliseconds between two requests. Metron allows 20 a minute, and you need some too. */ pace: number }) {
+export function createPeople(state: State, { details, metron, pace, retries }: { details: (id: number) => Promise<Details>; metron: boolean; /** Milliseconds between two requests. Metron allows 20 a minute, and you need some too. */ pace: number; retries: Retries }) {
   /** Without a login, what came from Metron can't be asked for. */
   const reachable = (id: number) => metron || !fromMetron(id);
   const read = () => [...state.reads().keys()].filter(reachable);
   // An issue can be listed before its characters are.
   const missing = () => { const known = state.people(); return read().filter((id) => { const p = known.get(id); return !p || (fromMetron(id) && !p.characters.length && p.at < stale()); }); };
   const stale = () => Date.now() - 30 * DAY;
-  let failed = new Set<number>();
+  const held = (id: number) => `issue:${id}`;
 
   function record(id: number, d: Details) {
     const byRole = (role: RegExp) => d.credits.filter((c) => c.roles.some((r) => role.test(r))).map((c) => c.name);
@@ -39,16 +40,24 @@ export function createPeople(state: State, { details, metron, pace }: { details:
 
   /** Fetches one issue. Answers how long to wait for the next one, or null when there is none left. */
   async function step(): Promise<number | null> {
+    const pause = retries.at('people') - Date.now();
+    if (pause > 0) return pause;
     // Metron's first: the other database allows 30 requests an hour.
     const left = missing().sort((a, b) => b - a);
-    const id = left.find((i) => !failed.has(i));
-    if (id === undefined) { failed = new Set(); return left.length ? 60 * MINUTE : null; }
+    const id = left.find((i) => retries.at(held(i)) <= Date.now());
+    if (id === undefined) return left.length ? Math.max(MINUTE, Math.min(...left.map((i) => retries.at(held(i)))) - Date.now()) : null;
     try {
       record(id, await details(id));
+      retries.clear(held(id));
     } catch (error) {
-      if (!(error instanceof HttpError)) throw error;
-      if (error.status === 404) record(id, { stories: [], synopsis: '', characters: '', pages: null, credits: [], link: '', from: '' });
-      else { failed.add(id); return 10 * MINUTE; } // Over a limit, or down.
+      if (error instanceof HttpError && error.status === 404) record(id, { stories: [], synopsis: '', characters: '', pages: null, credits: [], link: '', from: '' });
+      else {
+        // Over a limit, down, or an answer that can't be read.
+        if (!(error instanceof HttpError)) console.error(error);
+        retries.hold(held(id), 60 * MINUTE);
+        retries.hold('people', 10 * MINUTE);
+        return 10 * MINUTE;
+      }
     }
     return left.length > 1 ? (fromMetron(id) ? pace : Math.max(pace, pace && 3 * MINUTE)) : null;
   }

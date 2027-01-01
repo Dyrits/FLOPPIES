@@ -43,6 +43,8 @@ An export holds your library, what you read and skipped, also in series you have
 
 Floppies fetches the series in your library again by itself, one at a time: once a day while a series runs, once a month when it ended. One that shows under *New this week* is fetched before its turn. A series you dropped or wrapped yourself is left alone. *Check for new issues* on a series does it right away.
 
+What fails is left for a while before it is tried again, also after a restart: an hour for a series or the details of an issue, a few minutes for a cover.
+
 ## The timeline
 
 A reading order for Marvel and DC from 2000 on, with a few older DC stories first, and for Valiant from its 2012 restart on, story by story and issue by issue. Each publisher has its own, picked by its logo. *Reading - Next* is the next issue of each thing you are reading. *Timeline - Next* is the first unread issue of the whole order, and only shows when it is another one. A wrapped series counts as read. A series has one status, shared with the library: starting a story puts the series of its next issue in the library as being read, and pausing it pauses the series. A series paused with nothing read goes back to *To read*. A dropped series is passed over, and skip leaves a story out of the order. The + in a story puts every series of it in the library without starting any. The field under the map finds stories by title, series, writer, year, universe or issue number, and a click on a line of the map shows that universe only. Any story can be edited: its title, notes, place, universe and issues. One that came with the app can go back to the original.
@@ -78,6 +80,7 @@ Series you added before you had Metron move to Metron's copy the next time they 
 | `server/timeline.ts` | The timeline, put together from `server/timeline/`: finds its issues in your log, what comes next, your own entries |
 | `server/people.ts` | Characters, writers and artists of what you read, for the stats |
 | `server/refresh.ts` | Fetches the series you follow again, for their new issues |
+| `server/retries.ts` | What failed, and when it may be tried again |
 | `server/recommendations.ts` | Which recommended series you removed or finished, and which series each one is |
 | `server/recommendations-data.ts` | The recommended series, their scores and covers |
 | `server/backup.ts` | The export, and restoring it |

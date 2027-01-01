@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { test } from 'node:test';
+import { type Db, SCHEMA, type Statement } from '../server/db.ts';
+import { HttpError } from '../server/errors.ts';
+import { METRON } from '../server/metron.ts';
+import { createPeople } from '../server/people.ts';
+import { RECOMMENDATIONS } from '../server/recommendations-data.ts';
+import { createRefresh } from '../server/refresh.ts';
+import { createRetries } from '../server/retries.ts';
+import { CLOUDFLARE, startApp } from './fake.ts';
+
+// How often Floppies asks others for something, above all when it doesn't work.
+
+// The pictures asked for are counted in this process, and stored copies are aged by hand.
+const here = { skip: CLOUDFLARE && 'needs this process' };
+
+/** Runs `work` and gives the addresses starting with `prefix` that the server asked for meanwhile. */
+async function asked(prefix: string, work: () => Promise<unknown>, answer?: () => Response) {
+  const real = globalThis.fetch;
+  const list: string[] = [];
+  globalThis.fetch = async (url, init) => {
+    if (!String(url).startsWith(prefix)) return real(url, init);
+    list.push(String(url).slice(prefix.length));
+    return answer ? answer() : real(url, init);
+  };
+  try { await work(); } finally { globalThis.fetch = real; }
+  return list;
+}
+
+test('a picture that is refused is not asked for again right away', here, async () => {
+  const box = await startApp(0, true);
+  try {
+    await box.call('GET', `/api/series/${METRON + 101}`);
+    box.db!.prepare('UPDATE series SET synced_at = 0').run();
+    box.fake.state.signature = 'gone';
+    const covers = () => Promise.all([1, 2, 3, 4].map((n) => fetch(`${box.url}/covers/issue/${METRON + 101000 + n}`)));
+    const all = await asked(box.fake.base, async () => { await covers(); await covers(); });
+    assert.equal(all.filter((u) => u.startsWith('/img/')).length, 4);
+    assert.equal(all.filter((u) => u === '/metron/api/series/101/').length, 1, 'and the series is fetched again once for all of them');
+  } finally { box.close(); }
+});
+
+test('a series that can’t be fetched again is asked for once, however many covers want it', here, async () => {
+  const box = await startApp(0, true);
+  try {
+    await box.call('GET', `/api/series/${METRON + 101}`);
+    box.db!.prepare('UPDATE series SET synced_at = 0').run();
+    box.db!.prepare('DELETE FROM cache').run();
+    box.fake.state.signature = 'gone';
+    box.fake.state.broken = 101;
+    const all = await asked(box.fake.base, async () => { for (const n of [1, 2, 3, 4, 5]) await fetch(`${box.url}/covers/issue/${METRON + 101000 + n}`); });
+    assert.equal(all.filter((u) => u === '/metron/api/series/101/').length, 3, 'one fetch, with its two retries');
+  } finally { box.close(); }
+});
+
+test('a recommendation cover that is refused is left to the browser', here, async () => {
+  const box = await startApp();
+  try {
+    const [id] = RECOMMENDATIONS.flatMap((g) => g.series).find((p) => p[7])!;
+    const tries = await asked('https://images.comicbookroundup.com/', async () => {
+      for (let n = 0; n < 5; n++) assert.equal((await fetch(`${box.url}/covers/recommendation?id=${encodeURIComponent(id)}`)).status, 404);
+    }, () => new Response('no', { status: 403 }));
+    assert.equal(tries.length, 1);
+  } finally { box.close(); }
+});
+
+const memory = (): Db => {
+  const db = new DatabaseSync(':memory:');
+  db.exec(SCHEMA);
+  return { prepare: (sql) => db.prepare(sql) as unknown as Statement, transaction: (work) => work() };
+};
+
+// Cloudflare drops the app from memory between two turns of the background work, so each turn here is a new one.
+test('after a restart, a series that failed waits and the others get their turn', async () => {
+  const db = memory();
+  const series = new Map([1, 2, 3].map((id) => [id, { id, mine: 1, hold: null, yearEnd: null, syncedAt: id }]));
+  const state = { series: () => series } as unknown as Parameters<typeof createRefresh>[0];
+  const turns: number[] = [];
+  const turn = () => createRefresh(state, { metron: true, pace: 0, retries: createRetries(db), fetch: async (id) => {
+    turns.push(id);
+    if (id === 1) throw new HttpError(502, 'down');
+    series.get(id)!.syncedAt = Date.now();
+  } }).step();
+  for (let n = 0; n < 5; n++) await turn();
+  assert.deepEqual(turns, [1, 2, 3]);
+});
+
+test('after a restart, an issue that failed waits and the others get their turn', async () => {
+  const db = memory();
+  const reads = new Map([1, 2, 3].map((n) => [METRON + n, [n]]));
+  const known = new Map();
+  const state = { reads: () => reads, people: () => known, db: { prepare: () => ({ run: (id: number) => known.set(id, { characters: ['x'], at: Date.now() }) }) } } as unknown as Parameters<typeof createPeople>[0];
+  const turns: number[] = [];
+  const turn = () => createPeople(state, { metron: true, pace: 0, retries: createRetries(db), details: async (id) => {
+    turns.push(id - METRON);
+    if (id === METRON + 3) throw new HttpError(502, 'down');
+    return { stories: [], synopsis: '', characters: '', pages: null, credits: [], link: '', from: '' };
+  } }).step();
+  await turn();
+  // The pause after a failure holds after a restart too.
+  assert.ok((await turn())! > 0);
+  assert.deepEqual(turns, [3]);
+  db.prepare("DELETE FROM retries WHERE name = 'people'").run();
+  for (let n = 0; n < 4; n++) await turn();
+  assert.deepEqual(turns, [3, 2, 1]);
+});
