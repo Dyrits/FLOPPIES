@@ -55,7 +55,7 @@ The Marvel and DC orders come from `server/timeline-data.ts`, made by `scripts/t
 
 ## Recommendations
 
-Top rated series from publishers other than Marvel and DC, since 2000, grouped by shared universe and then by publisher. A title looks the series up, a score from critics opens its reviews on Comic Book Roundup, and the bin takes it off your list. *Series you removed*, at the end, puts one back. The list is `web/src/recommendations-data.ts`, as it stood on 31 December 2026. Only what you removed is in the database, and in your export.
+Top rated series from publishers other than Marvel, DC and Valiant, since 2000, grouped by shared universe and then by publisher. A title looks the series up, a score from critics opens its reviews on Comic Book Roundup, and the bin takes it off your list. *Series you removed*, at the end, puts one back. The list is `web/src/recommendations-data.ts`, as it stood on 31 December 2026. Only what you removed is in the database, and in your export.
 
 ## Where comics come from
 
