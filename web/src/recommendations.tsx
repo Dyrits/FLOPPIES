@@ -1,5 +1,5 @@
-import { type CSSProperties, type TouchEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, Redirect, useLocation, useSearch } from 'wouter';
+import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Link, Redirect, useSearch } from 'wouter';
 import type { Pick } from '../../server/recommendations-data.ts';
 import { plural, useApi, write } from './api.ts';
 import { plain } from './find.ts';
@@ -21,7 +21,7 @@ import titan from './logos/publishers/titan-books.png';
 import vault from './logos/publishers/vault-comics.png';
 import vertigo from './logos/publishers/vertigo.png';
 import zenescope from './logos/publishers/zenescope.png';
-import { Cover, Icon, type Show, ShowFilter, useGuard, useShared, Wait, wrappable } from './ui.tsx';
+import { Cover, Icon, Row, type Show, ShowFilter, useGuard, useShared, Wait, wrappable } from './ui.tsx';
 
 type Data = typeof import('../../server/recommendations-data.ts');
 
@@ -51,12 +51,14 @@ const OTHER = 'other';
 const named = (slug: string) => PUBLISHERS[slug]?.name ?? slug.split('-').filter((w) => !['comics', 'studio', 'press', 'publishing'].includes(w)).map((w) => w[0]!.toUpperCase() + w.slice(1)).join(' ');
 const classic = (id: string) => id.startsWith('goodreads/');
 const cover = (id: string, path: string | null) => (path ? `/covers/recommendation?id=${encodeURIComponent(id)}` : null);
-/** A publisher with fewer series than this doesn't get a logo of its own. */
+/** A publisher with fewer series than this doesn't get a row of its own. */
 const OWN = 3;
+/** How many a row holds until "See all". */
+const FIRST = 12;
 
 interface Found { pick: Pick; publisher: string }
 /** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
-interface Spot { pick: string; top: number; text: string; show: Show }
+interface Spot { pick: string; top: number; left: number; open: string[]; text: string; show: Show }
 /** A publisher's logo, or its name where there is none. The publishers grouped together are three dots, as in "and so on". */
 function Mark({ slug }: { slug: string }) {
   if (slug === OTHER) return <svg className="mark dots" viewBox="0 0 48 12" aria-hidden="true"><circle cx="6" cy="6" r="5" /><circle cx="24" cy="6" r="5" /><circle cx="42" cy="6" r="5" /></svg>;
@@ -83,19 +85,16 @@ function useRemoved() {
   return { removed: data && new Set(data.removed), read: new Set(data?.read), dropped: new Set(data?.dropped), error, put, remove: (id: string, title: string) => put(id, true).then(() => say(`Removed ${title}`, () => put(id, false))) };
 }
 
-/** Series worth reading from outside Marvel, DC and Valiant. The publishers' logos come first, and one of them shows its covers. */
+/** Series worth reading from outside Marvel, DC and Valiant, a row for each publisher. */
 export function Recommendations() {
   const { list, lost } = useList();
   const { removed, read, dropped, error, put } = useRemoved();
-  // The publisher is in the address, so the back button closes it again.
-  const chosen = new URLSearchParams(useSearch()).get('publisher');
-  const [, go] = useLocation();
   const [spot] = useState<Spot | undefined>(() => history.state?.spot);
   const [text, setText] = useState(spot?.text ?? '');
   const [show, setShow] = useState<Show>(spot?.show ?? 'all');
   const page = useRef<HTMLDivElement>(null);
   const back = useRef(spot);
-  const touch = useRef<{ x: number; y: number }>(undefined);
+  const opened = useRef(new Set(spot?.open));
   const ready = Boolean(list && removed);
   // Back from a series: the cover you pressed is where you left it.
   useLayoutEffect(() => {
@@ -103,7 +102,10 @@ export function Recommendations() {
     if (!to || !ready || !page.current) return;
     back.current = undefined;
     const card = page.current.querySelector(`[data-pick="${CSS.escape(to.pick)}"]`);
-    if (card) scrollBy(0, card.getBoundingClientRect().top - to.top);
+    if (!card) return;
+    const rail = card.closest('.rail');
+    if (rail) rail.scrollLeft = to.left;
+    scrollBy(0, card.getBoundingClientRect().top - to.top);
   }, [ready]);
   if (lost) return <Wait error="The list didn’t arrive. Reload the page to try again." />;
   if (!list || !removed) return <Wait error={error} />;
@@ -112,19 +114,17 @@ export function Recommendations() {
   const every = list.RECOMMENDATIONS.flatMap((g) => g.series.map((pick) => ({ pick, publisher: g.publisher })));
   const small = new Set(list.RECOMMENDATIONS.filter((g) => g.series.length < OWN).map((g) => g.publisher));
   const section = (f: Found) => (small.has(f.publisher) ? OTHER : f.publisher);
-  // The data comes biggest publisher first, which is the order of the logos. The grouped ones come last.
+  // The data comes biggest publisher first, which is the order of the rows. The grouped ones come last.
   const sections = [...list.RECOMMENDATIONS.filter((g) => !small.has(g.publisher)).map((g) => g.publisher), OTHER];
   const listed = (id: string) => !removed.has(id) && (show === 'all' || (show === 'read' ? read.has(id) : !read.has(id) && !dropped.has(id)));
   const kept = every.filter((f) => listed(f.pick[0]));
   const held = Map.groupBy(kept, section);
-  // A search looks through every publisher, whichever is open.
-  const open = !words.length && chosen && sections.includes(chosen) ? chosen : null;
-  const shown = words.length ? kept.filter((f) => words.every((w) => plain(`${f.pick[1]} ${named(f.publisher)} ${f.pick[2]}`).includes(w))) : open ? held.get(open) ?? [] : kept;
+  const shown = words.length ? kept.filter((f) => words.every((w) => plain(`${f.pick[1]} ${named(f.publisher)} ${f.pick[2]}`).includes(w))) : kept;
   const gone = every.filter((f) => removed.has(f.pick[0]));
   const name = (slug: string) => (slug === OTHER ? 'Other publishers' : named(slug));
   const count = (n: number) => n.toLocaleString('en-GB');
 
-  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, text, show } satisfies Spot }, '');
+  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, left: card.closest('.rail')?.scrollLeft ?? 0, open: [...opened.current], text, show } satisfies Spot }, '');
   const card = (f: Found) => {
     const [id, title, year, , score, , , path] = f.pick;
     return (
@@ -137,36 +137,6 @@ export function Recommendations() {
     );
   };
   const heading = (slug: string) => <><Mark slug={slug} />{(slug === OTHER || PUBLISHERS[slug]?.logo) && <span className="heard">{name(slug)}</span>}</>;
-  const tile = (slug: string) => (
-    <button key={slug} className="house" aria-label={`${name(slug)}, ${count(held.get(slug)!.length)} series`} title={name(slug)} onClick={() => go(`/recommendations?publisher=${slug}`, { state: { folded: true } })}>
-      <Mark slug={slug} /><span className="dim">{count(held.get(slug)!.length)}</span>
-    </button>
-  );
-  // The publishers before and after the open one, going round. One with nothing to show under the filter is passed over.
-  const ring = sections.filter((slug) => slug === open || held.has(slug));
-  const beside = (step: number) => ring[(ring.indexOf(open!) + step + ring.length) % ring.length]!;
-  // Moving between them takes this page's place in the history, so that back still leads to the logos.
-  const move = (slug: string) => go(`/recommendations?publisher=${slug}`, { replace: true, state: { folded: Boolean(history.state?.folded) } });
-  // A swipe to the left brings the next publisher, to the right the previous one. A mostly upward or downward finger is scrolling.
-  const swipe = (e: TouchEvent<HTMLElement>) => {
-    const from = touch.current;
-    touch.current = undefined;
-    if (!from || ring.length < 2) return;
-    const x = e.changedTouches[0]!.clientX - from.x;
-    if (Math.abs(x) < 60 || Math.abs(x) < 2 * Math.abs(e.changedTouches[0]!.clientY - from.y)) return;
-    // Far down one publisher's covers, the next one starts from its logo.
-    if (e.currentTarget.getBoundingClientRect().top < 0) e.currentTarget.scrollIntoView();
-    move(beside(x < 0 ? 1 : -1));
-  };
-  const side = (step: -1 | 1, label: string) => {
-    const slug = beside(step);
-    return (
-      <button className={`house side${step < 0 ? ' before' : ' after'}`} aria-label={`${label} publisher: ${name(slug)}`} title={name(slug)}
-        onClick={() => move(slug)}><Mark slug={slug} /></button>
-    );
-  };
-  // Back to the logos: a step back where that is where you came from.
-  const fold = () => (history.state?.folded ? history.back() : go('/recommendations', { replace: true }));
 
   return (
     <div ref={page}>
@@ -176,27 +146,22 @@ export function Recommendations() {
         {text ? <button aria-label="Clear" onClick={() => setText('')}>×</button> : <Icon name="magnifier" />}</div>
       <div className="sorting">
         <ShowFilter label="Series to show" value={show} onChange={setShow} />
-        <p role="status">{open && <span className="heard">{name(open)}: </span>}{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
+        <p role="status">{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
       </div>
-      {open ? (
-        <section className="picks open" onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY } : undefined; }} onTouchEnd={swipe} onTouchCancel={() => { touch.current = undefined; }}>
-          <div className="carousel">
-            {ring.length > 2 && side(-1, 'Previous')}
-            <h2><button className="house chosen" aria-expanded="true" aria-label={`${name(open)}: show every publisher`} onClick={fold}>{heading(open)}
-              <svg className="fold" viewBox="0 0 48 16" aria-hidden="true"><path d="M4 12l20-8 20 8" /></svg></button></h2>
-            {ring.length > 1 && side(1, 'Next')}
-          </div>
-          {open === OTHER && shown.length > 0 && <p className="dim grouped">{plural(new Set(shown.map((f) => f.publisher)).size, 'publisher')} with only one or two series each</p>}
-          <div className="grid">{shown.map(card)}</div>
-        </section>
-      ) : words.length ? sections.map((slug) => {
+      {/* What a search finds is all laid out. */}
+      {words.length ? sections.map((slug) => {
         const found = shown.filter((f) => section(f) === slug);
         return found.length > 0 && <section key={slug} className="picks"><h2>{heading(slug)}</h2><div className="grid">{found.map(card)}</div></section>;
-      }) : (
-        <>
-          <div className="houses">{sections.filter((slug) => held.has(slug)).map(tile)}</div>
-        </>
-      )}
+      }) : sections.filter((slug) => held.has(slug)).map((slug) => {
+        const row = held.get(slug)!;
+        return (
+          <div key={slug} className="picks">
+            <Row title={heading(slug)} label={name(slug)} count={row.length} opened={opened.current.has(slug)} onOpen={(open) => { if (open) opened.current.add(slug); else opened.current.delete(slug); }}>
+              {(open) => (open ? row : row.slice(0, FIRST)).map(card)}
+            </Row>
+          </div>
+        );
+      })}
       {gone.length > 0 && <details className="foot dim removed"><summary>Series you removed ({gone.length})</summary><ul>{gone.map(({ pick: [id, title, year] }) => <li key={id}><span>{title} ({year})</span>
         <button className="button" aria-label={`Put ${title} back`} onClick={() => put(id, false)}>Put back</button></li>)}</ul></details>}
     </div>
