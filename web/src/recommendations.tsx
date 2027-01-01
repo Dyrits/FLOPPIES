@@ -57,10 +57,11 @@ const OWN = 3;
 interface Found { pick: Pick; publisher: string }
 /** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
 interface Spot { pick: string; top: number; text: string; show: Show }
-/** A publisher's logo, or its name where there is none. */
+/** A publisher's logo, or its name where there is none. The publishers grouped together are three dots, as in "and so on". */
 function Mark({ slug }: { slug: string }) {
+  if (slug === OTHER) return <svg className="mark dots" viewBox="0 0 48 12" aria-hidden="true"><circle cx="6" cy="6" r="5" /><circle cx="24" cy="6" r="5" /><circle cx="42" cy="6" r="5" /></svg>;
   const p = PUBLISHERS[slug];
-  if (!p?.logo) return <span className="wordmark">{slug === OTHER ? 'Others' : named(slug)}</span>;
+  if (!p?.logo) return <span className="wordmark">{named(slug)}</span>;
   const shape = { aspectRatio: p.shape } as CSSProperties;
   return p.ink
     ? <span className="mark ink" style={{ ...shape, maskImage: `url("${p.logo}")`, WebkitMaskImage: `url("${p.logo}")` }} aria-hidden="true" />
@@ -134,12 +135,23 @@ export function Recommendations() {
       </Link>
     );
   };
-  const heading = (slug: string) => <><Mark slug={slug} />{PUBLISHERS[slug]?.logo && <span className="heard">{name(slug)}</span>}</>;
+  const heading = (slug: string) => <><Mark slug={slug} />{(slug === OTHER || PUBLISHERS[slug]?.logo) && <span className="heard">{name(slug)}</span>}</>;
   const tile = (slug: string) => (
-    <button key={slug} className="house" aria-label={`${name(slug)}, ${count(held.get(slug)!.length)} series`} onClick={() => go(`/recommendations?publisher=${slug}`, { state: { folded: true } })}>
-      {slug === OTHER ? <span className="wordmark">Other publishers</span> : <Mark slug={slug} />}<span className="dim">{count(held.get(slug)!.length)}</span>
+    <button key={slug} className="house" aria-label={`${name(slug)}, ${count(held.get(slug)!.length)} series`} title={name(slug)} onClick={() => go(`/recommendations?publisher=${slug}`, { state: { folded: true } })}>
+      <Mark slug={slug} /><span className="dim">{count(held.get(slug)!.length)}</span>
     </button>
   );
+  // The publishers before and after the open one, going round. One with nothing to show under the filter is passed over.
+  const ring = sections.filter((slug) => slug === open || held.has(slug));
+  const beside = (step: number) => ring[(ring.indexOf(open!) + step + ring.length) % ring.length]!;
+  // Moving between them takes this page's place in the history, so that back still leads to the logos.
+  const side = (step: -1 | 1, label: string) => {
+    const slug = beside(step);
+    return (
+      <button className={`house side${step < 0 ? ' before' : ' after'}`} aria-label={`${label} publisher: ${name(slug)}`} title={name(slug)}
+        onClick={() => go(`/recommendations?publisher=${slug}`, { replace: true, state: { folded: Boolean(history.state?.folded) } })}><Mark slug={slug} /></button>
+    );
+  };
   // Back to the logos: a step back where that is where you came from.
   const fold = () => (history.state?.folded ? history.back() : go('/recommendations', { replace: true }));
 
@@ -151,16 +163,21 @@ export function Recommendations() {
         {text ? <button aria-label="Clear" onClick={() => setText('')}>×</button> : <Icon name="magnifier" />}</div>
       <div className="sorting">
         <ShowFilter label="Series to show" value={show} onChange={setShow} />
-        <p className="dim" role="status">{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
+        <p className="dim" role="status">{open && <span className="heard">{name(open)}: </span>}{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
       </div>
       {open ? (
         <section className="picks">
-          <h2><button className="house chosen" aria-expanded="true" aria-label={`${name(open)}: show every publisher`} onClick={fold}>{open === OTHER ? <span className="wordmark">Other publishers</span> : heading(open)}</button></h2>
+          <div className="carousel">
+            {ring.length > 2 && side(-1, 'Previous')}
+            <h2><button className="house chosen" aria-expanded="true" aria-label={`${name(open)}: show every publisher`} onClick={fold}>{heading(open)}
+              <svg className="fold" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button></h2>
+            {ring.length > 1 && side(1, 'Next')}
+          </div>
           <div className="grid">{shown.map(card)}</div>
         </section>
       ) : words.length ? sections.map((slug) => {
         const found = shown.filter((f) => section(f) === slug);
-        return found.length > 0 && <section key={slug} className="picks"><h2>{slug === OTHER ? name(slug) : heading(slug)}</h2><div className="grid">{found.map(card)}</div></section>;
+        return found.length > 0 && <section key={slug} className="picks"><h2>{heading(slug)}</h2><div className="grid">{found.map(card)}</div></section>;
       }) : (
         <>
           <div className="houses">{sections.filter((slug) => slug !== OTHER && held.has(slug)).map(tile)}</div>
