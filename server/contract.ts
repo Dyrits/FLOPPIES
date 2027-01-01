@@ -12,6 +12,8 @@ export interface SeriesInfo { id: number; name: string; year: number | null; yea
 export interface Series extends SeriesInfo { issues: Issue[] }
 /** A series in your library. */
 export interface ShelfSeries { id: number; name: string; year: number | null; publisher: string | null; hold: Hold; total: number; done: number; skipped: number; coverId: number | null; nextId: number | null; nextNumber: string | null }
+/** What a series without a description is about, from the synopsis of its first issue. */
+export type Synopsis = { number: string; text: string } | null;
 /** A series a search found. */
 export interface FoundSeries { id: number; name: string; year: number; yearEnd: number | null; publisher: string | null; language: string; count: number; inLibrary: boolean }
 export interface ComicSearch { best: FoundSeries[]; more: FoundSeries[] }

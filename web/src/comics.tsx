@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
-import type { NewIssue } from '../../server/contract.ts';
+import type { NewIssue, Synopsis } from '../../server/contract.ts';
 import { call, type Details, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, type Status, useApi, write } from './api.ts';
 import { Recommended } from './recommendations.tsx';
 import { Cover, Icon, IconButton, issueCover, Modal, Row, StatusButtons, upToRefs, useGuard, useReads, useRowStack, useShared, Wait, wrappable } from './ui.tsx';
@@ -87,6 +87,7 @@ export function SeriesPage() {
   const [open, setOpen] = useState<number | null>(null);
   const [hideRead, setHideRead] = useState(false);
   const [busy, setBusy] = useState(false);
+  const { data: opening } = useApi<Synopsis>(series && !series.description ? `/api/series/${series.id}/synopsis` : null);
   if (!series) return <Wait error={error}>Getting every issue. A long run can take a few seconds.</Wait>;
   // The series moved to Metron's copy of it.
   if (series.id !== Number(id)) return <Redirect to={`/series/${series.id}${location.search}`} replace />;
@@ -119,7 +120,8 @@ export function SeriesPage() {
           </div></div>
       </header>
       <Recommended />
-      {series.description && <p className="about">{series.description}</p>}
+      {series.description ? <p className="about">{series.description}</p>
+        : opening && <div className="about"><p>{opening.text}</p><p className="dim">Synopsis of {num(opening.number) || 'the first issue'}</p></div>}
       <div className="bar"><div className="row">
         <button className="button" aria-pressed={hideRead} onClick={() => setHideRead(!hideRead)}>{hideRead ? 'Show all' : 'Hide read'}</button>
         {(waiting.length > 0 || done > 0) && <button className="button" onClick={(e) => { if (e.detail < 2) all(); }}>{waiting.length ? 'Mark all read' : 'Mark all unread'}</button>}</div></div>
