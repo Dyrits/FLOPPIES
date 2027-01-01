@@ -268,3 +268,17 @@ test('a cover that can’t be kept is still shown', async () => {
   const covers = createCovers(db, { coversLately: () => new Map(), renewCovers: async () => {} });
   assert.equal((await covers.ofIssue(1)).type, 'image/png');
 });
+
+test('a recommendation you remove stays removed until you put it back', async () => {
+  const id = 'image-comics/saga';
+  const change = (body: unknown) => box.call('PATCH', '/api/recommendations', body);
+  const gone = async () => (await box.call('GET', '/api/recommendations')).body.removed;
+  assert.deepEqual(await gone(), []);
+  await change({ id, removed: true });
+  await change({ id, removed: true });
+  assert.deepEqual(await gone(), [id]);
+  assert.equal((await change({ id: 'nonsense', removed: true })).status, 400);
+  assert.equal((await change({ id })).status, 400);
+  await change({ id, removed: false });
+  assert.deepEqual(await gone(), []);
+});

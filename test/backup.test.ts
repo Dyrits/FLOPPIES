@@ -18,11 +18,13 @@ test('an export brings everything back, and twice adds nothing', async () => {
     const first = (await story('One', '')).body.id;
     await story('Two', first);
     await old.call('PATCH', `/api/timeline/story/${first}`, { passed: true });
+    await old.call('PATCH', '/api/recommendations', { id: 'image-comics/saga', removed: true });
 
     const file = await get(old, '/api/export');
     assert.deepEqual(file.series.map((s: any) => [s.id - M, s.inLibrary]).sort(), [[101, 1], [102, 0]], 'a removed series that was read is in it');
     const restored = (await fresh.call('POST', '/api/restore', file)).body;
     assert.deepEqual(restored, { series: 1, reads: 4, skips: 1, stories: 2 });
+    assert.deepEqual(await get(fresh, '/api/recommendations'), { removed: ['image-comics/saga'] });
 
     for (const path of ['/api/series', '/api/stats', '/api/timeline/marvel']) {
       const [a, b] = [await get(old, path), await get(fresh, path)];

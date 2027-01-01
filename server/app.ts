@@ -10,6 +10,7 @@ import { createLog, type Undo } from './log.ts';
 import { createMetron, type MetronOptions } from './metron.ts';
 import { createOverview } from './overview.ts';
 import { createPeople } from './people.ts';
+import { createRecommendations } from './recommendations.ts';
 import { createRefresh, patient } from './refresh.ts';
 import { createState } from './state.ts';
 import { checkStandings, HOLD, type Standing } from './status.ts';
@@ -64,6 +65,7 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   const covers = createCovers(db, comics);
   const refresh = createRefresh(state, { fetch: (key) => comics.getSeries(key, true), metron: Boolean(source), pace });
   const backup = createBackup(state);
+  const recommendations = createRecommendations(state);
   const app = express();
   // A whole log is far bigger than anything else that is sent.
   app.use('/api/restore', express.json({ limit: '32mb' }));
@@ -189,6 +191,13 @@ export function createApp({ db: given, metron = {}, gcd = {}, pace = PACE, wake 
   });
   app.get('/api/timeline/:publisher', (req, res) => void res.json(timeline.page(publisher(req.params.publisher))));
   app.post('/api/timeline/:publisher', async (req, res) => void res.json({ id: await timeline.save(publisher(req.params.publisher), wanted(req.body)) }));
+
+  // ---- recommendations
+  app.get('/api/recommendations', (_req, res) => void res.json({ removed: recommendations.removed() }));
+  app.patch('/api/recommendations', (req, res) => {
+    recommendations.remove(req.body?.id, req.body?.removed);
+    res.json({ ok: true });
+  });
 
   // ---- looking back
   app.get('/api/stats', (_req, res) => void res.json(overview.stats()));

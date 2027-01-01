@@ -37,7 +37,7 @@ Cloudflare's free plan allows 5 million rows read a day. So the app reads what i
 
 Floppies keeps no catalogue of its own to look after. The database (`data/longbox.db` on a computer) holds your reading log, and a copy of the series and covers you opened. The copy can be fetched again, your log can't, so back it up.
 
-An export holds your library, what you read and skipped, also in series you have removed since, and what you changed in the timeline. Restoring only adds: nothing you have is removed or overwritten, so it undoes a loss, not a mistake.
+An export holds your library, what you read and skipped, also in series you have removed since, what you changed in the timeline, and what you removed from the recommendations. Restoring only adds: nothing you have is removed or overwritten, so it undoes a loss, not a mistake.
 
 ## New issues
 
@@ -52,6 +52,10 @@ A reading order for Marvel and DC from 2000 on, with a few older DC stories firs
 - *Add a story*, the + beside the filters, puts your own entry in: choose a series, the issues (`1-6, 8`, or `12+` to keep up with new ones), and what it comes after. Its years and writers are filled in from the comics database.
 
 The order comes from `server/timeline-data.ts`, made by `scripts/timeline.cjs` from the data files of the *Timeline - Marvel and DC* artifact, plus the stories in `scripts/more.cjs` and `scripts/rated.cjs`. Your own entries, corrections and skipped stories are in the database, so a new order leaves them alone.
+
+## Recommendations
+
+Top rated series from publishers other than Marvel and DC, since 2000, grouped by shared universe and then by publisher. A title looks the series up, a score from critics opens its reviews on Comic Book Roundup, and the bin takes it off your list. *Series you removed*, at the end, puts one back. The list is `web/src/recommendations-data.ts`, as it stood on 31 December 2026. Only what you removed is in the database, and in your export.
 
 ## Where comics come from
 
@@ -74,6 +78,7 @@ Series you added before you had Metron move to Metron's copy the next time they 
 | `server/timeline.ts` | The timeline, put together from `server/timeline/`: finds its issues in your log, what comes next, your own entries |
 | `server/people.ts` | Characters, writers and artists of what you read, for the stats |
 | `server/refresh.ts` | Fetches the series you follow again, for their new issues |
+| `server/recommendations.ts` | Which recommended series you removed |
 | `server/backup.ts` | The export, and restoring it |
 | `server/covers.ts` | Downloads each cover once, then serves it from the database |
 | `server/log.ts` | Your reading log, and what each change to it does to a series |
