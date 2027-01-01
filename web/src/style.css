@@ -409,9 +409,9 @@ summary { cursor: pointer; font-weight: 550; }
 .picks h2 { display: flex; align-items: center; gap: 12px; min-height: 56px; }
 .picks h2 .wordmark { font-size: 24px; text-align: left; }
 .picks h2 .mark { max-width: 150px; }
-.house.chosen { flex-direction: row; justify-content: flex-start; min-height: 64px; gap: 14px; }
+/* The open publisher's logo sits in the middle, and tapping it again closes it. */
+.house.chosen { justify-content: center; min-width: 140px; min-height: 64px; margin-inline: auto; }
 .house.chosen > .mark, .house.chosen > .wordmark { margin: 0; }
-.house.chosen svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--dim); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transform: rotate(180deg); }
 .picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; margin-top: 12px; }
 .pick .art { position: relative; display: block; margin-bottom: 8px; }
 .pick .art .cover { margin: 0; }
