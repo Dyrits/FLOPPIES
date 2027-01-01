@@ -105,7 +105,10 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .shelf > .bar { flex-wrap: nowrap; margin: 20px -24px 6px; padding: 4px 24px; }
 /* The button's room is kept while there is no button, so a long name wraps the same way open or folded. */
 .shelf > .bar h2 { display: flex; align-items: center; min-width: 0; max-width: calc(100% - 54px); min-height: 38px; gap: 8px; }
-.shelf > .bar .act { flex: none; margin-block: -4px; }
+/* The button that folds a row is drawn small, to sit level with the name, and still takes a finger: its reach goes past the circle. */
+.shelf > .bar .act { flex: none; position: relative; width: 34px; height: 34px; min-height: 34px; margin-block: 0; }
+.shelf > .bar .act::after { content: ''; position: absolute; inset: -7px; }
+.shelf > .bar .act svg { width: 20px; height: 20px; }
 /* The covers start at the same height on one line and laid out, and that line has room for a cover to lift. */
 .shelf > .grid { margin-top: 10px; }
 .shelf h2 { margin: 0; }
@@ -436,13 +439,16 @@ summary { cursor: pointer; font-weight: 550; }
 /* A logo has its own line, above the name and the count. The button that folds the row stays level with the name. */
 .picks h2, .picks .shelf > .bar h2 { display: grid; grid-template-columns: auto 1fr; align-content: end; align-items: baseline; justify-items: start; gap: 6px 8px; }
 .picks h2 .mark { grid-column: 1 / -1; }
-.picks .shelf > .bar .act { align-self: flex-end; margin-bottom: -11px; }
+.picks .shelf > .bar .act { align-self: flex-end; margin-bottom: -5px; }
 .picks.more { border-top: 1px solid var(--line); margin-top: 44px; padding-top: 10px; }
 .picks .shelf { margin-top: 0; }
 /* Names sit at the foot of their line here, so the bar leaves the room below that the shelves get from centring theirs. */
 .picks .shelf > .bar { margin-block: -4px 0; padding-bottom: 12px; }
 .picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; margin-top: 12px; }
 .picks .shelf > .grid { margin-top: 10px; }
+/* Stuck at the top, an open heading keeps covers a little further off. It takes that room from the space below it, so nothing moves. */
+.shelf.open > .bar { padding-bottom: 10px; margin-bottom: -6px; }
+.picks .shelf.open > .bar { padding-bottom: 18px; margin-bottom: -6px; }
 .picks .rail { gap: 14px; }
 .picks .rail > * { width: 130px; }
 .pick .art { position: relative; display: block; margin-bottom: 8px; }
