@@ -109,9 +109,8 @@ export function Shelf<T extends { id: string | number }>({ items, status, tile, 
   );
 }
 /** One row of a library. It scrolls sideways until "See all" lays everything out, and only offers that when something is out of sight. */
-export function Row({ title, lead, count, all, children }: { title: string; lead?: ReactNode; count: number; /** Laid out in full, with nothing to press. */ all?: boolean; children: ReactNode | ((open: boolean) => ReactNode) }) {
-  const [chosen, setOpen] = useState(false);
-  const open = all || chosen;
+function Row({ title, count, children }: { title: string; count: number; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
   const [cut, setCut] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -122,9 +121,9 @@ export function Row({ title, lead, count, all, children }: { title: string; lead
   }, [open, count]);
   return (
     <section className="shelf">
-      <div className="bar">{lead}<h2>{title} <span className="dim">{count}</span></h2>
-        {!all && (open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${title}`} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'See all'}</button>}</div>
-      <div ref={box} className={open ? 'grid' : 'rail'}>{typeof children === 'function' ? children(open) : children}</div>
+      <div className="bar"><h2>{title} <span className="dim">{count}</span></h2>
+        {(open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${title}`} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'See all'}</button>}</div>
+      <div ref={box} className={open ? 'grid' : 'rail'}>{children}</div>
     </section>
   );
 }

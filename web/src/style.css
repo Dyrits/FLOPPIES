@@ -67,6 +67,9 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .new.loading { min-height: 366px; }
 .bar.library { margin: 0; flex-wrap: nowrap; align-items: flex-end; }
 .library .act { flex: none; }
+.bar.library .lede { font-size: 16px; margin-top: 4px; }
+/* The rows sit under "Shelves". */
+.bar.library ~ .shelf h2 { font-size: 20px; }
 .shelf > .bar { margin-bottom: 12px; }
 .shelf > .grid { margin-top: 4px; }
 .shelf h2 { margin: 0; }
@@ -207,13 +210,22 @@ summary { cursor: pointer; font-weight: 550; }
 .more summary::-webkit-details-marker { display: none; }
 
 /* ---- timeline */
-.bar.first { margin: 0 0 18px; }
 /* The logos are the buttons: no frame, and only the chosen one is in colour. */
 .publishers { gap: 16px; }
 .publishers button { display: flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; border: 0; border-radius: 6px; background: none; padding: 0; }
 .publishers img { display: block; opacity: 0.45; filter: grayscale(1); transition: opacity 0.15s, filter 0.15s; }
 .publishers button:hover img { opacity: 0.85; filter: grayscale(0.2); }
 .publishers [aria-pressed='true'] img { opacity: 1; filter: none; }
+.publishers { gap: 28px; margin-bottom: 4px; }
+.publishers img { width: auto; height: 42px; }
+.publishers .marvel img { height: 36px; }
+/* On a phone they share the width. */
+@media (max-width: 720px) {
+  .publishers.pills { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .publishers button { min-height: 68px; }
+  .publishers img { height: 54px; }
+  .publishers .marvel img { height: 44px; }
+}
 .growing { display: flex; justify-content: center; margin: 72px 0; }
 .growing.marvel { color: #ed1d24; }
 .growing.dc { color: #027fc1; }
@@ -373,31 +385,45 @@ summary { cursor: pointer; font-weight: 550; }
 .stories button:hover b { text-decoration: underline; text-underline-offset: 3px; }
 .stories .dim { font-size: 14px; }
 @media (max-width: 720px) { .parts { grid-template-columns: 1fr; } .parts > div:empty { display: none; } .parts .after { text-align: left; } }
-/* Recommendations: a row of covers for each publisher */
-.badges { display: flex; gap: 8px; overflow-x: auto; margin: 12px -24px 0; padding: 4px 24px; }
-.badges button { flex: none; border: 0; background: none; padding: 0; border-radius: 12px; }
-.badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--soft); font: 600 15px Fredoka, sans-serif; }
-.badge[style] { color: #fff; }
-.picks { scroll-margin-top: 130px; }
-@media (max-width: 720px) { .picks { scroll-margin-top: 12px; } .badges { margin-inline: -16px; padding-inline: 16px; } }
-.picks .shelf > .bar { flex-wrap: nowrap; justify-content: flex-start; gap: 10px; }
-.picks .badge { width: 30px; height: 30px; border-radius: 9px; font-size: 13px; }
-.picks .bar .link { margin-left: auto; flex: none; }
-.picks .rail { gap: 14px; }
-.picks .rail > * { width: 130px; }
-.picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; }
+/* A page's name is on its tab. The heading is still there for a screen reader. */
+.heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.heard + .lede, h1.heard + * { margin-top: 0; }
+/* Recommendations: the publishers' logos, then the covers of the one you open */
+.sorting { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 12px; }
+.sorting p { margin: 0; font-size: 15px; }
+.houses { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 22px; }
+.house { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-height: 92px; border: 0; border-radius: 14px; background: none; padding: 8px 4px; }
+.house:hover { background: var(--soft); }
+.house > .mark, .house > .wordmark { margin-block: auto; }
+.mark { display: block; height: 48px; max-width: 100%; object-fit: contain; }
+.mark.ink { background: var(--ink); mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
+:root[data-theme='dark'] .mark.rim { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .mark.rim { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); } }
+.wordmark { font: 600 15px/1.15 Fredoka, sans-serif; text-align: center; }
+/* The publishers grouped together stand apart from those with a logo of their own. */
+.houses.others { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 0; margin-top: 28px; padding: 12px 0; border-top: 3px solid var(--line); border-radius: 0 0 18px 18px; background: var(--soft); }
+.others .house { min-height: 64px; width: 100%; }
+.others .wordmark { font-size: 20px; }
+.others p { margin: 0; text-align: center; padding-inline: 12px; }
+.picks { margin-top: 22px; }
+.picks h2 { display: flex; align-items: center; gap: 12px; min-height: 56px; }
+.picks h2 .wordmark { font-size: 24px; text-align: left; }
+.picks h2 .mark { max-width: 150px; }
+.house.chosen { flex-direction: row; justify-content: flex-start; min-height: 64px; gap: 14px; }
+.house.chosen > .mark, .house.chosen > .wordmark { margin: 0; }
+.house.chosen svg { flex: none; width: 20px; height: 20px; fill: none; stroke: var(--dim); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; transform: rotate(180deg); }
+.picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; margin-top: 12px; }
 .pick .art { position: relative; display: block; margin-bottom: 8px; }
 .pick .art .cover { margin: 0; }
 .pick b { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .score { position: absolute; right: 5px; bottom: 5px; padding: 1px 8px; border-radius: 999px; background: #fff; color: #111; font-size: 12px; font-weight: 700; line-height: 1.7; transition: transform 0.18s; }
 .pick:hover .score { transform: translateY(-4px); }
-.about { display: grid; grid-template-columns: minmax(0, 220px) minmax(0, 1fr); gap: 24px; align-items: start; }
-.about h2 { padding-right: 34px; margin-bottom: 8px; }
-.about p { margin: 0 0 10px; }
-dialog:has(.about) { width: min(620px, calc(100vw - 24px)); }
+.why { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 18px 0; padding: 10px 16px; border-radius: 14px; background: var(--soft); }
+.why p { margin: 0; min-width: 0; }
+.why .act { flex: none; }
+.why [aria-pressed='true'] svg { fill: #f2b705; stroke: #f2b705; }
 @media (max-width: 500px) {
-  .picks .rail > * { width: 106px; }
+  .houses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .picks .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
   .picks .cover.blank { font-size: 14px; padding: 7px; }
-  .about { grid-template-columns: minmax(0, 120px) minmax(0, 1fr); gap: 16px; }
 }

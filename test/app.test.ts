@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import type { ShelfSeries } from '../server/contract.ts';
 import { COVERS, RECOMMENDATIONS } from '../server/recommendations-data.ts';
 import { createCovers } from '../server/covers.ts';
+import { createRecommendations } from '../server/recommendations.ts';
 import { cleanDate } from '../server/gcd.ts';
 import { isCollection, rank } from '../server/ranking.ts';
 import { CLOUDFLARE, PASSWORD, startApp } from './fake.ts';
@@ -308,4 +310,34 @@ test('the recommendations name each series once, and their covers stay under the
   assert.equal(new Set(RECOMMENDATIONS.map((g) => g.publisher)).size, RECOMMENDATIONS.length);
   for (const [id, , , , , , , path] of all) if (path !== null) assert.ok(new URL(COVERS + encodeURI(path)).href.startsWith(COVERS), id);
   assert.equal((await box.call('GET', '/covers/recommendation?id=nobody/nothing')).status, 404);
+});
+
+test('a recommended series leads to that series only where the database has it for sure', async () => {
+  const found = (id: number, name: string, year: number, publisher: string, count = 6) => ({ id, gcdId: null, name, year, yearEnd: null, publisher, language: 'en', count });
+  let asked = 0;
+  let list = [found(1, 'Saga of the Swamp', 2012, 'Image'), found(2, 'Saga', 2012, 'Panini'), found(3, 'Saga', 2012, 'Image'), found(4, 'Saga', 1990, 'Image')];
+  const notes = new Map<string, string>();
+  const state = { note: (key: string) => notes.get(key) ?? null, notes: () => notes, db: { prepare: (sql: string) => ({ run: (key: string, value: string) => { if (sql.startsWith('INSERT')) notes.set(key, value); else notes.delete(key); } }) } };
+  const recommendations = createRecommendations(state as unknown as Parameters<typeof createRecommendations>[0], { named: async () => { asked++; return list; } }, () => []);
+  assert.deepEqual(await recommendations.series('image-comics/saga'), { series: 3, title: 'Saga' });
+  const before = asked;
+  assert.deepEqual(await recommendations.series('image-comics/saga'), { series: 3, title: 'Saga' });
+  assert.equal(asked, before);
+  list = [found(1, 'Saga of the Swamp', 2012, 'Image')];
+  notes.clear();
+  assert.deepEqual(await recommendations.series('image-comics/saga'), { series: null, title: 'Saga' });
+  await assert.rejects(recommendations.series('nobody/nothing'), { status: 404 });
+  assert.equal((await box.call('GET', '/api/recommendations/series?id=nobody/nothing')).status, 404);
+});
+
+test('a recommendation counts as read when that series is finished in your library, and a dropped one as neither', () => {
+  const owned = (id: number, name: string, year: number, publisher: string, done: number, skipped: number, hold: 'wrapped' | 'dropped' | null = null) =>
+    ({ id, name, year, publisher, done, skipped, total: 10, hold }) as unknown as ShelfSeries;
+  const state = { note: () => null, notes: () => new Map<string, string>(), db: {} };
+  const standing = (...shelf: ShelfSeries[]) => createRecommendations(state as unknown as Parameters<typeof createRecommendations>[0], { named: async () => [] }, () => shelf).standing();
+  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 9, 1)), { read: ['image-comics/saga'], dropped: [] });
+  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 4, 0, 'wrapped')), { read: ['image-comics/saga'], dropped: [] });
+  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 4, 0)), { read: [], dropped: [] });
+  assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 4, 0, 'dropped')), { read: [], dropped: ['image-comics/saga'] });
+  assert.deepEqual(standing(owned(1, 'Saga', 1995, 'Image', 10, 0), owned(2, 'Saga', 2012, 'Panini', 10, 0)), { read: [], dropped: [] });
 });

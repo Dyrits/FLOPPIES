@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, Redirect, useParams } from 'wouter';
 import { call, type Details, format, type Issue, named, num, plural, type Series, seriesStatus, type ShelfSeries, STATUS, useApi, write } from './api.ts';
+import { Recommended } from './recommendations.tsx';
 import { Cover, Icon, IconButton, issueCover, Modal, Shelf, StatusButtons, useGuard, useReads, useShared, Wait, wrappable } from './ui.tsx';
 
 const titled = (s: { name: string; year: number | null }) => (s.year ? `${s.name} (${s.year})` : s.name);
@@ -27,7 +28,8 @@ export function Library() {
           {next && <span className="row status"><IconButton icon="check" label={`Mark ${named(s.name, s.nextNumber!)} read`} onClick={() => mark([next], `${named(s.name, s.nextNumber!)} marked read`)} />
             <IconButton icon="skip" label={`Skip ${named(s.name, s.nextNumber!)}`} onClick={() => skip(next, true, `${named(s.name, s.nextNumber!)} skipped`)} /></span>}</div>;
       }}>
-        <h1>Library</h1>
+        <h1 className="heard">Library</h1>
+        <h2>Shelves</h2>
         <p className="lede">{plural(data.reduce((n, s) => n + s.done, 0), 'issue')} read across {data.length} series.</p>
       </Shelf>
     </>
@@ -58,7 +60,7 @@ export function SeriesPage() {
   const [busy, setBusy] = useState(false);
   if (!series) return <Wait error={error}>Getting every issue. A long run can take a few seconds.</Wait>;
   // The series moved to Metron's copy of it.
-  if (series.id !== Number(id)) return <Redirect to={`/series/${series.id}`} replace />;
+  if (series.id !== Number(id)) return <Redirect to={`/series/${series.id}${location.search}`} replace />;
   const { issues } = series;
   const done = issues.filter((i) => i.reads).length;
   const skipped = issues.filter((i) => i.skipped && !i.reads).length;
@@ -87,6 +89,7 @@ export function SeriesPage() {
               : <IconButton icon="plus" label="Add to library" onClick={() => patch({ inLibrary: true })} />}
           </div></div>
       </header>
+      <Recommended />
       {series.description && <p className="about">{series.description}</p>}
       <div className="bar"><div className="row">
         <button className="button" aria-pressed={hideRead} onClick={() => setHideRead(!hideRead)}>{hideRead ? 'Show all' : 'Hide read'}</button>

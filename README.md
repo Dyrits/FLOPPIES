@@ -55,7 +55,7 @@ The Marvel and DC orders come from `server/timeline-data.ts`, made by `scripts/t
 
 ## Recommendations
 
-Top rated series from publishers other than Marvel, DC and Valiant, since 2000, as rows of covers, one for each publisher. Publishers with only a few share the last row. A cover opens what is known about the series: its score from critics leads to its reviews on Comic Book Roundup, the magnifier looks it up, and the bin takes it off your list. *Series you removed*, at the end, puts one back. The list is `server/recommendations-data.ts`, as it stood on 31 December 2026. Its covers are Comic Book Roundup's: each is downloaded the first time it shows and kept in the database. Only what you removed is in your export.
+Top rated series from publishers other than Marvel, DC and Valiant, since 2000. The tab opens on the publishers' logos, with those that have only one or two series grouped underneath; a logo shows that publisher's covers, best first. The three buttons show every series, those left to read or those you finished, and the find field looks through every publisher. A cover opens the series: the first time, the comics database is asked which one it is, and where it can't tell for sure you get the search instead. There, the score from critics leads to its reviews on Comic Book Roundup, and the star takes it off your list. *Series you removed*, at the end of the tab, puts one back. The list is `server/recommendations-data.ts`, as it stood on 31 December 2026. Its covers are Comic Book Roundup's, and so are the publishers' logos in `web/src/logos/publishers`: a cover is downloaded the first time it shows and kept in the database. Only what you removed is in your export.
 
 ## Where comics come from
 
@@ -78,7 +78,7 @@ Series you added before you had Metron move to Metron's copy the next time they 
 | `server/timeline.ts` | The timeline, put together from `server/timeline/`: finds its issues in your log, what comes next, your own entries |
 | `server/people.ts` | Characters, writers and artists of what you read, for the stats |
 | `server/refresh.ts` | Fetches the series you follow again, for their new issues |
-| `server/recommendations.ts` | Which recommended series you removed |
+| `server/recommendations.ts` | Which recommended series you removed or finished, and which series each one is |
 | `server/recommendations-data.ts` | The recommended series, their scores and covers |
 | `server/backup.ts` | The export, and restoring it |
 | `server/covers.ts` | Downloads each cover once, then serves it from the database |
