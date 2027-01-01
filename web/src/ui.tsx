@@ -180,6 +180,8 @@ const ICONS = {
   next: <path d="M9.5 5.5L16 12l-6.5 6.5" />,
   unfold: <path d="M6 9l6 6 6-6" />,
   fold: <path d="M6 15l6-6 6 6" />,
+  earlier: <path d="M11.5 6l-6 6 6 6M18.5 6l-6 6 6 6" />,
+  later: <path d="M5.5 6l6 6-6 6M12.5 6l6 6-6 6" />,
   skip: <><path className="solid" d="M5.5 6v12l9-6z" /><path d="M18 6v12" /></>,
   edit: <path d="M5 19l1-4.5L16.500 4l3.500 3.500L9.500 18z" />,
   plus: <path d="M12 5v14M5 12h14" />,

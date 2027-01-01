@@ -60,8 +60,8 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 /* --under is the height of the header where it stays on the screen. */
 :root { --under: 65px; }
 .shelf { margin-top: 34px; scroll-margin-top: var(--under); }
-/* An open row keeps its heading, and the button that folds it, in sight. */
-.shelf.open > .bar { position: sticky; top: var(--under); z-index: 4; flex-wrap: nowrap; background: var(--bg); margin-inline: -24px; padding: 4px 24px; }
+/* An open row keeps its heading, and the button that folds it, in sight. The heading takes the same room open or folded, so nothing moves. */
+.shelf.open > .bar { position: sticky; top: var(--under); z-index: 4; background: var(--bg); }
 /* The last place of a row that holds more: shaped like a cover. */
 .rest { display: grid; place-items: center; align-self: start; aspect-ratio: 0.658; width: 100%; border: 0; border-radius: 10px; background: var(--soft); transition: transform 0.18s; }
 .rest svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -71,16 +71,19 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .new h2 .dim { font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
 .new > .bar { margin: 0 0 12px; }
 /* As high as with covers, so the library below doesn't move when they arrive. */
-.new.loading { min-height: 366px; }
+.new.loading { min-height: 393px; }
 .bar.library { margin: 0; flex-wrap: nowrap; align-items: flex-end; }
 .library .act { flex: none; }
 .bar.library .lede { font-size: 16px; margin-top: 4px; }
 /* The rows sit under "Shelves". */
 .bar.library ~ .shelf h2 { font-size: 20px; }
-.shelf > .bar { margin-bottom: 12px; }
+.shelf > .bar { flex-wrap: nowrap; margin: 20px -24px 6px; padding: 4px 24px; }
+/* The button's room is kept while there is no button, so a long name wraps the same way open or folded. */
+.shelf > .bar h2 { display: flex; align-items: center; min-width: 0; max-width: calc(100% - 54px); min-height: 38px; gap: 8px; }
+.shelf > .bar .act { flex: none; margin-block: -4px; }
 .shelf > .grid { margin-top: 4px; }
 .shelf h2 { margin: 0; }
-.shelf h2 .dim { font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
+.shelf h2 .dim, .picks h2 .dim { flex: none; font: 500 16px 'Geist Variable', system-ui, sans-serif; margin-left: 4px; }
 .tile { display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-decoration: none; line-height: 1.3; }
 .tile .cover { margin-bottom: 8px; transition: transform 0.18s; }
 .tile > a { text-decoration: none; }
@@ -184,7 +187,7 @@ summary { cursor: pointer; font-weight: 550; }
   nav a[aria-current] span { max-width: 11em; margin-left: 8px; }
   .top { position: static; }
   :root { --under: 0px; }
-  .shelf.open > .bar { margin-inline: -16px; padding-inline: 16px; }
+  .shelf > .bar { margin-inline: -16px; padding-inline: 16px; }
   .rail { margin: 0 -16px; padding-inline: 16px; }
   .grid { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); gap: 22px 14px; }
   .grid.issues { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 18px 12px; }
@@ -341,6 +344,7 @@ summary { cursor: pointer; font-weight: 550; }
 
 @media (max-width: 720px) {
   .new { margin-top: 0; }
+  .new.loading { min-height: 427px; }
   .hero.upnext, .hero.upnext.wide { grid-template-columns: 104px minmax(0, 1fr); gap: 18px; padding: 18px; }
   .hero.upnext > div { display: grid; align-content: start; gap: 8px; }
   .hero.upnext > div > * { grid-column: auto; }
@@ -402,11 +406,11 @@ summary { cursor: pointer; font-weight: 550; }
 .wordmark { font: 600 15px/1.15 Fredoka, sans-serif; text-align: center; }
 .mark.dots { width: 48px; fill: var(--ink); }
 .picks { margin-top: 22px; }
-.picks h2 { display: flex; align-items: center; gap: 12px; min-height: 56px; }
-.picks h2 .wordmark { font-size: 22px; text-align: left; }
-.picks h2 .mark { max-width: 150px; }
+/* A publisher's heading: its logo, its name, and the count as on the shelves. */
+.picks h2 { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 20px; }
+.picks h2 .mark { flex: none; max-width: 120px; height: 44px; }
 .picks .shelf { margin-top: 0; }
-.picks .shelf > .bar { margin: 0 0 2px; }
+.picks .shelf > .bar { margin-block: -4px -2px; }
 .picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; margin-top: 12px; }
 .picks .shelf > .grid { margin-top: 4px; }
 .pick .art { position: relative; display: block; margin-bottom: 8px; }
@@ -421,4 +425,6 @@ summary { cursor: pointer; font-weight: 550; }
 @media (max-width: 500px) {
   .picks .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
   .picks .cover.blank { font-size: 14px; padding: 7px; }
+  .picks h2 .mark { max-width: 88px; height: 40px; }
+  .picks h2 .mark.dots { width: 40px; }
 }
