@@ -379,47 +379,27 @@ summary { cursor: pointer; font-weight: 550; }
 /* A page's name is on its tab. The heading is still there for a screen reader. */
 .heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .heard + .lede, h1.heard + * { margin-top: 0; }
-/* Recommendations: the publishers' logos, then the covers of the one you open */
+/* Recommendations: a row of covers for each publisher, headed by its logo */
 .sorting { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin-top: 12px; }
 /* The count reads like the Timeline's count of stories. */
 .sorting p { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.2; }
 @media (max-width: 420px) { .sorting p { font-size: 18px; } }
-.houses { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; margin-top: 22px; }
-.house { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 6px; min-height: 92px; border: 0; border-radius: 14px; background: none; padding: 8px 4px; }
-.house:hover { background: var(--soft); }
-.house > .mark, .house > .wordmark { margin-block: auto; }
 .mark { display: block; height: 48px; max-width: 100%; object-fit: contain; }
 .mark.ink { background: var(--ink); mask-size: contain; mask-repeat: no-repeat; mask-position: center; -webkit-mask-size: contain; -webkit-mask-repeat: no-repeat; -webkit-mask-position: center; }
 :root[data-theme='dark'] .mark.rim { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .mark.rim { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); } }
 .wordmark { font: 600 15px/1.15 Fredoka, sans-serif; text-align: center; }
 .mark.dots { width: 48px; fill: var(--ink); }
-.picks .grouped { margin: 4px 0 0; text-align: center; font-size: 15px; }
 .picks { margin-top: 22px; }
 .picks h2 { display: flex; align-items: center; gap: 12px; min-height: 56px; }
-.picks h2 .wordmark { font-size: 24px; text-align: left; }
+.picks h2 .wordmark { font-size: 22px; text-align: left; }
 .picks h2 .mark { max-width: 150px; }
-/* The open publisher's logo, large in the middle: tapping it or its arrow folds it back. Its neighbors wait, faded, on each side. */
-.carousel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr) minmax(0, 1fr); align-items: start; gap: 8px; max-width: 560px; margin-inline: auto; }
-.picks .carousel h2 { grid-column: 2; grid-row: 1; justify-content: center; min-height: 0; margin: 0; }
-.carousel .house { justify-content: center; gap: 4px; min-width: 0; min-height: 0; padding: 4px; }
-.carousel .house > .mark, .carousel .house > .wordmark { margin: 0; }
-.house.chosen { width: 100%; }
-.picks .carousel .chosen .mark { height: 64px; max-width: 100%; }
-.picks .carousel .chosen .wordmark { display: flex; align-items: center; min-height: 64px; font-size: 22px; text-align: center; }
-.house.chosen .fold { width: 72px; max-width: 100%; height: 24px; fill: none; stroke: var(--dim); stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
-.house.side { grid-row: 1; height: 72px; opacity: 0.45; filter: grayscale(1); }
-/* Sideways swipes move between publishers; the browser keeps scrolling and zooming. */
-.picks.open { touch-action: pan-y pinch-zoom; }
-/* A tap leaves a phone's "hover" behind, so only a mouse gets one. */
-.carousel .house:hover { background: none; }
-.house.side:focus-visible { opacity: 0.8; }
-@media (hover: hover) { .house.side:hover { opacity: 0.8; } }
-.house.side.before { grid-column: 1; }
-.house.side.after { grid-column: 3; }
-.side .mark { height: 32px; }
-.side .wordmark { font-size: 13px; }
+.picks .shelf { margin-top: 0; }
+.picks .shelf > .bar { margin: 0 0 2px; }
+.picks .rail { gap: 14px; }
+.picks .rail > * { width: 130px; }
 .picks .grid { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 20px 14px; margin-top: 12px; }
+.picks .shelf > .grid { margin-top: 4px; }
 .pick .art { position: relative; display: block; margin-bottom: 8px; }
 .pick .art .cover { margin: 0; }
 .pick b { font-size: 14px; font-weight: 600; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -430,7 +410,7 @@ summary { cursor: pointer; font-weight: 550; }
 .why .act { flex: none; }
 .why [aria-pressed='true'] svg { fill: #f2b705; stroke: #f2b705; }
 @media (max-width: 500px) {
-  .houses { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .picks .rail > * { width: 106px; }
   .picks .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; }
   .picks .cover.blank { font-size: 14px; padding: 7px; }
 }

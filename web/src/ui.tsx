@@ -107,14 +107,18 @@ export function Shelf<T extends { id: string | number }>({ items, status, tile, 
     <>
       <div className="bar library"><div>{children}</div>
         <button className="button act" aria-label={hint} title={hint} onClick={() => setSort(next)}><Icon name={icon} /></button></div>
-      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} count={row.length}>
+      {ORDER.map((s) => { const row = list.filter((i) => status(i) === s); return row.length > 0 && <Row key={s} title={STATUS[s]} label={STATUS[s]} count={row.length}>
         {row.map((i) => <div key={i.id} className="cell">{tile(i)}</div>)}</Row>; })}
     </>
   );
 }
-/** One row of a library. It scrolls sideways until "See all" lays everything out, and only offers that when something is out of sight. */
-function Row({ title, count, children }: { title: string; count: number; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+/** One row of covers. It scrolls sideways until "See all" lays everything out, and only offers that when something is out of sight. */
+export function Row({ title, label, count, opened = false, onOpen, children }: {
+  title: ReactNode; /** The title in words, for the button's name. */ label: string; count: number;
+  /** Laid out from the start, as it was when you left. */ opened?: boolean; onOpen?: (open: boolean) => void;
+  /** A long row can hold back some of its covers until it is laid out. */ children: ReactNode | ((open: boolean) => ReactNode);
+}) {
+  const [open, setOpen] = useState(opened);
   const [cut, setCut] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -126,8 +130,8 @@ function Row({ title, count, children }: { title: string; count: number; childre
   return (
     <section className="shelf">
       <div className="bar"><h2>{title} <span className="dim">{count}</span></h2>
-        {(open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${title}`} onClick={() => setOpen(!open)}>{open ? 'Show less' : 'See all'}</button>}</div>
-      <div ref={box} className={open ? 'grid' : 'rail'}>{children}</div>
+        {(open || cut) && <button className="link" aria-expanded={open} aria-label={`${open ? 'Show less' : 'See all'}: ${label}`} onClick={() => { setOpen(!open); onOpen?.(!open); }}>{open ? 'Show less' : 'See all'}</button>}</div>
+      <div ref={box} className={open ? 'grid' : 'rail'}>{typeof children === 'function' ? children(open) : children}</div>
     </section>
   );
 }
