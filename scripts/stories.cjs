@@ -1,6 +1,12 @@
 // Long runs told apart by their named stories. For each entry: [id ('' keeps the entry's own), title, issues as "part:numbers" of that entry, about, how].
 // An empty `about` or `how` keeps what the entry said. Every issue has to be in exactly one story, or the script stops.
 const SPLIT={
+'marvel-av1':[
+ ['','Avengers, Avengers World / Everything Dies','0:1-3 1:1-6 0:4-6','','The premise of the whole saga is in New Avengers #1–3.'],
+ ['av1w','Avengers, The Last White Event / Prelude to Infinity','1:7-13 0:7 1:14-17','The Avengers face signs that something much bigger is coming.','Read Avengers World / Everything Dies first. Stop before Infinity #1.']],
+'marvel-av2':[
+ ['','Avengers, Adapt or Die / Other Worlds','0:24 1:13-15 0:25-28 1:16-17','','Read Infinity first.'],
+ ['av2i','Avengers, Infinite Avengers / A Perfect World','0:29-34 1:18-23','Some of the Avengers are sent far from home, while the others face what their choices cost.','Read Adapt or Die / Other Worlds first. Original Sin (#1–8) runs alongside Avengers #29–34. New Avengers Annual #1 and Avengers #34.1 and #34.2 are side stories, so pause here for them.']],
 'marvel-alias':[
  ['','Alias, Alias Investigations / B Level','0:1-10','','Easy to start here. Close in mood to Bendis’s Daredevil.'],
  ['alias2','Alias, Rebecca, Please Come Home / The Underneath','0:11-21','Jessica looks for two missing girls, and one of them is a young Spider-Woman.','Read B Level first.'],
@@ -118,11 +124,13 @@ const SPLIT={
  ['','Guardians of the Galaxy, Legacy / War of Kings','0:1-19'],
  ['gotg08b','Guardians of the Galaxy, Realm of Kings','0:20-25','The team deals with its losses, and with what came through the hole in space.','Read War of Kings first. Leads into The Thanos Imperative.']],
 'marvel-bnd':[
- ['','Amazing Spider-Man, Brand New Day / Kraven’s First Hunt','0:546-567'],
+ ['','Amazing Spider-Man, Brand New Day','0:546-558'],
+ ['bndp','Amazing Spider-Man, Paparazzi / Kraven’s First Hunt','0:559-567','Peter turns to celebrity photography, and someone from Kraven’s family arrives in New York.','Read Brand New Day first.'],
  ['bndb','Amazing Spider-Man, New Ways to Die / Death and Dating','0:568-583','Norman Osborn comes to town, and Harry’s engagement goes wrong.','New Ways to Die is #568–573.'],
  ['bndc','Amazing Spider-Man, Election Day / American Son','0:584-599','New York votes, and the Osborn family settles accounts.','Runs through Dark Reign. American Son is #595–599.'],
  ['bndd','Amazing Spider-Man, Red-Headed Stranger / Return of the Black Cat','0:600-611','Mary Jane is back, and so is the Black Cat.','#600 is a long anniversary issue.'],
- ['bnde','Amazing Spider-Man, The Gauntlet','0:612-633','One old enemy after another, each more dangerous than Peter remembers.','The high point of this era. Leads straight into Grim Hunt.'],
+ ['bnde','Amazing Spider-Man, The Gauntlet (Electro to Mysterio)','0:612-621','Electro, Sandman, the Rhino and Mysterio come at Peter one after the other, each more dangerous than he remembers.','The first half of The Gauntlet, the high point of this era.'],
+ ['bnde2','Amazing Spider-Man, The Gauntlet (Vulture to Lizard)','0:622-633','The Vulture, Morbius, the Juggernaut and the Lizard take their turn.','Read the first half of The Gauntlet first. Leads straight into Grim Hunt.'],
  ['bndf','Amazing Spider-Man, Grim Hunt / One Moment in Time / Origin of the Species','0:634-647','A family of hunters wants a spider, and Peter faces an old choice.','Read The Gauntlet first. Leads straight into Big Time.']],
 'marvel-bna3':[
  ['','New Avengers, Dark Reign','0:48-54','The team works in hiding while its enemies hold the power.',' '],
@@ -149,8 +157,9 @@ const SPLIT={
  ['slottc','Amazing Spider-Man, Trouble on the Horizon / Ends of the Earth','0:678-687','Doctor Octopus has a last plan, and it covers the whole planet.','Ends of the Earth is #682–687.'],
  ['slottd','Amazing Spider-Man, No Turning Back / Danger Zone','0:688-697','The Lizard returns, and two Hobgoblins want the same job.','Leads straight into The Superior Spider-Man.']],
 'marvel-loki':[
- ['','Loki, Journey into Mystery','0:622-641','','Best after Thor (2007) and Siege (2010).'],
- ['lokib','Loki, Everything Burns','1:18 0:642 1:19 0:643 1:20 0:644 1:21 0:645','Every trick that Loki ever played catches up with him and his brother.','Read Journey into Mystery first. The two series take turns.']],
+ ['','Loki, Fear Itself / Fear Itself Fallout','0:622-631','','Best after Thor (2007) and Siege (2010). #622–626 tie into Fear Itself.'],
+ ['lokit','Loki, The Terrorism Myth / The Manchester Gods','0:632-641','Loki takes on a threat made of fear, then a war in another world.','Read Fear Itself / Fear Itself Fallout first.'],
+ ['lokib','Loki, Everything Burns','1:18 0:642 1:19 0:643 1:20 0:644 1:21 0:645','Every trick that Loki ever played catches up with him and his brother.','Read The Terrorism Myth / The Manchester Gods first. The two series take turns.']],
 'marvel-miles1':[
  ['','Miles Morales: Ultimate Spider-Man, Who Is Miles Morales?','0:4 1:1-12','',' '],
  ['spmen','Spider-Men','2:1-5','Miles meets the Peter Parker of 616.','Read Miles’s first stories before it.']],
@@ -274,12 +283,12 @@ const SPLIT={
  ['noc2','Detective Comics, Gotham Nocturne: Act II / Intermezzo','0:1071-1080','Batman has lost the city, and perhaps himself.','Read Act I first.'],
  ['noc3','Detective Comics, Gotham Nocturne: Act III','0:1081-1089','Batman comes back to take Gotham from the Orghams.','The ending, so read Act II first.']]};
 // One story, or two or three that belong together: only the title changes.
-const NAME={
+const NAME={'marvel-siege':'Siege (2015)','marvel-oml':'Old Man Logan (2015)','marvel-ph15':'Planet Hulk (2015)',
 'marvel-mksm':'Marvel Knights Spider-Man, Down Among the Dead Men / Venomous / The Last Stand',
 'marvel-ddbru':'Daredevil, The Devil in Cell Block D / The Devil Takes a Ride','marvel-ddbru2':'Daredevil, To the Devil, His Due / Without Fear','marvel-ddbru3':'Daredevil, Cruel and Unusual / Lady Bullseye / Return of the King','marvel-bna2':'New Avengers, The Trust / Secret Invasion',
 'marvel-ults':'Ultimate Comics: The Ultimates, The Republic Is Burning / Two Cities, Two Worlds','marvel-ults2':'Ultimate Comics: The Ultimates, United We Stand / Reconstruction','marvel-ults3':'Ultimate Comics: The Ultimates, Disassembled',
 'marvel-rem1':'Captain America, Castaway in Dimension Z','marvel-cap':'Captain America, Loose Nuke / The Iron Nail / The Tomorrow Soldier','marvel-thor':'Thor: God of Thunder, The God Butcher / Godbomb','marvel-thor12':'Thor: God of Thunder, The Accursed / The Last Days of Midgard','marvel-anxm':'All-New X-Men, Yesterday’s X-Men / Here to Stay / Out of Their Depth',
-'marvel-miles2':'Miles Morales: Ultimate Spider-Man, Divided We Fall / Venom War / Spider-Man No More','marvel-av1':'Avengers, Avengers World / Everything Dies','marvel-av1b':'Avengers, Infinity','marvel-av2':'Avengers, Adapt or Die / A Perfect World','marvel-av3':'Avengers, Time Runs Out',
+'marvel-miles2':'Miles Morales: Ultimate Spider-Man, Divided We Fall / Venom War / Spider-Man No More','marvel-av1b':'Avengers, Infinity','marvel-av3':'Avengers, Time Runs Out',
 'marvel-s99a':'Spider-Man 2099, Out of Time / Spider-Verse','marvel-thor14':'Thor, The Goddess of Thunder / Who Holds the Hammer?','marvel-whisper':'New Avengers, Everything Is New / Standoff / Civil War II','marvel-ewu1':'Ultimates, Start with the Impossible / Civil War II','marvel-ewu2':'Ultimates 2, Troubleshooters / Eternity War','marvel-mk':'Moon Knight, Lunatic / Reincarnations / Birth and Death',
 'marvel-infam':'Infamous Iron Man, Infamous / The Absolution of Doom','marvel-bbolt':'Black Bolt, Hard Time / Home Free','marvel-gotg':'Guardians of the Galaxy, Then It’s Us / Here We Make Our Stand / We’re Super Heroes','marvel-etern':'Eternals, Only Death Is Eternal / Hail Thanos',
 'marvel-witch':'Scarlet Witch, The Last Door / Magnum Opus','marvel-ff22b':'Fantastic Four, Our World Under Doom','marvel-us1':'Ultimate Spider-Man, Married with Children','marvel-us2':'Ultimate Spider-Man, The Paper','marvel-us3':'Ultimate Spider-Man, Family Business','marvel-us4':'Ultimate Spider-Man, One Last Day','marvel-bx1':'Ultimate Black Panther, Peace and War','marvel-bx2':'Ultimate Black Panther, Gods and Kings',

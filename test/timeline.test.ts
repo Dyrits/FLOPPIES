@@ -68,7 +68,8 @@ test('each series of a story has a line of its own, with its years', async () =>
   const of = (id: string) => entries.find((e: any) => e.id === id);
   assert.deepEqual([of('marvel-uxm1').title, of('marvel-uxm1').issues], ['Ultimate X-Men, The Tomorrow People', ['Ultimate X-Men (2001) by Mark Millar, Geoff Johns #1–6, ½ (2001–02)']]);
   assert.equal(of('marvel-jms').title, 'Amazing Spider-Man, Coming Home');
-  assert.deepEqual(of('marvel-av1').issues, ['New Avengers (2013) by Jonathan Hickman #1–7 (2012–13)', 'Avengers (2012) by Jonathan Hickman #1–17 (2012–13)']);
+  assert.deepEqual(of('marvel-av1').issues, ['New Avengers (2013) by Jonathan Hickman #1–6 (2012–13)', 'Avengers (2012) by Jonathan Hickman #1–6 (2012–13)']);
+  assert.deepEqual(of('marvel-av1w').issues, ['New Avengers (2013) by Jonathan Hickman #7 (2013)', 'Avengers (2012) by Jonathan Hickman #7–17 (2013)']);
 });
 
 test('two series of the same name are told apart by year, and nothing is asked twice', async () => {
@@ -579,4 +580,49 @@ test('Valiant has a timeline of its own, which takes your stories too', async ()
   assert.equal((await box.call('DELETE', `/api/timeline/story/${own.body.id}`)).status, 200);
   assert.equal((await box.call('GET', '/api/timeline/image')).status, 404);
   assert.equal((await box.call('GET', '/api/timeline/toString')).status, 404);
+});
+
+test('what you decided about a story that was then cut in pieces holds for all of it', { skip: CLOUDFLARE }, async () => {
+  const data = mkdtempSync(join(tmpdir(), 'longbox-'));
+  const old = await startApp(0, true, data);
+  // Nightwing is pointed at a series the fake has, and read up to where the story was cut.
+  const { issues } = (await old.call('GET', `/api/series/${HARBOUR}`)).body;
+  await old.call('POST', '/api/reads', { items: issues.slice(0, 8).map((i: any) => ({ ref: i.id })) });
+  old.close();
+  const db = new DatabaseSync(join(data, 'longbox.db'));
+  const put = (key: string, value: unknown) => db.prepare('INSERT OR REPLACE INTO timeline_notes (key, value) VALUES (?, ?)').run(key, JSON.stringify(value));
+  const list = [{ part: 0, number: '546' }];
+  put('series:nightwing|2016', { series: HARBOUR, tried: 1 });
+  put('reading:dc-nightwing2016-1', { on: true, after: 0 });
+  put('passed:marvel-av1', 1);
+  put('gone:marvel-loki', 1);
+  put('edit:marvel-bnd', { issues: { parts: [{ name: 'Amazing Spider-Man', year: 1999, series: null }], list } });
+  put('edit:marvel-bw14', { title: 'Natasha', lane: 'o' });
+  put('edit:marvel-jms', { after: 'marvel-bnde' });
+  put('reading:marvel-xf6', { on: false, after: 3 });
+  put('series:marvel-av2|new avengers|', { series: HARBOUR, tried: 1 });
+  db.prepare('INSERT INTO timeline_added (publisher, after, lane, title, main, about, parts) VALUES (?, ?, ?, ?, ?, ?, ?)').run('dc', 'dc-jsa1999-59', 'n', 'Mine', 0, '', JSON.stringify([['Night Ferry', 2012, FERRY, '1', 0]]));
+  put('synced', 5);
+  db.close();
+  (await startApp(0, true, data)).close();
+  const after = new DatabaseSync(join(data, 'longbox.db'));
+  const note = (key: string) => { const row = after.prepare('SELECT value FROM timeline_notes WHERE key = ?').get(key); return row ? JSON.parse(String(row.value)) : null; };
+  assert.equal(note('synced'), 6);
+  assert.deepEqual([note('passed:marvel-av1w'), note('gone:marvel-lokit'), note('gone:marvel-bndp')], [1, 1, 1]);
+  assert.deepEqual([note('edit:marvel-bw14b'), note('edit:marvel-jms')], [{ lane: 'o' }, { after: 'marvel-bnde2' }]);
+  assert.deepEqual([note('reading:marvel-xf6'), note('reading:marvel-xf6b')], [{ on: false, after: 3 }, { on: false, after: 3 }]);
+  assert.deepEqual(note('series:marvel-av2i|new avengers|'), { series: HARBOUR, tried: 1 });
+  assert.deepEqual([note('reading:dc-nightwing2016-1'), note('reading:dc-nightwing2016-1b')], [null, { on: true, after: 0 }]);
+  assert.equal(after.prepare('SELECT after FROM timeline_added').get()!.after, 'dc-jsa1999-76');
+  after.close();
+});
+
+test('every story that was cut in pieces is in the order, and each piece links to the next', () => {
+  for (const ids of [['marvel-av1', 'marvel-av1w'], ['marvel-av2', 'marvel-av2i'], ['marvel-bnd', 'marvel-bndp'], ['marvel-bnde', 'marvel-bnde2'], ['marvel-loki', 'marvel-lokit'], ['marvel-black-panther-1998', 'marvel-black-panther-1998-2'], ['marvel-xf6', 'marvel-xf6b'], ['marvel-bw14', 'marvel-bw14b'], ['dc-jsa1999-59', 'dc-jsa1999-68', 'dc-jsa1999-76'], ['dc-i-vampire-2011', 'dc-i-vampire-2011-2'], ['dc-nightwing2016-1', 'dc-nightwing2016-1b']]) {
+    const publisher = ids[0]!.split('-')[0] as 'marvel' | 'dc';
+    const short = ids.map((id) => id.slice(publisher.length + 1));
+    assert.ok(CHAINS[publisher].some((c) => ` ${c} `.includes(` ${short.join(' ')} `)), ids[0]);
+    const at = ids.map((id) => TIMELINE[publisher].entries.findIndex((e) => e.id === id));
+    assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1]!)), ids[0]);
+  }
 });
