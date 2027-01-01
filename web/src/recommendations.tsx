@@ -134,7 +134,8 @@ export function Recommendations() {
       </Link>
     );
   };
-  const heading = (slug: string) => <><Mark slug={slug} />{(slug === OTHER || PUBLISHERS[slug]?.logo) && <span className="heard">{name(slug)}</span>}</>;
+  // Where there is no logo, the name says it once.
+  const heading = (slug: string) => <>{(slug === OTHER || PUBLISHERS[slug]?.logo) && <Mark slug={slug} />}<span>{name(slug)}</span></>;
 
   return (
     <div ref={page}>
@@ -149,7 +150,7 @@ export function Recommendations() {
       {/* What a search finds is all laid out. */}
       {words.length ? sections.map((slug) => {
         const found = shown.filter((f) => section(f) === slug);
-        return found.length > 0 && <section key={slug} className="picks"><h2>{heading(slug)}</h2><div className="grid">{found.map(card)}</div></section>;
+        return found.length > 0 && <section key={slug} className="picks"><h2>{heading(slug)} <span className="dim">{found.length}</span></h2><div className="grid">{found.map(card)}</div></section>;
       }) : sections.filter((slug) => held.has(slug)).map((slug) => {
         const row = held.get(slug)!;
         return (

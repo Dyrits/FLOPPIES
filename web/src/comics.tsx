@@ -170,7 +170,8 @@ function NewIssues() {
   return (
     <section className={`new${data || error ? '' : ' loading'}`}>
       <div className="bar"><h2>{offset === 0 ? 'New this week' : 'New issues'} <span className="dim">{show(from)} to {show(to)}</span></h2>
-        <div className="row"><button className="link" onClick={() => setOffset(offset - 1)}>Earlier</button><button className="link" onClick={() => setOffset(offset + 1)}>Later</button></div></div>
+        <div className="row">{([['Earlier', 'earlier', -1], ['Later', 'later', 1]] as const).map(([label, icon, step]) =>
+          <button key={icon} className="button act" aria-label={label} title={label} onClick={() => setOffset(offset + step)}><Icon name={icon} /></button>)}</div></div>
       {!data ? <Wait error={error} /> : !data.length ? <Wait>No issues recorded for this week yet. Volunteers add them, often a few days after release.</Wait> : <div className="rail" key={name}>{data.map((i) => (
         <Link key={i.id} className="tile" href={`/series/${i.seriesId}`}><Cover src={i.hasCover ? issueCover(i.id) : null} label={named(i.name, i.number)} /><b>{wrappable(named(i.name, i.number))}</b>{i.mine && <span className="mine">In your library</span>}</Link>))}</div>}
     </section>
