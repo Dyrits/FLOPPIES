@@ -1,7 +1,7 @@
 // Top rated series from publishers other than Marvel and DC, since 2000, as checked on 31 December 2026.
 // Comic Book Roundup scores out of 10, 8 or more from at least 20 critics. Early classics: Goodreads, first volume, out of 5.
 // [id, title, first year, issues, score, how many reviews or ratings, readers' score]. An id says where the score is from.
-// Left out on purpose: Valiant, which has a timeline of its own, and Transformers, Power Rangers and Buffy.
+// Left out on purpose: Valiant, which has a timeline of its own, and Transformers, G.I. Joe (with the rest of their shared universe), Power Rangers and Buffy.
 export type Pick = [id: string, title: string, year: number, issues: number | null, score: number, reviews: number, readers: number | null];
 export const RECOMMENDATIONS: { title: string; groups: { title: string; series: Pick[] }[] }[] = [
   {"title": "Early classics", "groups": [
@@ -45,14 +45,6 @@ export const RECOMMENDATIONS: { title: string; groups: { title: string; series: 
       ["dark-horse-comics/the-unbelievable-unteens-from-the-world-of-black-hammer","The Unbelievable Unteens: From the World of Black Hammer",2021,4,8.5,21,8.5],
       ["dark-horse-comics/black-hammer-visions","Black Hammer: Visions",2021,8,8.4,46,7.8],
       ["dark-horse-comics/black-hammer-45","Black Hammer '45",2019,4,8.3,25,8.0]
-    ]},
-    {"title": "Energon Universe (G.I. Joe, Void Rivals)", "series": [
-      ["image-comics/g.i.-joe-(2024)","G.I. Joe",2024,29,8.8,215,8.4],
-      ["image-comics/duke-(2023)","Duke",2023,5,8.6,51,8.7],
-      ["image-comics/cobra-commander-(2024)","Cobra Commander",2024,5,8.5,57,8.6],
-      ["image-comics/void-rivals-(2023)","Void Rivals",2023,37,8.4,243,8.0],
-      ["image-comics/destro-(2024)","Destro",2024,5,8.4,48,7.8],
-      ["image-comics/scarlett-(2024)","Scarlett",2024,5,8.3,48,7.1]
     ]},
     {"title": "Massive-Verse", "series": [
       ["image-comics/inferno-girl-red-(2023)","Inferno Girl: Red",2023,6,8.9,23,8.0],
@@ -290,7 +282,6 @@ export const RECOMMENDATIONS: { title: string; groups: { title: string; series: 
       ["image-comics/tin-can-society-(2024)","Tin Can Society",2024,9,8.7,25,8.7],
       ["image-comics/protector","Protector",2020,5,8.7,24,7.9],
       ["image-comics/free-planet-(2025)","Free Planet",2025,14,8.7,20,7.8],
-      ["image-comics/g.i.-joe-a-real-american-hero-silent-missions-(2025)","G.I. Joe: A Real American Hero - Silent Missions",2025,5,8.7,20,7.4],
       ["image-comics/lazarus-(2013)","Lazarus",2013,41,8.6,318,8.7],
       ["image-comics/rat-queens","Rat Queens",2013,17,8.6,214,8.3],
       ["image-comics/ice-cream-man","Ice Cream Man",2018,47,8.6,211,8.2],
@@ -354,7 +345,6 @@ export const RECOMMENDATIONS: { title: string; groups: { title: string; series: 
       ["image-comics/the-humans","The Humans",2014,10,8.5,50,8.4],
       ["image-comics/assassin-nation","Assassin Nation",2019,5,8.5,45,8.2],
       ["image-comics/creator-owned-heroes","Creator Owned Heroes",2012,8,8.5,42,null],
-      ["image-comics/m.a.s.k.-(2026)","M.A.S.K.",2026,9,8.5,38,7.6],
       ["image-comics/casanova-acedia","Casanova: Acedia",2015,8,8.5,36,7.8],
       ["image-comics/tech-jacket-(2014)","Tech Jacket",2014,12,8.5,34,7.3],
       ["image-comics/universal-monsters-creature-from-the-black-lagoon-lives-(2024)","Universal Monsters: Creature From The Black Lagoon Lives!",2024,4,8.5,31,7.1],
@@ -416,7 +406,6 @@ export const RECOMMENDATIONS: { title: string; groups: { title: string; series: 
       ["image-comics/manifest-destiny","Manifest Destiny",2013,48,8.3,181,8.2],
       ["image-comics/ten-grand","Ten Grand",2013,12,8.3,112,7.2],
       ["image-comics/cowl-(2014)","C.O.W.L.",2014,15,8.3,110,8.6],
-      ["image-comics/g.i.-joe-a-real-american-hero-(2023)","G.I. Joe: A Real American Hero",2023,35,8.3,101,7.8],
       ["image-comics/starlight","Starlight",2014,6,8.3,91,8.2],
       ["image-comics/i-hate-fairyland","I Hate Fairyland",2015,20,8.3,88,8.6],
       ["image-comics/the-goddamned","The Goddamned",2015,10,8.3,84,8.3],
@@ -798,7 +787,6 @@ export const RECOMMENDATIONS: { title: string; groups: { title: string; series: 
       ["idw-publishing/mountainhead","Mountainhead",2019,5,9.2,21,8.3],
       ["idw-publishing/beneath-the-trees-where-nobody-sees-(2023)","Beneath the Trees Where Nobody Sees",2023,13,9.1,55,8.9],
       ["idw-publishing/locke-keysandman-hell-gone","Locke & Key/Sandman: Hell & Gone",2020,3,9.1,23,8.0],
-      ["idw-publishing/gi-joe-saturday-morning-adventures-(2022)","G.I. Joe: Saturday Morning Adventures",2022,4,9.1,21,9.0],
       ["idw-publishing/canto","Canto",2019,20,9.0,65,8.9],
       ["idw-publishing/star-trek-lower-decks-(2024)","Star Trek: Lower Decks",2024,19,9.0,34,9.0],
       ["idw-publishing/godzilla-half-century-war","Godzilla: Half-Century War",2012,5,9.0,33,8.8],
@@ -834,7 +822,6 @@ export const RECOMMENDATIONS: { title: string; groups: { title: string; series: 
       ["idw-publishing/star-trek-red-shirts-(2025)","Star Trek: Red Shirts",2025,10,8.5,41,8.9],
       ["idw-publishing/wraith-welcome-to-christmasland","Wraith: Welcome To Christmasland",2013,7,8.5,41,9.2],
       ["idw-publishing/d4ve-(idw)","D4VE (IDW)",2015,5,8.5,37,8.0],
-      ["idw-publishing/revolution","Revolution",2016,5,8.5,25,7.2],
       ["idw-publishing/dying-is-easy","Dying Is Easy",2019,6,8.5,23,6.8],
       ["idw-publishing/star-trek-year-five","Star Trek: Year Five",2019,26,8.4,83,8.0],
       ["idw-publishing/powerpuff-girls","Powerpuff Girls",2013,10,8.4,56,8.0],
