@@ -88,6 +88,8 @@ export function SeriesPage() {
   const [hideRead, setHideRead] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data: opening } = useApi<Synopsis>(series && !series.description ? `/api/series/${series.id}/synopsis` : null);
+  /** The series whose synopsis is unfolded: another one starts folded again. */
+  const [told, setTold] = useState<number | null>(null);
   if (!series) return <Wait error={error}>Getting every issue. A long run can take a few seconds.</Wait>;
   // The series moved to Metron's copy of it.
   if (series.id !== Number(id)) return <Redirect to={`/series/${series.id}${location.search}`} replace />;
@@ -97,6 +99,8 @@ export function SeriesPage() {
   const patch = (body: object) => guard(() => write('PATCH', `/api/series/${id}`, body));
   const upTo = (index: number) => mark(upToRefs(issues, index), `Read up to ${num(issues[index]!.number) || 'here'}`);
   const status = seriesStatus({ hold: series.hold, done, total: issues.length, skipped });
+  const synopsis = series.description || opening?.text;
+  const unfolded = Boolean(synopsis) && told === series.id;
   const remove = () => guard(async () => {
     await write('PATCH', `/api/series/${id}`, { inLibrary: false });
     say(done ? `${series.name} removed. What you read still counts in your stats.` : `${series.name} removed`, () => patch({ inLibrary: true }));
@@ -117,11 +121,11 @@ export function SeriesPage() {
             {series.inLibrary ? <StatusButtons status={status} label={STATUS[status]} set={(hold) => patch({ hold })} remove={remove}
               check={status === 'read' ? ['Take back Wrapped', () => patch({ hold: 'reading' })] : ['Wrap up', () => patch({ hold: 'wrapped' })]} />
               : <IconButton icon="plus" label="Add to library" onClick={() => patch({ inLibrary: true })} />}
+            {synopsis && <button className="button act tell" aria-expanded={unfolded} aria-label="Synopsis" title="Synopsis" onClick={() => setTold(unfolded ? null : series.id)}><Icon name="info" /></button>}
           </div></div>
+        {unfolded && <section className="synopsis"><p>{synopsis}</p>{!series.description && <small>Synopsis of {num(opening!.number) || 'the first issue'}</small>}</section>}
       </header>
       <Recommended />
-      {series.description ? <p className="about">{series.description}</p>
-        : opening && <div className="about"><p>{opening.text}</p><p className="dim">Synopsis of {num(opening.number) || 'the first issue'}</p></div>}
       <div className="bar"><div className="row">
         <button className="button" aria-pressed={hideRead} onClick={() => setHideRead(!hideRead)}>{hideRead ? 'Show all' : 'Hide read'}</button>
         {(waiting.length > 0 || done > 0) && <button className="button" onClick={(e) => { if (e.detail < 2) all(); }}>{waiting.length ? 'Mark all read' : 'Mark all unread'}</button>}</div></div>

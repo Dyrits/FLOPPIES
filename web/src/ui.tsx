@@ -165,6 +165,7 @@ const ICONS = {
   skip: <><path className="solid" d="M5.5 6v12l9-6z" /><path d="M18 6v12" /></>,
   edit: <path d="M5 19l1-4.5L16.500 4l3.500 3.500L9.500 18z" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  info: <><circle cx="12" cy="12" r="8.500" /><path d="M12 11.200v5M12 7.800h.01" /></>,
   calendar: <path d="M4.5 6h15v13.5h-15zM4.5 10.5h15M8.5 3.5V8M15.5 3.5V8" />,
   az: <path d="M2.5 17L6.5 7l4 10M4 13.5h5M14 7h7l-7 10h7" />,
   percent: <><path d="M18 6L6 18" /><circle cx="7.5" cy="7.5" r="2.5" /><circle cx="16.5" cy="16.5" r="2.5" /></>,
