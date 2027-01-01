@@ -57,9 +57,9 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .rail { display: flex; gap: 18px; overflow-x: auto; margin: 0 -24px; padding: 4px 24px 16px; }
 .rail > * { flex: none; width: 150px; }
 /* With a mouse or a trackpad, a row that goes on has a line to drag, seen while you are on the row. Its room is always kept, so nothing moves
-   when it shows. Drawn this way it works on a Mac too, whose own scrollbars stay away. Fingers swipe, so touch screens have none. Off the row
+   when it shows. Drawn this way it works on a Mac too, whose own scrollbars stay away. Off the row
    it is masked rather than recoloured, since a browser need not redraw a scrollbar when the row is hovered. */
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover) and (pointer: fine) and (not (any-pointer: coarse)) {
   .rail { overflow-x: scroll; padding-bottom: 6px; }
   @supports selector(::-webkit-scrollbar) {
     .rail:not(:hover, :active, :has(:focus-visible)) { -webkit-mask-image: linear-gradient(#000 calc(100% - 10px), #0000 0); mask-image: linear-gradient(#000 calc(100% - 10px), #0000 0); }
@@ -74,6 +74,11 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
     .rail { padding-bottom: 8px; scrollbar-width: thin; scrollbar-color: #0000 #0000; }
     .rail:hover, .rail:has(:focus-visible) { scrollbar-color: var(--dim) #0000; }
   }
+}
+/* Fingers swipe, so a screen that takes touch has no scroll lines, not even the ones a phone flashes while you swipe. */
+@media (any-pointer: coarse) {
+  .rail, .map, .picker ul { scrollbar-width: none; }
+  .rail::-webkit-scrollbar, .map::-webkit-scrollbar, .picker ul::-webkit-scrollbar { display: none; }
 }
 .cell { display: grid; }
 /* --under is the height of the header where it stays on the screen. */
@@ -428,8 +433,9 @@ summary { cursor: pointer; font-weight: 550; }
 /* A publisher's heading: its logo, its name, and the count as on the shelves. */
 .picks h2 { display: flex; align-items: center; gap: 10px; min-height: 56px; font-size: 20px; }
 .picks h2 .mark { flex: none; max-width: 120px; height: 44px; object-position: left bottom; mask-position: left bottom; -webkit-mask-position: left bottom; }
-/* A logo stands on the same line as the name beside it, however wide or tall it is, and so does the button that folds the row. */
-.picks h2, .picks .shelf > .bar h2 { align-items: last baseline; }
+/* A logo has its own line, above the name and the count. The button that folds the row stays level with the name. */
+.picks h2, .picks .shelf > .bar h2 { display: grid; grid-template-columns: auto 1fr; align-content: end; align-items: baseline; justify-items: start; gap: 6px 8px; }
+.picks h2 .mark { grid-column: 1 / -1; }
 .picks .shelf > .bar .act { align-self: flex-end; margin-bottom: -11px; }
 .picks.more { border-top: 1px solid var(--line); margin-top: 44px; padding-top: 10px; }
 .picks .shelf { margin-top: 0; }
