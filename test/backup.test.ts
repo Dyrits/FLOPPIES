@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { startApp } from './fake.ts';
+import { seriesStatus } from '../web/src/api.ts';
 
 type App = Awaited<ReturnType<typeof startApp>>;
 const get = async (box: App, path: string) => (await box.call('GET', path)).body;
@@ -71,5 +72,18 @@ test('an export from before still restores, and another file is refused without 
     assert.deepEqual(await get(box, '/api/series'), []);
     await box.call('POST', '/api/restore', file);
     assert.deepEqual((await get(box, '/api/series')).map((s: any) => [s.name, s.hold, s.done, s.total, s.nextNumber]), [['Night Ferry', 'paused', 1, 2, '2']]);
+  } finally { box.close(); }
+});
+
+test('a series an export says you paused, with nothing read, is to read', async () => {
+  const box = await startApp();
+  try {
+    await box.call('POST', '/api/restore', {
+      series: [{ id: 2, name: 'Night Ferry', year: 2012, publisher: 'Quay Press', hold: 'paused' }],
+      issues: [{ id: 2001, seriesId: 2, number: '1', title: '', coverDate: null, storeDate: null, skipped: 0 }],
+      reads: [],
+      timeline: { added: [], notes: [] },
+    });
+    assert.deepEqual((await get(box, '/api/series')).map(seriesStatus), ['want']);
   } finally { box.close(); }
 });
