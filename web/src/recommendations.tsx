@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type TouchEvent, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, Redirect, useLocation, useSearch } from 'wouter';
 import type { Pick } from '../../server/recommendations-data.ts';
 import { plural, useApi, write } from './api.ts';
@@ -95,6 +95,7 @@ export function Recommendations() {
   const [show, setShow] = useState<Show>(spot?.show ?? 'all');
   const page = useRef<HTMLDivElement>(null);
   const back = useRef(spot);
+  const touch = useRef<{ x: number; y: number }>(undefined);
   const ready = Boolean(list && removed);
   // Back from a series: the cover you pressed is where you left it.
   useLayoutEffect(() => {
@@ -145,11 +146,23 @@ export function Recommendations() {
   const ring = sections.filter((slug) => slug === open || held.has(slug));
   const beside = (step: number) => ring[(ring.indexOf(open!) + step + ring.length) % ring.length]!;
   // Moving between them takes this page's place in the history, so that back still leads to the logos.
+  const move = (slug: string) => go(`/recommendations?publisher=${slug}`, { replace: true, state: { folded: Boolean(history.state?.folded) } });
+  // A swipe to the left brings the next publisher, to the right the previous one. A mostly upward or downward finger is scrolling.
+  const swipe = (e: TouchEvent<HTMLElement>) => {
+    const from = touch.current;
+    touch.current = undefined;
+    if (!from || ring.length < 2) return;
+    const x = e.changedTouches[0]!.clientX - from.x;
+    if (Math.abs(x) < 60 || Math.abs(x) < 2 * Math.abs(e.changedTouches[0]!.clientY - from.y)) return;
+    // Far down one publisher's covers, the next one starts from its logo.
+    if (e.currentTarget.getBoundingClientRect().top < 0) e.currentTarget.scrollIntoView();
+    move(beside(x < 0 ? 1 : -1));
+  };
   const side = (step: -1 | 1, label: string) => {
     const slug = beside(step);
     return (
       <button className={`house side${step < 0 ? ' before' : ' after'}`} aria-label={`${label} publisher: ${name(slug)}`} title={name(slug)}
-        onClick={() => go(`/recommendations?publisher=${slug}`, { replace: true, state: { folded: Boolean(history.state?.folded) } })}><Mark slug={slug} /></button>
+        onClick={() => move(slug)}><Mark slug={slug} /></button>
     );
   };
   // Back to the logos: a step back where that is where you came from.
@@ -163,16 +176,17 @@ export function Recommendations() {
         {text ? <button aria-label="Clear" onClick={() => setText('')}>×</button> : <Icon name="magnifier" />}</div>
       <div className="sorting">
         <ShowFilter label="Series to show" value={show} onChange={setShow} />
-        <p className="dim" role="status">{open && <span className="heard">{name(open)}: </span>}{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
+        <p role="status">{open && <span className="heard">{name(open)}: </span>}{shown.length ? `${count(shown.length)} series` : show === 'read' && !words.length ? 'None read yet' : 'Nothing found.'}</p>
       </div>
       {open ? (
-        <section className="picks">
+        <section className="picks open" onTouchStart={(e) => { touch.current = e.touches.length === 1 ? { x: e.touches[0]!.clientX, y: e.touches[0]!.clientY } : undefined; }} onTouchEnd={swipe} onTouchCancel={() => { touch.current = undefined; }}>
           <div className="carousel">
             {ring.length > 2 && side(-1, 'Previous')}
             <h2><button className="house chosen" aria-expanded="true" aria-label={`${name(open)}: show every publisher`} onClick={fold}>{heading(open)}
-              <svg className="fold" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" /></svg></button></h2>
+              <svg className="fold" viewBox="0 0 48 16" aria-hidden="true"><path d="M4 12l20-8 20 8" /></svg></button></h2>
             {ring.length > 1 && side(1, 'Next')}
           </div>
+          {open === OTHER && shown.length > 0 && <p className="dim grouped">{plural(new Set(shown.map((f) => f.publisher)).size, 'publisher')} with only one or two series each</p>}
           <div className="grid">{shown.map(card)}</div>
         </section>
       ) : words.length ? sections.map((slug) => {
@@ -180,9 +194,7 @@ export function Recommendations() {
         return found.length > 0 && <section key={slug} className="picks"><h2>{heading(slug)}</h2><div className="grid">{found.map(card)}</div></section>;
       }) : (
         <>
-          <div className="houses">{sections.filter((slug) => slug !== OTHER && held.has(slug)).map(tile)}</div>
-          {held.has(OTHER) && <div className="houses others">{tile(OTHER)}
-            <p className="dim">{plural(new Set(held.get(OTHER)!.map((f) => f.publisher)).size, 'publisher')} with only one or two series each</p></div>}
+          <div className="houses">{sections.filter((slug) => held.has(slug)).map(tile)}</div>
         </>
       )}
       {gone.length > 0 && <details className="foot dim removed"><summary>Series you removed ({gone.length})</summary><ul>{gone.map(({ pick: [id, title, year] }) => <li key={id}><span>{title} ({year})</span>
