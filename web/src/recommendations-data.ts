@@ -1,11 +1,11 @@
 // Top rated series from publishers other than Marvel and DC, since 2000, as checked on 31 December 2026.
-// Comic Book Roundup scores out of 10, 8 or more from at least 20 critics. Early classics: Goodreads, first volume, out of 5.
+// Comic Book Roundup scores out of 10, 8 or more from at least 20 critics. Modern classics: Goodreads, first volume, out of 5.
 // [id, title, first year, issues, score, how many reviews or ratings, readers' score]. An id says where the score is from.
 // Left out on purpose: Valiant, which has a timeline of its own, and Transformers, G.I. Joe (with the rest of their shared universe), Power Rangers and Buffy.
 export type Pick = [id: string, title: string, year: number, issues: number | null, score: number, reviews: number, readers: number | null];
 export const RECOMMENDATIONS: { title: string; groups: { title: string; series: Pick[] }[] }[] = [
-  {"title": "Early classics", "groups": [
-    {"title": "Rated on Goodreads", "series": [
+  {"title": "", "groups": [
+    {"title": "Modern classics", "series": [
       ["goodreads/scott-pilgrim","Scott Pilgrim",2004,null,4.19,224264,null],
       ["goodreads/y-the-last-man","Y: The Last Man",2002,null,4.07,121024,null],
       ["goodreads/locke-key","Locke & Key",2008,null,4.15,101506,null],

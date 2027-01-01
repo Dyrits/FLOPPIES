@@ -42,7 +42,7 @@ export function Recommendations() {
         <p className="dim" role="status">{count ? `${count.toLocaleString('en-GB')} series` : 'Nothing found.'}</p></div>
       {shown.map((s) => (
         <section key={s.title}>
-          <h2>{s.title}</h2>
+          {s.title && <h2>{s.title}</h2>}
           {s.groups.map((g) => {
             const key = `${s.title}/${g.title}`;
             // What a search finds is open, unless you close it.
