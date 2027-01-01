@@ -56,7 +56,7 @@ const OWN = 3;
 
 interface Found { pick: Pick; publisher: string }
 /** Where you were when you opened a series, kept with that page of the browser's history so that going back returns there. */
-interface Spot { pick: string; top: number; open: string[]; text: string; show: Show }
+interface Spot { pick: string; top: number; /** How far its row was scrolled sideways. */ along: number; open: string[]; text: string; show: Show }
 /** A publisher's logo, or its name where there is none. The publishers grouped together are three dots, as in "and so on". */
 function Mark({ slug }: { slug: string }) {
   if (slug === OTHER) return <svg className="mark dots" viewBox="0 0 48 12" aria-hidden="true"><circle cx="6" cy="6" r="5" /><circle cx="24" cy="6" r="5" /><circle cx="42" cy="6" r="5" /></svg>;
@@ -99,10 +99,13 @@ export function Recommendations() {
     const to = back.current;
     if (!to || !ready) return;
     back.current = undefined;
-    // The rows have yet to count how many covers they show.
+    // The page goes to its top on arriving, so this waits for that.
     requestAnimationFrame(() => {
       const card = page.current?.querySelector(`[data-pick="${CSS.escape(to.pick)}"]`);
-      if (card) scrollBy(0, card.getBoundingClientRect().top - to.top);
+      if (!card) return;
+      const rail = card.closest('.rail');
+      if (rail) rail.scrollLeft = to.along;
+      scrollBy(0, card.getBoundingClientRect().top - to.top);
     });
   }, [ready]);
   if (lost) return <Wait error="The list didn’t arrive. Reload the page to try again." />;
@@ -122,7 +125,7 @@ export function Recommendations() {
   const name = (slug: string) => (slug === OTHER ? 'Other publishers' : named(slug));
   const count = (n: number) => n.toLocaleString('en-GB');
 
-  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, open: [...opened.current], text, show } satisfies Spot }, '');
+  const keep = (id: string, card: Element) => history.replaceState({ ...history.state, spot: { pick: id, top: card.getBoundingClientRect().top, along: card.closest('.rail')?.scrollLeft ?? 0, open: [...opened.current], text, show } satisfies Spot }, '');
   const card = (f: Found) => {
     const [id, title, year, , score, , , path] = f.pick;
     return (
