@@ -1,6 +1,7 @@
 import type { createComics } from './comics.ts';
 import type { Db } from './db.ts';
 import { HttpError } from './errors.ts';
+import { COVERS, RECOMMENDATIONS } from './recommendations-data.ts';
 
 export interface Picture { type: string; body: Uint8Array }
 
@@ -59,5 +60,14 @@ export function createCovers(db: Db, comics: Pick<ReturnType<typeof createComics
     }
   }
 
-  return { ofIssue, /** Where the cover of an issue is, when its series isn't stored. */ remember: (issue: number, url: string) => void weekly.set(issue, url) };
+  /** Only the covers the recommendations name can be asked for, so nothing else is ever fetched. */
+  let recommended: Map<string, string | null> | undefined;
+  async function ofRecommendation(id: string): Promise<Picture> {
+    recommended ??= new Map(RECOMMENDATIONS.flatMap((g) => g.series.map((p) => [p[0], p[7]] as const)));
+    const path = recommended.get(id);
+    if (!path) throw new HttpError(404, 'No cover');
+    return picture(`recommendation-${id}`, COVERS + encodeURI(path));
+  }
+
+  return { ofIssue, ofRecommendation, /** Where the cover of an issue is, when its series isn't stored. */ remember: (issue: number, url: string) => void weekly.set(issue, url) };
 }

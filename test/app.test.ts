@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
+import { COVERS, RECOMMENDATIONS } from '../server/recommendations-data.ts';
 import { createCovers } from '../server/covers.ts';
 import { cleanDate } from '../server/gcd.ts';
 import { isCollection, rank } from '../server/ranking.ts';
@@ -281,4 +282,30 @@ test('a recommendation you remove stays removed until you put it back', async ()
   assert.equal((await change({ id })).status, 400);
   await change({ id, removed: false });
   assert.deepEqual(await gone(), []);
+});
+
+test('a recommended series’ cover is downloaded once from where the list says, and nothing else can be asked for', async () => {
+  const pick = RECOMMENDATIONS.flatMap((g) => g.series).find((p) => p[7])!;
+  const asked: string[] = [];
+  const kept = new Map<string, unknown>();
+  const db = { transaction: () => {}, prepare: (sql: string) => ({ get: (name: string) => kept.get(name), all: () => [], run: (name: string, type: string, body: Uint8Array) => { assert.match(sql, /INTO covers/); kept.set(name, { type, body }); return { changes: 1 }; } }) };
+  const covers = createCovers(db as unknown as Parameters<typeof createCovers>[0], { coversLately: () => new Map(), renewCovers: async () => {} });
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => { asked.push(String(url)); return new Response('x', { headers: { 'content-type': 'image/jpeg' } }); };
+  try {
+    assert.equal((await covers.ofRecommendation(pick[0])).type, 'image/jpeg');
+    await covers.ofRecommendation(pick[0]);
+    await assert.rejects(covers.ofRecommendation('https://example.com/picture.png'), { status: 404 });
+  } finally {
+    globalThis.fetch = real;
+  }
+  assert.deepEqual(asked, [COVERS + encodeURI(pick[7]!)]);
+});
+
+test('the recommendations name each series once, and their covers stay under the cover host', async () => {
+  const all = RECOMMENDATIONS.flatMap((g) => g.series);
+  assert.equal(new Set(all.map((p) => p[0])).size, all.length);
+  assert.equal(new Set(RECOMMENDATIONS.map((g) => g.publisher)).size, RECOMMENDATIONS.length);
+  for (const [id, , , , , , , path] of all) if (path !== null) assert.ok(new URL(COVERS + encodeURI(path)).href.startsWith(COVERS), id);
+  assert.equal((await box.call('GET', '/covers/recommendation?id=nobody/nothing')).status, 404);
 });
