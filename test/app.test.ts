@@ -341,3 +341,39 @@ test('a recommendation counts as read when that series is finished in your libra
   assert.deepEqual(standing(owned(1, 'Saga', 2012, 'Image', 4, 0, 'dropped')), { read: [], dropped: ['image-comics/saga'] });
   assert.deepEqual(standing(owned(1, 'Saga', 1995, 'Image', 10, 0), owned(2, 'Saga', 2012, 'Panini', 10, 0)), { read: [], dropped: [] });
 });
+
+test('a story can be in any universe of its publisher, and stays there when changed', async () => {
+  const own = await startApp();
+  try {
+    const entry = async (id: string, publisher = 'marvel') => (await own.call('GET', `/api/timeline/${publisher}`)).body.entries.find((e: any) => e.id === id);
+    await own.call('GET', '/api/series/2');
+    for (const [publisher, lane] of [['marvel', 'max'], ['marvel', 'e65'], ['dc', 'd55'], ['dc', 'dks']] as const) {
+      const made = await own.call('POST', `/api/timeline/${publisher}`, { title: lane, about: '', lane, after: '', parts: [{ series: 2, numbers: '1' }] });
+      assert.deepEqual([made.status, (await entry(made.body.id, publisher))?.lane], [200, lane]);
+    }
+    const story = (await own.call('GET', '/api/timeline/story/marvel-pmax')).body;
+    const parts = story.parts.map((p: any, from: number) => ({ from, series: p.series?.id ?? 0, numbers: p.written }));
+    const after = (await own.call('GET', '/api/timeline/marvel')).body.entries;
+    const before = after[after.findIndex((e: any) => e.id === 'marvel-pmax') - 1].id;
+    await own.call('PUT', '/api/timeline/story/marvel-pmax', { title: story.title, about: 'A note of mine.', how: story.how, lane: story.lane, after: before, parts });
+    const changed = await entry('marvel-pmax');
+    assert.deepEqual([changed.about, changed.lane], ['A note of mine.', 'max']);
+  } finally { own.close(); }
+});
+
+test('a recommendation leads to the copy its series moved to', async () => {
+  const notes = new Map([['recommended:image-comics/saga', '2'], ['moved:2', '1000000102']]);
+  const state = { note: (key: string) => notes.get(key) ?? null, notes: () => notes, series: () => new Map([[2, {}], [1000000102, {}]]), db: {} };
+  const recommendations = createRecommendations(state as unknown as Parameters<typeof createRecommendations>[0], { named: async () => [] }, () => []);
+  assert.deepEqual(await recommendations.series('image-comics/saga'), { series: 1000000102, title: 'Saga' });
+});
+
+test('a file with a story that can’t be read is refused', async () => {
+  const own = await startApp();
+  try {
+    const file = (parts: string) => ({ series: [], issues: [], reads: [], timeline: { added: [{ id: 1, publisher: 'marvel', after: '', lane: 'm', title: 'Broken', main: 1, about: '', parts }], notes: [] } });
+    for (const parts of ['[1]', '[["Name",2000,5,7]]', '[]', '[[null,null,5,"1"]]']) assert.equal((await own.call('POST', '/api/restore', file(parts))).status, 400, parts);
+    assert.equal((await own.call('GET', '/api/timeline/marvel')).status, 200);
+    assert.equal((await own.call('POST', '/api/restore', file('[["Name",null,5,"1 2",1]]'))).status, 200);
+  } finally { own.close(); }
+});

@@ -77,7 +77,7 @@ export function StoryView({ id, entries, show, here, close, edit }: { id: string
         <button key={e.id} className={side} onClick={() => show(e.id)}><span className="dim">{side === 'before' ? 'Previous part' : 'Next part'}{e.finished ? ' · read' : e.read ? ` · ${e.read} of ${e.total} read` : e.passed ? ' · skipped' : ''}</span><b>{e.title}</b></button>))}</div>)}</div>}
       {series.length > 0 && (series.length > 4 ? <details className="lines"><summary>{series.length} series</summary><ul>{series.map(line)}</ul></details> : <ul className="lines">{series.map(line)}</ul>)}
       {lookup.error ? <div className="note row">{lookup.error}<button className="button" onClick={lookup.retry}>Try again</button></div> : left.length > 0 && <p className="dim" role="status">Looking up {left[0]!.name}{left.length > 1 ? `, then ${left.length - 1} more` : ''}…</p>}
-      {lost.map((p) => <div key={p.part} className="note row"><span>{p.missing === p.numbers.split(', ').length || !p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!p.fixed && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}
+      {lost.map((p) => <div key={p.part} className="note row"><span>{!p.series ? `${p.name} was not found.` : `${plural(p.missing, 'issue')} of ${p.name} not found.`}</span>{!p.fixed && <button className="button" onClick={() => setFixing(p.part)}>Choose the series</button>}</div>)}
       <div className="grid issues">{s.items.map((i, n) => {
         const name = s.parts[i.part]!.name;
         const label = called(name, i.number, s.items.filter((x) => x.part === i.part).length === 1);

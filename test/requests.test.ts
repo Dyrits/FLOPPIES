@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { type Db, SCHEMA, type Statement } from '../server/db.ts';
@@ -104,4 +107,61 @@ test('after a restart, an issue that failed waits and the others get their turn'
   db.prepare("DELETE FROM retries WHERE name = 'people'").run();
   for (let n = 0; n < 4; n++) await turn();
   assert.deepEqual(turns, [3, 2, 1]);
+});
+
+test('a series page doesn’t fetch again what just failed', async () => {
+  const db = memory();
+  const series = new Map([[1, { id: 1, mine: 1, hold: null, yearEnd: null, syncedAt: 0 }]]);
+  const turns: number[] = [];
+  let error: Error = new HttpError(502, 'down');
+  const refresh = createRefresh({ series: () => series } as unknown as Parameters<typeof createRefresh>[0], { metron: true, pace: 0, retries: createRetries(db), fetch: async (id) => { turns.push(id); throw error; } });
+  for (let n = 0; n < 3; n++) { refresh.ask(1); await refresh.catchUp(1); }
+  assert.deepEqual(turns, [1]);
+  // Whatever went wrong, the stored copy still shows.
+  db.prepare('DELETE FROM retries').run();
+  error = new TypeError('an answer that can’t be read');
+  const other = createRefresh({ series: () => series } as unknown as Parameters<typeof createRefresh>[0], { metron: true, pace: 0, retries: createRetries(db), fetch: async () => { throw error; } });
+  other.ask(1);
+  await other.catchUp(1);
+});
+
+test('a lookup in the timeline that failed is not repeated on every visit, only when you ask', here, async () => {
+  const box = await startApp(0, true);
+  try {
+    box.fake.state.broken = 130;
+    const look = (again?: boolean) => box.call('POST', '/api/timeline/story/marvel-siege10/match', { part: 0, ...(again && { again }) });
+    let first = 0, second = 0;
+    const all = await asked(box.fake.base, async () => {
+      first = (await look()).status;
+      second = (await look()).status;
+    });
+    assert.deepEqual([first, second], [502, 502]);
+    assert.equal(all.filter((u) => u === '/metron/api/series/130/').length, 3, 'one fetch, with its two retries');
+    box.fake.state.broken = 0;
+    assert.equal((await look()).status, 502);
+    assert.equal((await look(true)).status, 200);
+    assert.equal((await look()).body.missing, 0);
+  } finally { box.close(); }
+});
+
+test('the same thing asked at the same moment is asked for once', here, async () => {
+  const box = await startApp(0, true);
+  try {
+    const all = await asked(box.fake.base, () => Promise.all([1, 2, 3, 4].map(() => box.call('GET', '/api/search/comics?q=copper&lang=en'))));
+    assert.equal(all.length, 1);
+  } finally { box.close(); }
+});
+
+test('a series that keeps failing to move to Metron is left alone for a while', here, async () => {
+  const data = mkdtempSync(join(tmpdir(), 'longbox-'));
+  const old = await startApp(0, false, data);
+  await old.call('PATCH', '/api/series/5', { inLibrary: true }).then(() => old.call('GET', '/api/series/5'));
+  await old.call('PATCH', '/api/series/5', { inLibrary: true });
+  old.close();
+  const now = await startApp(0, true, data);
+  try {
+    now.fake.state.broken = 105;
+    const all = await asked(now.fake.base, async () => { for (let n = 0; n < 5; n++) assert.equal((await now.call('GET', '/api/series/5')).body.id, 5); });
+    assert.equal(all.filter((u) => u === '/metron/api/series/105/').length, 6, 'two fetches, each with its two retries');
+  } finally { now.close(); }
 });

@@ -43,7 +43,7 @@ An export holds your library, what you read and skipped, also in series you have
 
 Floppies fetches the series in your library again by itself, one at a time: once a day while a series runs, once a month when it ended. One that shows under *New this week* is fetched before its turn. A series you dropped or wrapped yourself is left alone. *Check for new issues* on a series does it right away.
 
-What fails is left for a while before it is tried again, also after a restart: an hour for a series or the details of an issue, a few minutes for a cover.
+What fails is left for a while before it is tried again, also after a restart: an hour for a series or the details of an issue, a few minutes for a cover or for a lookup in the timeline, which *Try again* does at once.
 
 ## The timeline
 
