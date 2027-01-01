@@ -2,6 +2,7 @@ import type { Restored } from './contract.ts';
 import { HttpError } from './errors.ts';
 import type { State } from './state.ts';
 import { HOLD } from './status.ts';
+import { isPublisher } from './timelines.ts';
 
 type Item = Record<string, unknown>;
 const wrong = () => new HttpError(400, 'That is not a Floppies export.');
@@ -100,7 +101,7 @@ export function createBackup(state: State) {
       const renamed = new Map<string, string>();
       const rows = added.map((row) => {
         const [id, publisher, after, lane, title, main, about, parts] = [whole(row.id), word(row.publisher), word(row.after) ?? '', word(row.lane), word(row.title), row.main ? 1 : 0, word(row.about) ?? '', word(row.parts)];
-        if ((publisher !== 'marvel' && publisher !== 'dc') || !lane || !title || !parts || !Array.isArray(json(parts))) throw wrong();
+        if (!isPublisher(publisher) || !lane || !title || !parts || !Array.isArray(json(parts))) throw wrong();
         const same = db.prepare('SELECT id FROM timeline_added WHERE publisher = ? AND lane = ? AND title = ? AND about = ? AND parts = ?').get(publisher, lane, title, about, parts);
         let now = Number(same?.id ?? 0);
         if (!now) {

@@ -1,6 +1,6 @@
 import { clean } from '../ranges.ts';
 import type { State } from '../state.ts';
-import { TIMELINE } from '../timeline-data.ts';
+import { TIMELINE } from '../timelines.ts';
 import { linkKey } from './order.ts';
 import type { Edit, OwnPart, Part } from './types.ts';
 

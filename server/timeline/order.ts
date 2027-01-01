@@ -2,7 +2,7 @@ import { HttpError } from '../errors.ts';
 import { plain } from '../ranking.ts';
 import { ranges } from '../ranges.ts';
 import type { State } from '../state.ts';
-import { TIMELINE } from '../timeline-data.ts';
+import { isPublisher, TIMELINE } from '../timelines.ts';
 import type { Notes } from './notes.ts';
 import type { Edit, Entry, OwnPart, OwnRow, Part, Publisher } from './types.ts';
 
@@ -66,7 +66,7 @@ export function createOrder(state: State, { noted }: Notes) {
   const publisherOf = (id: string): Publisher => {
     const own = ownNumber(id);
     const found = own ? db.prepare('SELECT publisher FROM timeline_added WHERE id = ?').get(Number(own))?.publisher : id.split('-')[0];
-    if (found !== 'marvel' && found !== 'dc') throw new HttpError(404, 'That is not in the timeline.');
+    if (!isPublisher(found)) throw new HttpError(404, 'That is not in the timeline.');
     return found;
   };
   const entry = (id: string) => {
@@ -74,7 +74,7 @@ export function createOrder(state: State, { noted }: Notes) {
     if (!found) throw new HttpError(404, 'That is not in the timeline.');
     return found;
   };
-  /** Both publishers, one after the other. A publisher's stories are only put together once the walk gets there. */
+  /** Every publisher, one after the other. A publisher's stories are only put together once the walk gets there. */
   function* everyStory() {
     for (const publisher of Object.keys(shipped) as Publisher[]) yield* entriesOf(publisher);
   }
