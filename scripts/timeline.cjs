@@ -127,15 +127,13 @@ const TIMELESS={'marvel-uxm1':{title:'Ultimate X-Men, The Tomorrow People',plain
 'dc-pe':{runs:[[1,'1'],[0,'1 2 3 4 5 6 7']]}};
 // Notes that pointed at a neighbour, a volume or a part number, which are not the same here.
 const NOTE={'marvel-e99':['The one-shots just below fit','The 2099 one-shots of 2019 fit'],'marvel-gwen':['the Spider-Verse entry just above','the Spider-Verse story'],'marvel-miles3':['the event just above','Cataclysm'],'dc-bnrb':['the Batman story just above','Batman, Death of the Family'],
-'marvel-ddb3':['Read Vols. 1 and 2 first.','Read The Widow first.'],'marvel-jms2c':['Read Vols. 1 and 2 first.','Read the stories before it first.'],'marvel-jms4':['Fine to read without Vols. 3 and 4.','It can be read without Sins Past and The Other.'],
+'marvel-ddb3':['Read Vols. 1 and 2 first.','Read The Widow first.'],'marvel-jms2c':['Read Vols. 1 and 2 first.','Read the stories before it first.'],'marvel-jms4':['Fine to read without Vols. 3 and 4.','It can be read without The Other.'],
 'marvel-s99b':['Spider-Man 2099 (Part 1)','Out of Time / Spider-Verse'],'marvel-sw99':['Best read between Parts 1 and 2 of that series.','Best read after Spider-Man 2099, Out of Time / Spider-Verse.'],'marvel-ewu2':['Read Part 1 first.','Read Start with the Impossible first.'],
 'marvel-owud':['Fantastic Four (Part 1). Read Part 2 alongside.','the Fantastic Four stories from 2022. Read Our World Under Doom alongside.']};
 // Reading is up to the reader, so no note calls a story optional or says to skip it: it says how the story connects.
 const REWORD={
 'marvel-ewu1':[['Civil War II, which you can skip.','Civil War II.']],
 'marvel-uff':[['Read #1–6, and more if you like it.','Only #1–6 are in this timeline.']],
-'marvel-jms3':[['Easy to skip: Sins Past','Sins Past']],
-'marvel-mk99':[[' Optional even for 2099 fans.','']],
 'marvel-hom':[['Skip the tie-ins.','The main series is complete without the tie-ins.']],
 'marvel-annih':[['lead-ins (#1–4 each) are optional.','series (#1–4 each) are also lead-ins.']],
 'marvel-dcap':[['are an optional bridge between','are the bridge between']],
@@ -234,6 +232,10 @@ for(const p of ['marvel','dc']){const T=TL[p];const E=[];
    const [a,b]=e.years;fixed.splice(i,0,[{...e,section,when:a===b?String(a):`${a}–${String(b).slice(2)}`},t])}
   for(const [e] of fixed){const w=WINDOW[e.id];if(w)e.sold=[w[0]??null,w[1]??null]}
   E.splice(0,E.length,...fixed.map(([e])=>e))}
+ // Taken out on request: rated under 6.5 by both critics and readers.
+ {const DROP={marvel:['jms3','uend','mk99'],dc:[]}[p].map(id=>p+'-'+id),CUT={marvel:{'marvel-bndf':{title:'Amazing Spider-Man, Grim Hunt / Origin of the Species',about:'A family of hunters wants a spider.',runs:[[0,'634 635 636 637 642 643 644 645 646 647']]}},dc:{}}[p];
+  for(const id of [...DROP,...Object.keys(CUT)])if(!E.some(e=>e.id===id))throw new Error('No such story: '+id);
+  E.splice(0,E.length,...E.filter(e=>!DROP.includes(e.id)).map(e=>({...e,...CUT[e.id]})))}
  if(process.env.NEED){need.push(...E.map(e=>({p,id:e.id,title:e.title,section:e.section,first:one(e,0),last:one(e,-1),years:e.years,split:!!e.of})));continue}
  // "Batman: Hush" is a story in Batman, unlike "Superman: Birthright", which is a series: those keep their colon.
  const series=E.flatMap(e=>e.parts.map(q=>q[0]));for(const e of E){const m=/^([^:,]+): (.+)$/.exec(e.title);if(m&&!m[2].includes(', ')&&!series.some(n=>n.startsWith(e.title)))e.title=`${m[1]}, ${m[2]}`}
