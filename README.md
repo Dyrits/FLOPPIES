@@ -2,6 +2,28 @@
 
 A reading log for comics that ignores editions. Everything is recorded issue by issue. Omnibuses and trades never show up: you mark the issues, whatever they were bound in.
 
+![The library: what came out this week, then your series on shelves by status](documentation/media/library.png)
+
+## Using it
+
+**Find a series and tick what you read.** Search for it, add it, and tick an issue, or open one and mark everything up to it.
+
+![Searching for a series, adding it to the library and marking issues read](documentation/media/clip-add.webp)
+
+**Follow a reading order.** The timeline shows the next issue of what you are reading, and the logos switch between Marvel, DC and Valiant.
+
+![Marking the next issue read, opening its story, then switching to DC](documentation/media/clip-timeline.webp)
+
+**Find something new.** Recommendations has a row for each publisher: lay one out, fold it again, or look for a title.
+
+![Showing all of a publisher's series, folding the row and searching for one](documentation/media/clip-recommendations.webp)
+
+**On a phone**, once it runs on Cloudflare:
+
+![The library, the timeline and the recommendations on a phone](documentation/media/phone.png)
+
+The captures show a demo library, and their covers are drawn for them. `scripts/showcase/capture.cjs` retakes them; how is written at its top.
+
 ## Start
 
 ```sh
