@@ -120,7 +120,7 @@ const more={marvel:[
 ['bnf','n','0912',[2009,2010],'Blackest Night: The Flash','Geoff Johns, Scott Kolins','The dead rise in Blackest Night, and Barry Allen and the Rogues each face their own.','Read it after The Flash: Rebirth, alongside Green Lantern’s Blackest Night.',[['Blackest Night: The Flash',2009,'Geoff Johns']],'0:1-3'],
 ]};
 // Series of one name that are easily mixed up, most of them begun the same year: [on sale from, on sale before], to tell their issues apart.
-const WINDOW={'marvel-msm':[,'2015-11-01'],'marvel-msmb':[,'2015-11-01'],'marvel-usg1':[,'2015-10-01'],'marvel-usg2':['2015-10-01'],'marvel-silk1':[,'2015-10-01'],'marvel-silk2':['2015-10-01'],'marvel-gwen':[,'2015-10-01'],'marvel-gwen2':['2015-10-01'],'marvel-ww':[,'2015-11-01'],'marvel-weirdworld-2015':['2015-11-01']};
+const WINDOW={'marvel-msm':[,'2015-11-01'],'marvel-msmb':[,'2015-11-01'],'marvel-usg1':[,'2015-10-01'],'marvel-usg2':['2015-10-01'],'marvel-silk1':[,'2015-10-01'],'marvel-silk2':['2015-10-01'],'marvel-gwen':[,'2015-10-01'],'marvel-gwen2':['2015-10-01'],'marvel-ww':[,'2015-11-01'],'marvel-weirdworld-2015':['2015-11-01'],'marvel-monsters-unleashed':[,'2017-04-01'],'marvel-monsters-unleashed-2':['2017-04-01']};
 // Placed by hand: the classics have no dates to be placed by, and a few stories read better somewhere else than their date says.
 const AFTER={'dc-kc':'dc-tkj','dc-wfl8':'dc-idc','dc-tt6':'dc-gc37','dc-tt7':'dc-52'};
 const expand=n=>n.split(',').flatMap(x=>{const m=/^(\d+)-(\d+)$/.exec(x);return m?Array.from({length:m[2]-m[1]+1},(_,i)=>String(+m[1]+i)):[x]});
