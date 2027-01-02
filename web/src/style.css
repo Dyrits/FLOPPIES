@@ -105,7 +105,7 @@ footer { border-top: 1px solid var(--line); padding: 22px 24px; color: var(--dim
 .shelf > .bar { flex-wrap: nowrap; margin: 20px -24px 6px; padding: 4px 24px; }
 /* The button's room is kept while there is no button, so a long name wraps the same way open or folded. */
 .shelf > .bar h2 { display: flex; align-items: center; min-width: 0; max-width: calc(100% - 54px); min-height: 38px; gap: 8px; }
-/* The button that folds a row is drawn small, to sit level with the name, and still takes a finger: its reach goes past the circle. */
+/* The button that opens or folds a row is drawn small, to sit level with the name, and still takes a finger: its reach goes past the circle. */
 .shelf > .bar .act { flex: none; position: relative; width: 34px; height: 34px; min-height: 34px; margin-block: 0; }
 .shelf > .bar .act::after { content: ''; position: absolute; inset: -7px; }
 .shelf > .bar .act svg { width: 20px; height: 20px; }

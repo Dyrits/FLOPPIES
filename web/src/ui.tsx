@@ -115,7 +115,7 @@ export function useRowStack<Extra>(key: string, { ready = true, root }: { ready?
 }
 /** How many covers a folded row holds before the place that shows them all. */
 const FOLDED = 10;
-/** One row of a library: a line of covers that scrolls sideways. Where there are many, the one after the tenth lays them all out. */
+/** One row of a library: a line of covers that scrolls sideways. Where there are many, the button in its heading lays them all out, and so does the place after the tenth. */
 export function Row({ title, label, spot, opened = false, onOpen, children }: {
   title: ReactNode; /** The title in words, for the buttons' names. */ label: string;
   /** Optional return-spot anchor id placed on the row's section. */ spot?: string;
@@ -126,23 +126,26 @@ export function Row({ title, label, spot, opened = false, onOpen, children }: {
   const box = useRef<HTMLDivElement>(null);
   const more = children.length > FOLDED;
   const open = more && chosen;
-  const toggle = (next: boolean) => {
+  const toggle = (next: boolean, fromTile = false) => {
     flushSync(() => setOpen(next));
     onOpen?.(next);
     // Far down a long row, folding it would leave you somewhere below it.
     if (!next && section.current!.getBoundingClientRect().top < parseFloat(getComputedStyle(section.current!).scrollMarginTop)) section.current!.scrollIntoView();
-    // The button you pressed is gone, so the keyboard moves to what took its place.
+    // The tile you pressed is gone, so the keyboard moves to what took its place. The button in the heading stays where it is.
+    if (fromTile) {
+      const to = box.current!.children[FOLDED];
+      (to?.matches('a, button') ? to as HTMLElement : to?.querySelector<HTMLElement>('a, button'))?.focus({ preventScroll: true });
+    }
     // Folded again, the line is back at its start.
-    const to = box.current!.children[next ? FOLDED : 0];
-    (to?.matches('a, button') ? to as HTMLElement : to?.querySelector<HTMLElement>('a, button'))?.focus({ preventScroll: true });
     if (!next) box.current!.scrollLeft = 0;
   };
   return (
     <section ref={section} data-spot={spot} className={`shelf${open ? ' open' : ''}`}>
       <div className="bar"><h2>{title} <span className="dim">{children.length}</span></h2>
-        {open && <button className="button act" aria-label={`Show less: ${label}`} title="Show less" onClick={() => toggle(false)}><Icon name="fold" /></button>}</div>
+        {/* At the top too, so that showing them all doesn't take scrolling to the end of the line. */}
+        {more && <button className="button act" aria-label={`Show ${open ? 'less' : 'all'}: ${label}`} title={open ? 'Show less' : 'Show all'} onClick={() => toggle(!open)}><Icon name={open ? 'fold' : 'unfold'} /></button>}</div>
       <div ref={box} className={open ? 'grid' : 'rail'}>{open || !more ? children
-        : [...children.slice(0, FOLDED), <button key="rest" className="rest" aria-label={`Show all: ${label}`} title="Show all" onClick={() => toggle(true)}><Icon name="unfold" /></button>]}</div>
+        : [...children.slice(0, FOLDED), <button key="rest" className="rest" aria-label={`Show all: ${label}`} title="Show all" onClick={() => toggle(true, true)}><Icon name="unfold" /></button>]}</div>
     </section>
   );
 }
